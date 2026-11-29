@@ -48,6 +48,11 @@ public struct ExtensionHandler: Sendable {
     /// Turns one request into one reply. Problems a flow author can fix become `ok: false` with
     /// a message; only an unreadable request or a protocol mismatch throws.
     public func handle(_ request: ExtensionRequest) async throws -> ExtensionReply {
+        try await handleReporting(request).reply
+    }
+
+    /// `handle`, plus the error a failed call turned into its `ok: false` reply.
+    public func handleReporting(_ request: ExtensionRequest) async throws -> (reply: ExtensionReply, error: (any Error)?) {
         guard request.protocol == ExtensionReply.protocolVersion else {
             throw BridgeError.unsupportedProtocol(request.protocol)
         }
@@ -55,7 +60,7 @@ public struct ExtensionHandler: Sendable {
         Self.logger.infoPublic("Handling \(context)")
         switch request.verb {
         case "describe":
-            return ExtensionReply(steps: Self.steps)
+            return (ExtensionReply(steps: Self.steps), nil)
         case "flow_start":
             return await failing(context, state: request.state) {
                 try await flowStart(request)
@@ -69,7 +74,7 @@ public struct ExtensionHandler: Sendable {
                 try await flowEnd(request)
             }
         default:
-            return ExtensionReply(ok: false, message: "Unknown verb \(request.verb)", state: request.state)
+            return (ExtensionReply(ok: false, message: "Unknown verb \(request.verb)", state: request.state), nil)
         }
     }
 
@@ -77,14 +82,14 @@ public struct ExtensionHandler: Sendable {
         _ context: String,
         state: BridgeState?,
         _ body: () async throws -> ExtensionReply
-    ) async -> ExtensionReply {
+    ) async -> (reply: ExtensionReply, error: (any Error)?) {
         do {
             let reply = try await body()
             Self.logger.infoPublic("Handled \(context) ok=\(reply.ok ?? true)")
-            return reply
+            return (reply, nil)
         } catch {
             Self.logger.error("Extension call failed", error: error, context: context)
-            return ExtensionReply(ok: false, message: error.localizedDescription, state: state)
+            return (ExtensionReply(ok: false, message: error.localizedDescription, state: state), error)
         }
     }
 

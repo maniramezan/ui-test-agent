@@ -87,7 +87,7 @@ public struct BundleEndpoints: Sendable {
             let listing = try JSONDecoder().decode(Listing.self, from: result.output)
             return Set(listing.endpoints.map { "\($0.method.uppercased()) \($0.path)" })
         } catch {
-            throw UitaError.toolFailed(tool: moqAuthor, reason: "endpoint list printed something unexpected")
+            throw UitaError.unexpectedOutput(tool: moqAuthor, command: "endpoint list")
         }
     }
 }

@@ -40,6 +40,19 @@ Working on a public example, not yet released. What exists:
 
 Build the tools with `swift build`. [AGENTS.md](AGENTS.md) has the commands, what each piece does, and what's next.
 
+## Telemetry
+
+Off unless you turn it on with `uita telemetry on`. When on, `uita`, `amoo-ext-moq` and `amoo-ext-auth`
+keep an anonymous record of each command or flow-extension call in a local file: the tool and version,
+the command, how long it took, its exit status, counts, amoo's step and failure names, our own error
+names, and the OS. Never a path, an app id, an endpoint, a host, a flow's contents or an id that follows
+you. Records leave your machine only if you set `OTEL_EXPORTER_OTLP_ENDPOINT` to a collector of your
+own. `uita telemetry show` prints every record; `uita telemetry delete` removes them.
+`DO_NOT_TRACK=1` turns it all off.
+
+When a tool fails in a way that looks like its own bug, it prints a link to a prefilled issue form
+with the same fields. Nothing is sent unless you open it and submit it.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

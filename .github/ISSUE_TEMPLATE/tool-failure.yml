@@ -1,0 +1,26 @@
+name: Tool failure
+description: uita, amoo-ext-moq or amoo-ext-auth failed in a way that looks like a bug in the tool.
+title: "[tool] command: error"
+labels: ["bug", "tool-failure"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The tool printed a link to this form. The diagnostics hold only the tool, its version, the
+        command, our own error name, the step's tool and the OS. Please don't paste paths, app ids,
+        hosts, configs, mock data or logs from a private project.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Filled in by the tool's link. Edit it only to remove something.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran and what you expected, in your own words, using fictional names.
+    validations:
+      required: true

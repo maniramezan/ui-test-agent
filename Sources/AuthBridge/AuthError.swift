@@ -1,4 +1,5 @@
 import Foundation
+import TelemetryKit
 
 public enum AuthError: Error, Equatable, LocalizedError {
     case configNotGiven
@@ -48,6 +49,37 @@ public enum AuthError: Error, Equatable, LocalizedError {
             status == 404
                 ? "The backend's \(step) route answered 404: no such account, or no such route"
                 : "The backend's \(step) route answered \(status)"
+        }
+    }
+}
+
+extension AuthError: TelemetryClassified {
+    public var telemetryName: Name {
+        switch self {
+        case .configNotGiven: Name("AuthError.configNotGiven")
+        case .configUnreadable: Name("AuthError.configUnreadable")
+        case .configInvalid: Name("AuthError.configInvalid")
+        case .hostNotGiven: Name("AuthError.hostNotGiven")
+        case .notAnEmulator: Name("AuthError.notAnEmulator")
+        case .emulatorNotReachable: Name("AuthError.emulatorNotReachable")
+        case .emulatorRefused: Name("AuthError.emulatorRefused")
+        case .malformedResponse: Name("AuthError.malformedResponse")
+        case .noAccount: Name("AuthError.noAccount")
+        case .noRunState: Name("AuthError.noRunState")
+        case .backendNotReachable: Name("AuthError.backendNotReachable")
+        case .noRoute: Name("AuthError.noRoute")
+        case .backendRefused: Name("AuthError.backendRefused")
+        }
+    }
+
+    public var failureClass: FailureClass {
+        switch self {
+        case .configNotGiven, .configUnreadable, .configInvalid, .hostNotGiven, .notAnEmulator, .noAccount, .noRoute:
+            .usage
+        case .emulatorNotReachable, .emulatorRefused, .noRunState, .backendNotReachable, .backendRefused:
+            .environment
+        case .malformedResponse:
+            .tool
         }
     }
 }

@@ -135,7 +135,7 @@ public struct Runtime: Sendable, Equatable, Decodable {
         do {
             listing = try JSONDecoder().decode(Listing.self, from: result.output)
         } catch {
-            throw UitaError.toolFailed(tool: amoo, reason: "env list printed something unexpected")
+            throw UitaError.unexpectedOutput(tool: amoo, command: "env list")
         }
         return try ids.map { id in
             guard let runtime = listing.runtimes.first(where: { $0.id == id }) else {

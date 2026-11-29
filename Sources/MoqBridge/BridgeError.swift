@@ -1,4 +1,5 @@
 import Foundation
+import TelemetryKit
 
 public enum BridgeError: Error, Equatable, LocalizedError {
     case configUnreadable(path: String, reason: String)
@@ -49,6 +50,54 @@ public enum BridgeError: Error, Equatable, LocalizedError {
             "No moqserver session for this run; flow_start did not succeed"
         case .missingCapability(let capability, let step):
             "moq.\(step) needs moqserver capability '\(capability)', which this server doesn't report (GET /_admin/version); use moqserver \(ExtensionHandler.minimumServerCommit) or later"
+        }
+    }
+}
+
+extension BridgeError: TelemetryClassified {
+    public var telemetryName: Name {
+        switch self {
+        case .configUnreadable: Name("BridgeError.configUnreadable")
+        case .configInvalid: Name("BridgeError.configInvalid")
+        case .configNotGiven: Name("BridgeError.configNotGiven")
+        case .platformNotConfigured: Name("BridgeError.platformNotConfigured")
+        case .unknownPlatform: Name("BridgeError.unknownPlatform")
+        case .unknownPlaceholder: Name("BridgeError.unknownPlaceholder")
+        case .missingAdminCredential: Name("BridgeError.missingAdminCredential")
+        case .serverNotReady: Name("BridgeError.serverNotReady")
+        case .adminUnauthorized: Name("BridgeError.adminUnauthorized")
+        case .unexpectedStatus: Name("BridgeError.unexpectedStatus")
+        case .malformedResponse: Name("BridgeError.malformedResponse")
+        case .invalidArgument: Name("BridgeError.invalidArgument")
+        case .unsupportedProtocol: Name("BridgeError.unsupportedProtocol")
+        case .noSession: Name("BridgeError.noSession")
+        case .missingCapability: Name("BridgeError.missingCapability")
+        }
+    }
+
+    public var failureClass: FailureClass {
+        switch self {
+        case .configUnreadable, .configInvalid, .configNotGiven, .platformNotConfigured, .unknownPlatform,
+            .unknownPlaceholder, .invalidArgument:
+            .usage
+        case .missingAdminCredential, .serverNotReady, .adminUnauthorized, .unexpectedStatus, .unsupportedProtocol,
+            .noSession, .missingCapability:
+            .environment
+        case .malformedResponse:
+            .tool
+        }
+    }
+
+    /// The missing capability as a fixed name; one this build doesn't know is `_OTHER`.
+    var telemetryCapability: Name? {
+        guard case .missingCapability(let capability, _) = self else {
+            return nil
+        }
+        switch capability {
+        case "request-query": return Name("request-query")
+        case "request-query-parameters": return Name("request-query-parameters")
+        case "limited-overrides": return Name("limited-overrides")
+        default: return .other
         }
     }
 }

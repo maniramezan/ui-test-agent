@@ -1,6 +1,7 @@
 import ArgumentParser
 import Foundation
 import MoqBridge
+import TelemetryKit
 
 @main
 struct AmooExtMoq: AsyncParsableCommand {
@@ -12,8 +13,10 @@ struct AmooExtMoq: AsyncParsableCommand {
             generates a test from a flow, with one JSON \
             request on stdin and one JSON reply on stdout (amoo's flow-extension protocol 1). \
             session and config are for use outside amoo: open a session before launching the \
-            app, merge the printed launchEnvironment into the launch, and release it afterwards.
+            app, merge the printed launchEnvironment into the launch, and release it afterwards. \
+            Anonymous telemetry is off unless turned on with `uita telemetry on`.
             """,
+        version: ToolInfo.version,
         subcommands: [
             Verb.Describe.self, Verb.FlowStart.self, Verb.Step.self, Verb.FlowEnd.self, Verb.Emit.self,
             Session.self, Config.self,
@@ -23,27 +26,32 @@ struct AmooExtMoq: AsyncParsableCommand {
 
 /// amoo's flow-extension verbs. Each reads one request from stdin and prints one reply.
 enum Verb {
-    static func answer() async throws {
+    static func answer(_ verb: String) async throws {
         let input = FileHandle.standardInput.readDataToEndOfFile()
-        let request = try JSONDecoder().decode(ExtensionRequest.self, from: input)
-        let reply = try await ExtensionHandler().handle(request)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        print(String(decoding: try encoder.encode(reply), as: UTF8.self))
+        let response = await ExtensionCall().respond(verb: verb, input: input)
+        if let output = response.output {
+            FileHandle.standardOutput.write(output + Data("\n".utf8))
+        }
+        if let feedback = response.feedback, response.error != nil {
+            FileHandle.standardError.write(Data((feedback + "\n").utf8))
+        }
+        let telemetry = Telemetry()
+        telemetry.record(response.span)
+        if verb == "flow_end" {
+            await telemetry.export()
+        }
+        if let error = response.error {
+            throw error
+        }
     }
 
-    struct Emit: ParsableCommand {
+    struct Emit: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "emit",
             abstract: "amoo: write the MoqClient test code for the session or one moq.* step.")
 
-        func run() throws {
-            let input = FileHandle.standardInput.readDataToEndOfFile()
-            let request = try JSONDecoder().decode(EmitRequest.self, from: input)
-            let reply = try TestEmitter().handle(request)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            print(String(decoding: try encoder.encode(reply), as: UTF8.self))
+        func run() async throws {
+            try await Verb.answer("emit")
         }
     }
 
@@ -52,7 +60,7 @@ enum Verb {
             commandName: "describe", abstract: "amoo: list the moq.* steps.")
 
         func run() async throws {
-            try await Verb.answer()
+            try await Verb.answer("describe")
         }
     }
 
@@ -61,7 +69,7 @@ enum Verb {
             commandName: "flow_start", abstract: "amoo: open this run's moqserver session.")
 
         func run() async throws {
-            try await Verb.answer()
+            try await Verb.answer("flow_start")
         }
     }
 
@@ -70,7 +78,7 @@ enum Verb {
             commandName: "step", abstract: "amoo: run one moq.* step.")
 
         func run() async throws {
-            try await Verb.answer()
+            try await Verb.answer("step")
         }
     }
 
@@ -79,7 +87,7 @@ enum Verb {
             commandName: "flow_end", abstract: "amoo: release this run's moqserver session.")
 
         func run() async throws {
-            try await Verb.answer()
+            try await Verb.answer("flow_end")
         }
     }
 }

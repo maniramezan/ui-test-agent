@@ -18,9 +18,17 @@ let package = Package(
     targets: [
         .target(name: "ExtensionKit"),
         .target(
+            name: "TelemetryKit",
+            dependencies: [
+                "ExtensionKit",
+                .product(name: "SwiftCommons", package: "SwiftCommons"),
+            ]
+        ),
+        .target(
             name: "MoqBridge",
             dependencies: [
                 "ExtensionKit",
+                "TelemetryKit",
                 .product(name: "SwiftCommons", package: "SwiftCommons"),
             ]
         ),
@@ -28,6 +36,7 @@ let package = Package(
             name: "AmooExtMoq",
             dependencies: [
                 "MoqBridge",
+                "TelemetryKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
@@ -35,6 +44,7 @@ let package = Package(
             name: "AuthBridge",
             dependencies: [
                 "ExtensionKit",
+                "TelemetryKit",
                 .product(name: "SwiftCommons", package: "SwiftCommons"),
             ]
         ),
@@ -42,6 +52,7 @@ let package = Package(
             name: "AmooExtAuth",
             dependencies: [
                 "AuthBridge",
+                "TelemetryKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
@@ -49,6 +60,7 @@ let package = Package(
             name: "UitaKit",
             dependencies: [
                 "ExtensionKit",
+                "TelemetryKit",
                 .product(name: "SwiftCommons", package: "SwiftCommons"),
             ]
         ),
@@ -56,20 +68,25 @@ let package = Package(
             name: "Uita",
             dependencies: [
                 "UitaKit",
+                "TelemetryKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
         .testTarget(
+            name: "TelemetryKitTests",
+            dependencies: ["TelemetryKit"]
+        ),
+        .testTarget(
             name: "UitaKitTests",
-            dependencies: ["UitaKit"]
+            dependencies: ["UitaKit", "TelemetryKit"]
         ),
         .testTarget(
             name: "AuthBridgeTests",
-            dependencies: ["AuthBridge"]
+            dependencies: ["AuthBridge", "TelemetryKit"]
         ),
         .testTarget(
             name: "MoqBridgeTests",
-            dependencies: ["MoqBridge"]
+            dependencies: ["MoqBridge", "TelemetryKit"]
         ),
     ],
     swiftLanguageModes: [.v6]

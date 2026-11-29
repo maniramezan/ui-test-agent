@@ -1,5 +1,6 @@
 import ExtensionKit
 import Foundation
+import TelemetryKit
 
 /// An amoo flow file (`*.amoo.json`), as far as `uita` needs to read it.
 public struct Flow: Decodable, Sendable, Equatable {
@@ -114,6 +115,8 @@ public enum UitaError: Error, Equatable, LocalizedError {
     case notAFlow(path: String, reason: String)
     case toolFailed(tool: String, reason: String)
     case invalidOption(name: String, reason: String)
+    /// A tool printed something uita can't read: its output format changed under us.
+    case unexpectedOutput(tool: String, command: String)
 
     public var errorDescription: String? {
         switch self {
@@ -125,6 +128,28 @@ public enum UitaError: Error, Equatable, LocalizedError {
             "\(tool) failed: \(reason)"
         case .invalidOption(let name, let reason):
             "\(name): \(reason)"
+        case .unexpectedOutput(let tool, let command):
+            "\(tool) \(command) printed something uita can't read"
+        }
+    }
+}
+
+extension UitaError: TelemetryClassified {
+    public var telemetryName: Name {
+        switch self {
+        case .unreadable: Name("UitaError.unreadable")
+        case .notAFlow: Name("UitaError.notAFlow")
+        case .toolFailed: Name("UitaError.toolFailed")
+        case .invalidOption: Name("UitaError.invalidOption")
+        case .unexpectedOutput: Name("UitaError.unexpectedOutput")
+        }
+    }
+
+    public var failureClass: FailureClass {
+        switch self {
+        case .unreadable, .notAFlow, .invalidOption: .usage
+        case .toolFailed: .environment
+        case .unexpectedOutput: .tool
         }
     }
 }

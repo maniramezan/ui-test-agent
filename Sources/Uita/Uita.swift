@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import TelemetryKit
 import UitaKit
 
 @main
@@ -7,8 +8,45 @@ struct Uita: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "uita",
         abstract: "Checks, repeats and fault-tests amoo flows, with or without a mock server.",
-        subcommands: [Lint.self, Repeat.self, Faults.self]
+        version: ToolInfo.version,
+        subcommands: [Lint.self, Repeat.self, Faults.self, TelemetryCommand.self]
     )
+
+    /// Runs one command and keeps its telemetry record, when the user turned telemetry on. A
+    /// failure that looks like uita's own defect also prints a feedback link to stderr.
+    static func recorded(_ command: Name, _ body: (inout Span) async throws -> Void) async throws {
+        let telemetry = Telemetry()
+        var span = Span(service: .uita, command: command, start: Date())
+        var failure: (any Error)?
+        do {
+            try await body(&span)
+            span.exitCode = 0
+        } catch let exit as ExitCode {
+            span.exitCode = Int(exit.rawValue)
+            if exit != .success {
+                span.failureClass = .verdict
+            }
+            failure = exit
+        } catch let validation as ValidationError {
+            span.exitCode = Int(ExitCode.validationFailure.rawValue)
+            span.failureClass = .usage
+            span.errorType = Name("ValidationError")
+            failure = validation
+        } catch {
+            span.fail(with: error)
+            span.exitCode = 1
+            if let feedback = FeedbackLink.message(for: span) {
+                FileHandle.standardError.write(Data((feedback + "\n").utf8))
+            }
+            failure = error
+        }
+        span.end = Date()
+        telemetry.record(span)
+        await telemetry.export()
+        if let failure {
+            throw failure
+        }
+    }
 
     struct Lint: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
@@ -33,6 +71,10 @@ struct Uita: AsyncParsableCommand {
         var json = false
 
         func run() async throws {
+            try await Uita.recorded(Name("lint")) { span in try await lint(into: &span) }
+        }
+
+        private func lint(into span: inout Span) async throws {
             var endpoints: Set<String>?
             if let bundle {
                 endpoints = try await BundleEndpoints(moqAuthor: moqAuthor).keys(ofBundleAt: bundle)
@@ -56,6 +98,7 @@ struct Uita: AsyncParsableCommand {
                     }
                 }
             }
+            UitaSpans.lint(flows: flows.count, findings: byFlow.values.flatMap { $0 }, into: &span)
             if byFlow.values.contains(where: { $0.contains { $0.severity == .error } }) {
                 throw ExitCode.failure
             }
@@ -100,6 +143,10 @@ struct Uita: AsyncParsableCommand {
         var amooArguments: [String] = []
 
         func run() async throws {
+            try await Uita.recorded(Name("repeat")) { span in try await repeatFlow(into: &span) }
+        }
+
+        private func repeatFlow(into span: inout Span) async throws {
             if let failureRate, !(failureRate > 0 && failureRate < 1) {
                 throw ValidationError("--failure-rate must be between 0 and 1")
             }
@@ -114,6 +161,7 @@ struct Uita: AsyncParsableCommand {
             } else {
                 print(summary.text)
             }
+            UitaSpans.repeated(summary, runtimes: runtimeId.count, into: &span)
             if summary.passed != summary.runs {
                 throw ExitCode.failure
             }
@@ -159,6 +207,10 @@ struct Uita: AsyncParsableCommand {
         var json = false
 
         func run() async throws {
+            try await Uita.recorded(Name("faults")) { span in try await measure(into: &span) }
+        }
+
+        private func measure(into span: inout Span) async throws {
             let (flows, amooArguments) = Self.split(flows, commandLine: CommandLine.arguments)
             let summary: FaultSummary
             do {
@@ -175,6 +227,7 @@ struct Uita: AsyncParsableCommand {
             } else {
                 print(summary.text)
             }
+            UitaSpans.faults(summary, runtimes: runtimeId.count, into: &span)
             if !summary.allCaught {
                 throw ExitCode.failure
             }
@@ -191,6 +244,136 @@ struct Uita: AsyncParsableCommand {
                 return (positionals, [])
             }
             return (Array(positionals.dropLast(passthrough.count)), passthrough)
+        }
+    }
+
+    struct TelemetryCommand: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "telemetry",
+            abstract: "See, turn on or off, and delete uita's anonymous usage records.",
+            discussion: """
+                Off until you turn it on. When on, uita, amoo-ext-moq and amoo-ext-auth keep one \
+                record per command or flow-extension call in a local file: the tool, its version, \
+                the command, how long it took, its exit status, counts, amoo's step tool and \
+                failure kind names, a missing moqserver capability, our own error case names, and \
+                the OS and CPU type. Never a path, an app or bundle id, an endpoint, a host, a \
+                flow variable, a step's or fault's name, a message, or an id that follows you. \
+                Records leave the machine only when OTEL_EXPORTER_OTLP_ENDPOINT (or \
+                OTEL_EXPORTER_OTLP_TRACES_ENDPOINT) names a collector, as OTLP/HTTP JSON. \
+                OTEL_SDK_DISABLED=true or DO_NOT_TRACK=1 turn everything off. UITA_TELEMETRY, \
+                when set, wins over the consent file: 1 (or true, on, yes) turns it on, for CI; \
+                any other value turns it off.
+                """,
+            subcommands: [Status.self, On.self, Off.self, Show.self, Delete.self, Export.self]
+        )
+
+        struct Status: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(abstract: "Whether telemetry is on, why, and what is stored.")
+
+            @Flag(name: .long, help: "Print the status as JSON.")
+            var json = false
+
+            func run() async throws {
+                let telemetry = Telemetry()
+                let consent = telemetry.consent
+                let lines = (try? telemetry.store.lines().count) ?? 0
+                let export: String
+                switch telemetry.exportSettings {
+                case .off:
+                    export = "local only (no OTEL_EXPORTER_OTLP_ENDPOINT)"
+                case .unsupportedProtocol(let wanted):
+                    export = "off: OTEL_EXPORTER_OTLP_PROTOCOL is \(wanted); only http/json is supported"
+                case .invalidEndpoint:
+                    export = "off: the OTLP endpoint is not an http(s) URL"
+                case .ready(let url, _, _):
+                    export = "to \(url.absoluteString)"
+                }
+                if json {
+                    let status: [String: String] = [
+                        "enabled": String(consent.enabled), "source": consent.source.rawValue,
+                        "consent_file": telemetry.paths.consentFile.path, "data_file": telemetry.paths.spans.path,
+                        "records": String(lines), "export": export,
+                    ]
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+                    print(String(decoding: try encoder.encode(status), as: UTF8.self))
+                } else {
+                    print("Telemetry is \(consent.enabled ? "on" : "off") (\(consent.source.rawValue))")
+                    print("Consent: \(telemetry.paths.consentFile.path)")
+                    print("Records: \(lines) in \(telemetry.paths.spans.path)")
+                    print("Export: \(export)")
+                }
+            }
+        }
+
+        struct On: ParsableCommand {
+            static let configuration = CommandConfiguration(abstract: "Turn telemetry on for this user.")
+
+            func run() throws {
+                let telemetry = Telemetry()
+                try Consent.save(enabled: true, paths: telemetry.paths)
+                print("Telemetry is on. Records stay in \(telemetry.paths.spans.path) unless OTEL_EXPORTER_OTLP_ENDPOINT is set.")
+                print("See them with `uita telemetry show`; turn it off with `uita telemetry off`.")
+                let now = telemetry.consent
+                if !now.enabled {
+                    print("\(now.source.rawValue) is set in this environment and keeps it off here.")
+                }
+            }
+        }
+
+        struct Off: ParsableCommand {
+            static let configuration = CommandConfiguration(
+                abstract: "Turn telemetry off for this user. Stored records stay until `delete`.")
+
+            func run() throws {
+                let telemetry = Telemetry()
+                try Consent.save(enabled: false, paths: telemetry.paths)
+                print("Telemetry is off.")
+                if telemetry.consent.enabled {
+                    print("\(telemetry.consent.source.rawValue) is set in this environment and keeps it on here.")
+                }
+            }
+        }
+
+        struct Show: ParsableCommand {
+            static let configuration = CommandConfiguration(abstract: "Print every stored record, one OTLP/JSON request per line.")
+
+            func run() throws {
+                for line in try Telemetry().store.lines() {
+                    print(String(decoding: line, as: UTF8.self))
+                }
+            }
+        }
+
+        struct Delete: ParsableCommand {
+            static let configuration = CommandConfiguration(abstract: "Delete every stored record. The on/off choice stays.")
+
+            func run() throws {
+                try Telemetry().store.deleteAll()
+                print("Deleted the stored records.")
+            }
+        }
+
+        struct Export: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(abstract: "Send the records not yet sent to the OTLP endpoint now.")
+
+            func run() async throws {
+                switch await Telemetry().export() {
+                case .disabled:
+                    print("Telemetry is off; nothing was sent.")
+                case .noEndpoint:
+                    print("No OTEL_EXPORTER_OTLP_ENDPOINT is set; records stay local.")
+                case .unsupportedProtocol(let wanted):
+                    print("OTEL_EXPORTER_OTLP_PROTOCOL is \(wanted); only http/json is supported.")
+                case .invalidEndpoint:
+                    print("The OTLP endpoint is not an http(s) URL.")
+                case .sent(let lines):
+                    print("Sent \(lines) record(s).")
+                case .failed:
+                    print("The collector didn't accept the records; they stay for the next export.")
+                    throw ExitCode.failure
+                }
+            }
         }
     }
 }

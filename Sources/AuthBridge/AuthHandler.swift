@@ -65,6 +65,11 @@ public struct AuthHandler: Sendable {
     }
 
     public func handle(_ request: AuthRequest) async throws -> AuthReply {
+        try await handleReporting(request).reply
+    }
+
+    /// `handle`, plus the error a failed call turned into its `ok: false` reply.
+    public func handleReporting(_ request: AuthRequest) async throws -> (reply: AuthReply, error: (any Error)?) {
         guard request.protocol == AuthReply.protocolVersion else {
             throw ArgumentError(name: "protocol", reason: "amoo sent \(request.protocol); this extension speaks 1")
         }
@@ -85,10 +90,10 @@ public struct AuthHandler: Sendable {
                 reply = AuthReply(ok: false, message: "Unknown verb \(request.verb)", state: request.state)
             }
             Self.logger.infoPublic("Handled \(context) ok=\(reply.ok ?? true)")
-            return reply
+            return (reply, nil)
         } catch {
             Self.logger.error("Extension call failed", error: error, context: context)
-            return AuthReply(ok: false, message: error.localizedDescription, state: request.state)
+            return (AuthReply(ok: false, message: error.localizedDescription, state: request.state), error)
         }
     }
 

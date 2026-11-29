@@ -1,5 +1,6 @@
 import ArgumentParser
 import AuthBridge
+import TelemetryKit
 import Foundation
 
 @main
@@ -13,8 +14,10 @@ struct AmooExtAuth: AsyncParsableCommand {
             Steps: \(AuthHandler.steps.map { "auth.\($0)" }.joined(separator: ", ")), each taking {email}. \
             flow_end puts every changed account back. Providers: the Firebase Auth emulator, or the \
             app backend's own test routes (test-routes), which can also give each run a session of \
-            its own on the backend. emit writes XCUITest code for test-routes.
-            """
+            its own on the backend. emit writes XCUITest code for test-routes. Anonymous \
+            telemetry is off unless turned on with `uita telemetry on`.
+            """,
+        version: ToolInfo.version
     )
 
     /// amoo passes the verb as the first argument; the request body names it too.
@@ -23,15 +26,20 @@ struct AmooExtAuth: AsyncParsableCommand {
 
     func run() async throws {
         let input = FileHandle.standardInput.readDataToEndOfFile()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        if verb == "emit" {
-            let request = try JSONDecoder().decode(AuthEmitRequest.self, from: input)
-            print(String(decoding: try encoder.encode(AuthEmitter().handle(request)), as: UTF8.self))
-            return
+        let response = await AuthCall().respond(verb: verb, input: input)
+        if let output = response.output {
+            FileHandle.standardOutput.write(output + Data("\n".utf8))
         }
-        let request = try JSONDecoder().decode(AuthRequest.self, from: input)
-        let reply = try await AuthHandler().handle(request)
-        print(String(decoding: try encoder.encode(reply), as: UTF8.self))
+        if let feedback = response.feedback, response.error != nil {
+            FileHandle.standardError.write(Data((feedback + "\n").utf8))
+        }
+        let telemetry = Telemetry()
+        telemetry.record(response.span)
+        if verb == "flow_end" {
+            await telemetry.export()
+        }
+        if let error = response.error {
+            throw error
+        }
     }
 }
