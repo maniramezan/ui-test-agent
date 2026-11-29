@@ -206,11 +206,30 @@ Rules that follow from this:
      Add a rule when a mistake has cost a run; each one names what goes wrong, not a style.
    - `uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo
      <command>] [--json] [-- <amoo flow arguments>]` runs the flow n times with `amoo flow`, one worker per
-     runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in `amoo.log`. `--failure-rate`
+     runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in `amoo.log`. `amoo flow` takes
+     `--runtime-id` only as proof of ownership, so uita looks each id up in `amoo env list --json` and passes
+     its `--device` and `--port` too; an id that isn't listed as running fails before any run. `--failure-rate`
      works the count out: n ≥ ln(0.05) / ln(1 − p), at least 10 (0.2 → 14, 0.1 → 29). The summary gives the
      pass rate, flow times, the failure rate the passes rule out, and failures grouped by step, tool and amoo's
      `failure_kind`, never by message text. It also lists runs whose `moq-session.json` shows unmatched or
      refused requests. Exits 1 unless every run passed.
+   - `uita faults <flow>… --fault <name>… --output-dir <dir> [--fault-var <var>] [--runtime-id <id>]… [--amoo
+     <command>] [--json] [-- <amoo flow arguments>]` measures the kill rate: which faults an app can be
+     launched with that no flow notices. Every flow runs once with the fault variable empty
+     (`<dir>/baseline/<folder>-<flow>`); one that fails there is left out. Each remaining flow then runs once
+     per fault with `--var <var>=<fault>` (`<dir>/faults/<fault>/<folder>-<flow>`), spread over the runtimes
+     like `repeat`. A fault survives when every flow passed with it. The variable defaults to `app_fault`;
+     each flow sets it to `""` in `vars` and puts it in every `device_launch_app` environment under the app's
+     own key, so uita never knows that key. Before any run it refuses a flow that never uses the variable
+     (every fault would survive it), flows of more than one platform, and fault names other than letters,
+     digits, `.`, `_` and `-`, and a runtime of another platform. A fault is `inconclusive` when no step
+     failed but a run stopped before its first step (a runtime or server went away), since that run
+     proves nothing. A misspelt fault name survives, because the app ignores names it doesn't know. One
+     run per pair, so a flaky flow can catch a fault by chance: the summary
+     names the failed step of every catch, and `repeat` on that flow tells a flake from a catch. Exits 1
+     unless every flow passed its baseline and every fault was caught; a usage mistake exits 64. The
+     generated tests under `examples/apps/` predate the `APP_FAULT` launch key; an empty value is no fault,
+     so they behave the same.
    - Not built yet: coverage, triage and the request renderer.
 
 ## Commands
@@ -224,9 +243,16 @@ swift test --filter AuthHandlerTests
 (cd examples && ../.build/debug/uita lint flows/ios/*.amoo.json --bundle mocks/example.moqproj)
 (cd examples && ../.build/debug/uita repeat flows/ios/swipe-delete.moq.amoo.json --failure-rate 0.2 \
   --runtime-id <id-1> --runtime-id <id-2> --output-dir <dir> -- --var moq_port=<port>)
+(cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita faults flows/ios/*.real.amoo.json --fault omit-cookie --fault ignore-filter \
+  --fault skip-delete-confirmation --fault drop-authorization-on-refresh \
+  --runtime-id <id-1> --runtime-id <id-2> --output-dir <dir>)
 .build/debug/amoo-ext-moq session start --config <app-repo>/moq.json --platform android --port <port>
 .build/debug/amoo-ext-moq session end --config <app-repo>/moq.json --session <sessionId> --port <port>
 ```
+
+amoo 0.4.0, the current Homebrew release, is too old for this repo: it has no extension steps
+(`Unknown tool: auth.disable_user`) and writes no `report.json`, so `uita repeat` and `uita faults` can't
+read where a run stopped. Until a newer release, build amoo from source and pass it with `--amoo <path>`.
 
 In an amoo flow, point amoo at the local build and give the flow `moq_config` and `moq_port` vars:
 
@@ -348,11 +374,16 @@ In rough order. Each names where to start.
    compiles and passes on several devices, how often a person had to step in, and the kill rate below. This is
    the first real test of the skills as instructions; fix what the agent gets wrong in the skill, not in a
    one-off prompt.
-2. **Kill rate.** The apps take `APP_FAULT=<name>` at launch (four faults, listed in each app's
-   `LaunchSettings`). By hand, the real-backend flows catch three of four: `omit-cookie`, `ignore-filter`,
-   `skip-delete-confirmation`. `ignore-filter` is also caught by the `query` check alone. Flows have no agreed
-   way to pass a fault yet: decide a flow variable for it, then add a `uita` command or a script that runs every
-   flow under every fault and prints which survive.
+2. **Kill rate.** `uita faults` measures it; the apps take `APP_FAULT=<name>` at launch (four faults, listed
+   in each app's `LaunchSettings`) and every flow passes `${app_fault}`. On 2026-11-28 the real-backend
+   flows caught 3 of 4 on both platforms, as by hand: `omit-cookie` (every flow, at sign-in),
+   `ignore-filter` (filter) and `skip-delete-confirmation` (delete-all); `drop-authorization-on-refresh`
+   survives (item 3). iOS: 20 runs on two simulators in 216 s. Android: one emulator in 294 s, on a host
+   at load 200 to 900, where a sign-in timeout in account-disabled counted as a catch by chance and
+   swipe-delete failed its baseline; `uita repeat` then failed it 4 of 5 at "One task fewer" (the swipe
+   completes, the count stays 25). Recheck that on a quiet host before changing the flow. Still to do:
+   the mocked flows under every fault (needs moqserver running), which should also catch `ignore-filter`
+   through the `query` check.
 3. **Pull-to-refresh case.** `drop-authorization-on-refresh` is invisible in the UI (a retry hides it), so only
    a mocked flow can catch it: mark, pull the list down, then `moq.assert_request` for exactly one
    `GET /v1/tasks` with a Bearer token since the mark. On iOS, amoo's `swipe_in_direction` down on the first

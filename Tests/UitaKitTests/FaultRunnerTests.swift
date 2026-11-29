@@ -1,0 +1,225 @@
+import Foundation
+import Testing
+
+@testable import UitaKit
+
+/// Stands in for amoo: fails a flow when the fault variable names a fault that flow catches.
+actor FaultStubAmoo: CommandRunner {
+    /// flow path → faults that make it fail. The empty name is the baseline.
+    private let catches: [String: Set<String>]
+    /// Faults whose runs exit 1 without reaching a step, as when a runtime goes away.
+    private let unreachable: Set<String>
+    private(set) var calls: [[String]] = []
+
+    init(catches: [String: Set<String>], unreachable: Set<String> = []) {
+        self.catches = catches
+        self.unreachable = unreachable
+    }
+
+    func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
+        if arguments.prefix(2) == ["env", "list"] {
+            return CommandResult(status: 0, output: Data(runtimeListing.utf8))
+        }
+        calls.append(arguments)
+        guard let index = arguments.firstIndex(of: "--output-dir"), arguments.count > 1 else {
+            return CommandResult(status: 2, output: Data())
+        }
+        let flow = arguments[1]
+        let fault = arguments.last.map { $0.split(separator: "=", maxSplits: 1).dropFirst().first.map(String.init) ?? "" } ?? ""
+        if unreachable.contains(fault) {
+            return CommandResult(status: 1, output: Data())
+        }
+        let fails = catches[flow, default: []].contains(fault)
+        let failed = fails ? #", {"number": 4, "name": "Count", "tool": "assert_visible", "status": "failed", "result": {"failure_kind": "assertion_mismatch"}}"# : ""
+        let report = #"{"elapsed_ms": 1200, "steps": [{"number": 1, "tool": "device_launch_app", "status": "passed"}\#(failed)]}"#
+        try Data(report.utf8).write(to: URL(filePath: arguments[index + 1]).appending(path: "report.json"))
+        return CommandResult(status: fails ? 1 : 0, output: Data())
+    }
+}
+
+@Suite("FaultRunner")
+struct FaultRunnerTests {
+    private let launch = #"{"tool": "device_launch_app", "arguments": {"app_id": "com.example.app", "environment": "APP_BASE_URL=http://127.0.0.1:8081\nAPP_FAULT=${app_fault}"}}"#
+
+    private func directory() -> URL {
+        FileManager.default.temporaryDirectory.appending(path: "uita-\(UUID().uuidString)")
+    }
+
+    private func write(_ name: String, platform: String = "ios", steps: String? = nil, in folder: URL) throws -> String {
+        let url = folder.appending(path: name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let flow = #"{"platform": "\#(platform)", "vars": {"app_fault": ""}, "steps": [\#(steps ?? launch)]}"#
+        try Data(flow.utf8).write(to: url)
+        return url.path
+    }
+
+    @Test("A fault no flow fails on survives; the others name the flows that caught them")
+    func killRate() async throws {
+        let folder = directory()
+        let delete = try write("ios/delete.amoo.json", in: folder)
+        let filter = try write("ios/filter.amoo.json", in: folder)
+        let amoo = FaultStubAmoo(catches: [delete: ["skip-confirm"], filter: ["ignore-filter", "skip-confirm"]])
+        let output = folder.appending(path: "out")
+        let summary = try await FaultRunner(runner: amoo).run(
+            flows: [delete, filter], faults: ["skip-confirm", "ignore-filter", "drop-auth"],
+            runtimes: ["runtime-a", "runtime-b"], outputDirectory: output, extraArguments: ["--var", "moq_port=8095"])
+
+        #expect(summary.baseline.allSatisfy { $0.passed })
+        #expect(summary.results.map(\.fault) == ["skip-confirm", "ignore-filter", "drop-auth"])
+        #expect(summary.results.map { $0.caughtBy.map(\.flow) } == [[delete, filter], [filter], []])
+        #expect(summary.caught == 2)
+        #expect(!summary.allCaught)
+        #expect(summary.text.contains("Kill rate: 2 of 3 faults caught (66.7%)"))
+        #expect(summary.text.contains("  survived drop-auth"))
+        #expect(summary.results.map(\.verdict) == [.caught, .caught, .survived])
+        #expect(summary.results[2].checks.count == 2)
+        #expect(summary.text.contains(#"\#(filter): step 4 assert_visible (assertion_mismatch) "Count""#))
+
+        let calls = await amoo.calls
+        #expect(calls.count == 2 + 3 * 2)
+        #expect(calls.allSatisfy { $0.suffix(4).prefix(2) == ["--var", "moq_port=8095"] })
+        #expect(calls.prefix(2).allSatisfy { $0.last == "app_fault=" })
+        let runtimes = calls.compactMap { call in call.firstIndex(of: "--runtime-id").map { call[$0 + 1] } }
+        #expect(Set(runtimes) == ["runtime-a", "runtime-b"])
+        let all = summary.baseline + summary.results.flatMap(\.checks)
+        #expect(Set(all.map(\.outputDirectory)).count == 8)
+        let directories = Set(summary.results.flatMap(\.caughtBy).map(\.outputDirectory) + summary.baseline.map(\.outputDirectory))
+        #expect(directories.contains(output.appending(path: "baseline/ios-delete").path))
+        #expect(directories.contains(output.appending(path: "faults/ignore-filter/ios-filter").path))
+    }
+
+    @Test("A flow that fails with no fault is left out of the fault runs")
+    func baselineFailure() async throws {
+        let folder = directory()
+        let good = try write("ios/good.amoo.json", in: folder)
+        let broken = try write("ios/broken.amoo.json", in: folder)
+        let amoo = FaultStubAmoo(catches: [good: ["a"], broken: [""]])
+        let summary = try await FaultRunner(runner: amoo).run(
+            flows: [good, broken], faults: ["a"], runtimes: [], outputDirectory: folder.appending(path: "out"))
+        #expect(summary.baseline.map(\.passed) == [true, false])
+        #expect(summary.results.map { $0.caughtBy.map(\.flow) } == [[good]])
+        #expect(!summary.allCaught)
+        #expect(summary.text.contains("Baseline: 1 of 2 flows passed with no fault"))
+        let faultCalls = await amoo.calls.dropFirst(2)
+        #expect(faultCalls.allSatisfy { $0[1] == good })
+    }
+
+    @Test("Every fault caught and a clean baseline is the only passing result")
+    func allCaught() async throws {
+        let folder = directory()
+        let flow = try write("android/flow.amoo.json", platform: "android", in: folder)
+        let summary = try await FaultRunner(runner: FaultStubAmoo(catches: [flow: ["a", "b"]])).run(
+            flows: [flow], faults: ["a", "b", "a"], runtimes: [], outputDirectory: folder.appending(path: "out"))
+        #expect(summary.faults == ["a", "b"])
+        #expect(summary.allCaught)
+        #expect(summary.killRate == 1)
+    }
+
+    @Test("A run that stops before any step catches nothing, and a reused directory's old report doesn't count")
+    func inconclusive() async throws {
+        let folder = directory()
+        let flow = try write("ios/flow.amoo.json", in: folder)
+        let output = folder.appending(path: "out")
+        let stale = output.appending(path: "faults/gone/ios-flow")
+        try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
+        let old = #"{"steps": [{"number": 2, "tool": "tap_element", "status": "failed"}]}"#
+        try Data(old.utf8).write(to: stale.appending(path: "report.json"))
+        let summary = try await FaultRunner(runner: FaultStubAmoo(catches: [:], unreachable: ["gone"])).run(
+            flows: [flow], faults: ["gone"], runtimes: [], outputDirectory: output)
+        #expect(summary.results.map(\.verdict) == [.inconclusive])
+        #expect(summary.results[0].caughtBy.isEmpty)
+        #expect(summary.caught == 0)
+        #expect(!summary.allCaught)
+        #expect(summary.text.contains("inconclusive gone: no step failed, but 1 run(s) stopped before any step"))
+    }
+
+    @Test("No fault runs when every flow fails with no fault")
+    func noUsableFlow() async throws {
+        let folder = directory()
+        let flow = try write("ios/flow.amoo.json", in: folder)
+        let amoo = FaultStubAmoo(catches: [flow: [""]])
+        let summary = try await FaultRunner(runner: amoo).run(
+            flows: [flow], faults: ["a"], runtimes: [], outputDirectory: folder.appending(path: "out"))
+        #expect(summary.results.isEmpty)
+        #expect(!summary.allCaught)
+        #expect(summary.text.contains("No fault was run"))
+        #expect(await amoo.calls.count == 1)
+    }
+
+    @Test("A custom fault variable is the one set")
+    func customVariable() async throws {
+        let folder = directory()
+        let launch = #"{"tool": "device_launch_app", "arguments": {"app_id": "com.example.app", "environment": "BUG=${bug}"}}"#
+        let flow = try write("ios/flow.amoo.json", steps: launch, in: folder)
+        let amoo = FaultStubAmoo(catches: [flow: ["a"]])
+        let summary = try await FaultRunner(runner: amoo).run(
+            flows: [flow], faults: ["a"], variable: "bug", runtimes: [], outputDirectory: folder.appending(path: "out"))
+        #expect(summary.allCaught)
+        #expect(await amoo.calls.map { $0.last } == ["bug=", "bug=a"])
+    }
+
+    @Test("Flow directory names stay distinct")
+    func names() throws {
+        let folder = directory()
+        let paths = try ["a/x-2.amoo.json", "a/x.amoo.json", "b/a/x.amoo.json", "c/A/X.amoo.json"].map {
+            try write($0, in: folder)
+        }
+        let names = try FaultRunner.check(flows: paths, variable: "app_fault").names
+        #expect(names.values.map { $0.lowercased() }.count == Set(names.values.map { $0.lowercased() }).count)
+        #expect(names[paths[0]] == "a-x-2")
+        #expect(names[paths[1]] == "a-x")
+        #expect(names[paths[2]] == "a-x-3")
+    }
+
+    @Test("Mistakes are refused before any run")
+    func refusals() async throws {
+        let folder = directory()
+        let ios = try write("ios/a.amoo.json", in: folder)
+        let android = try write("android/a.amoo.json", platform: "android", in: folder)
+        let unwired = try write(
+            "ios/b.amoo.json", steps: #"{"tool": "device_launch_app", "arguments": {"app_id": "com.example.app"}}"#,
+            in: folder)
+        let elsewhere = try write(
+            "ios/c.amoo.json",
+            steps: #"{"tool": "device_launch_app", "arguments": {"app_id": "com.example.app"}}, {"tool": "fill_field", "arguments": {"id": "f", "value": "${app_fault}"}}"#,
+            in: folder)
+        let amoo = FaultStubAmoo(catches: [:])
+        let runner = FaultRunner(runner: amoo)
+        let output = folder.appending(path: "out")
+        func option(_ name: String, _ body: () async throws -> Void) async {
+            do {
+                try await body()
+                Issue.record("expected --\(name) to be refused")
+            } catch UitaError.invalidOption(let refused, _) {
+                #expect(refused == name)
+            } catch {
+                Issue.record("unexpected \(error)")
+            }
+        }
+        await option("flows") { _ = try await runner.run(flows: [ios, android], faults: ["a"], runtimes: [], outputDirectory: output) }
+        await option("flows") { _ = try await runner.run(flows: [unwired], faults: ["a"], runtimes: [], outputDirectory: output) }
+        await option("flows") { _ = try await runner.run(flows: [elsewhere], faults: ["a"], runtimes: [], outputDirectory: output) }
+        await option("flows") { _ = try await runner.run(flows: [], faults: ["a"], runtimes: [], outputDirectory: output) }
+        await option("runtime-id") {
+            _ = try await runner.run(flows: [ios], faults: ["a"], runtimes: ["runtime-c"], outputDirectory: output)
+        }
+        await option("fault-var") {
+            _ = try await runner.run(flows: [ios], faults: ["a"], variable: "x=y", runtimes: [], outputDirectory: output)
+        }
+        for bad in [[], ["../up"], ["a,b"], [".hidden"]] {
+            await option("fault") { _ = try await runner.run(flows: [ios], faults: bad, runtimes: [], outputDirectory: output) }
+        }
+        #expect(await amoo.calls.isEmpty)
+        #expect(try FaultRunner.validated(faults: ["a", "A", "b"]) == ["a", "b"])
+    }
+
+    @Test("Every launch must carry the variable in its environment")
+    func launches() {
+        let wired = Flow.Step(tool: "device_launch_app", arguments: ["environment": .string("K=${v}")])
+        let bare = Flow.Step(tool: "device_launch_app", arguments: ["app_id": .string("com.example.app")])
+        #expect(Flow(steps: [wired]).launchesWith(variable: "v"))
+        #expect(!Flow(steps: [wired, bare]).launchesWith(variable: "v"))
+        #expect(!Flow(steps: [wired]).launchesWith(variable: "w"))
+        #expect(!Flow(steps: []).launchesWith(variable: "v"))
+    }
+}

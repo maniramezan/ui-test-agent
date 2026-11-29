@@ -3,6 +3,7 @@
   "terminate_app_at_end": true,
   "vars": {
     "app_id": "com.example.app",
+    "app_fault": "",
     "moq_config": "moq.json",
     "email": "user@example.com",
     "password": "example-password"
@@ -11,7 +12,7 @@
     {
       "name": "Launch against the mock server, in this run's session",
       "tool": "device_launch_app",
-      "arguments": { "app_id": "${app_id}" }
+      "arguments": { "app_id": "${app_id}", "environment": "APP_FAULT=${app_fault}" }
     },
     {
       "name": "Sign-in screen is up",

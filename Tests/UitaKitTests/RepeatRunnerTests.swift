@@ -3,6 +3,16 @@ import Testing
 
 @testable import UitaKit
 
+/// What `amoo env list --json` lists in tests.
+let runtimeListing = #"""
+    {"runtimes": [
+      {"runtime_id": "runtime-a", "device": "device-a", "port": 22093, "platform": "ios", "state": "running"},
+      {"runtime_id": "runtime-b", "device": "device-b", "port": 22094, "platform": "ios", "state": "running"},
+      {"runtime_id": "runtime-c", "device": "device-c", "port": 22095, "platform": "android", "state": "running"},
+      {"runtime_id": "runtime-d", "device": "device-d", "port": 22096, "platform": "ios", "state": "stale"}
+    ]}
+    """#
+
 /// Stands in for amoo: writes the report a run would leave, and fails the runs it is told to.
 actor StubAmoo: CommandRunner {
     private let failing: [Int: String]
@@ -14,6 +24,9 @@ actor StubAmoo: CommandRunner {
     }
 
     func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
+        if arguments.prefix(2) == ["env", "list"] {
+            return CommandResult(status: 0, output: Data(runtimeListing.utf8))
+        }
         calls.append(arguments)
         if arguments.first == "endpoint" {
             let listing = #"{"endpoints": [{"id": "a", "method": "get", "path": "/v1/tasks"}, {"id": "b", "method": "DELETE", "path": "/v1/tasks/{id}"}]}"#
@@ -68,6 +81,13 @@ struct RepeatRunnerTests {
         #expect(calls.allSatisfy { $0.prefix(2) == ["flow", "flow.amoo.json"] && $0.suffix(2) == ["--var", "moq_port=8095"] })
         let runtimes = calls.compactMap { call in call.firstIndex(of: "--runtime-id").map { call[$0 + 1] } }
         #expect(Set(runtimes) == ["runtime-a", "runtime-b"])
+        #expect(calls.allSatisfy { call in
+            guard let device = call.firstIndex(of: "--device"), let port = call.firstIndex(of: "--port") else {
+                return false
+            }
+            return [call[device + 1], call[port + 1]] == ["device-a", "22093"]
+                || [call[device + 1], call[port + 1]] == ["device-b", "22094"]
+        })
         #expect(Set(summary.outcomes.map(\.outputDirectory)).count == 6)
         #expect(summary.runsWithUnmatched == [2])
         #expect(summary.text.contains("6 of 6 runs passed (100%)"))
@@ -88,6 +108,18 @@ struct RepeatRunnerTests {
         ])
         #expect(summary.text.contains(#"2× step 3 assert_visible (assertion_mismatch) "Count": runs 1, 4"#))
         #expect(await amoo.calls.allSatisfy { !$0.contains("--runtime-id") })
+    }
+
+    @Test("A runtime that isn't listed, or isn't running, is refused before any run")
+    func unknownRuntime() async {
+        for id in ["runtime-x", "runtime-d"] {
+            let amoo = StubAmoo()
+            await #expect(throws: UitaError.invalidOption(name: "runtime-id", reason: id == "runtime-x" ? "runtime-x is not in amoo env list" : "runtime-d is stale, not running")) {
+                try await RepeatRunner(runner: amoo).run(
+                    flow: "flow.amoo.json", runs: 2, runtimes: [id], outputDirectory: directory())
+            }
+            #expect(await amoo.calls.isEmpty)
+        }
     }
 
     @Test("Zero runs is refused")

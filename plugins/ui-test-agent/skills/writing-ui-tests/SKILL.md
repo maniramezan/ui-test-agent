@@ -23,6 +23,9 @@ case, also load `mocking-with-moqserver`.
 ## 2. Write the flow
 
 - Launch with `device_launch_app`; set `"terminate_app_at_end": true`.
+- If the app takes planted faults at launch, set `"app_fault": ""` in `vars` and add the app's fault
+  key with `${app_fault}` to every launch's `environment` (one `K=V` per line), so `uita faults` can
+  measure which faults the flows catch.
 - Real backend: declare `"extensions": ["auth"]` and `auth_config`, so the run gets its own data set
   on a backend that supports sessions. Mocked: set `moq_config`, and `moq_port` on the command line.
 - Select by accessibility id. Use visible text only for system-owned controls.

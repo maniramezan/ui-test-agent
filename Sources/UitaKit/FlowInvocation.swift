@@ -1,0 +1,198 @@
+import Foundation
+import OSLog
+import SwiftCommons
+
+/// What one `amoo flow` call left in its output directory.
+struct FlowRunResult: Sendable, Equatable {
+    var status: Int32
+    var elapsedMs: Int?
+    var failure: RunOutcome.Failure?
+    var requests: Int?
+    var unmatched: Int?
+    var rejected: Int?
+
+    var passed: Bool {
+        status == 0
+    }
+}
+
+/// Runs a flow once with `amoo flow` and reads amoo's report and the bridge's session record.
+struct FlowInvocation: Sendable {
+    private static let logger = Logger.forType(subsystem: "UITestAgent", FlowInvocation.self)
+
+    let runner: any CommandRunner
+    let amoo: String
+
+    /// - Parameter extraArguments: go after uita's own arguments, as they are.
+    func run(flow: String, runtime: Runtime?, directory: URL, extraArguments: [String]) async -> FlowRunResult {
+        var arguments = ["flow", flow, "--output-dir", directory.path]
+        if let runtime {
+            arguments += ["--device", runtime.device, "--port", String(runtime.port), "--runtime-id", runtime.id]
+        }
+        arguments += extraArguments
+        var result = FlowRunResult(status: -1)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            for leftover in ["report.json", "moq-session.json"] {
+                let url = directory.appending(path: leftover)
+                if FileManager.default.fileExists(atPath: url.path) {
+                    try FileManager.default.removeItem(at: url)
+                }
+            }
+            result.status = try await runner.run(
+                amoo, arguments, output: directory.appending(path: "amoo.log")
+            ).status
+        } catch {
+            Self.logger.error("A flow run could not start", error: error, context: "directory=\(directory.lastPathComponent)")
+        }
+        if let report = Self.read(Report.self, at: directory.appending(path: "report.json")) {
+            result.elapsedMs = report.elapsedMs
+            if !result.passed, let failed = report.steps?.first(where: { $0.status == "failed" }) {
+                result.failure = .init(
+                    step: failed.number, name: failed.name, tool: failed.tool, kind: failed.result?.failureKind)
+            }
+        }
+        if let session = Self.read(SessionRecord.self, at: directory.appending(path: "moq-session.json")) {
+            result.requests = session.requests
+            result.unmatched = session.unmatched
+            result.rejected = session.rejected
+        }
+        return result
+    }
+
+    private static func read<T: Decodable>(_ type: T.Type, at url: URL) -> T? {
+        guard let data = try? Data(contentsOf: url) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    /// The parts of amoo's `report.json` uita reads.
+    private struct Report: Decodable {
+        struct Step: Decodable {
+            struct Result: Decodable {
+                let failureKind: String?
+
+                enum CodingKeys: String, CodingKey {
+                    case failureKind = "failure_kind"
+                }
+            }
+
+            let number: Int?
+            let name: String?
+            let tool: String?
+            let status: String?
+            let result: Result?
+        }
+
+        let elapsedMs: Int?
+        let steps: [Step]?
+
+        enum CodingKeys: String, CodingKey {
+            case elapsedMs = "elapsed_ms"
+            case steps
+        }
+    }
+
+    /// The bridge's `moq-session.json`.
+    private struct SessionRecord: Decodable {
+        let requests: Int?
+        let unmatched: Int?
+        let rejected: Int?
+    }
+}
+
+/// An amoo runtime (`amoo env up`): the device it drives and its companion's port. `amoo flow`
+/// takes `--runtime-id` only as proof of ownership, so the device and port go with it.
+public struct Runtime: Sendable, Equatable, Decodable {
+    public var id: String
+    public var device: String
+    public var port: Int
+    public var platform: String?
+    public var state: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id = "runtime_id"
+        case device
+        case port
+        case platform
+        case state
+    }
+
+    /// Looks the ids up in `amoo env list --json`, in the order given.
+    static func resolve(_ ids: [String], runner: any CommandRunner, amoo: String) async throws -> [Runtime] {
+        guard !ids.isEmpty else {
+            return []
+        }
+        let result = try await runner.run(amoo, ["env", "list", "--json"], output: nil)
+        guard result.status == 0 else {
+            throw UitaError.toolFailed(tool: amoo, reason: "env list exited \(result.status)")
+        }
+        struct Listing: Decodable {
+            let runtimes: [Runtime]
+        }
+        let listing: Listing
+        do {
+            listing = try JSONDecoder().decode(Listing.self, from: result.output)
+        } catch {
+            throw UitaError.toolFailed(tool: amoo, reason: "env list printed something unexpected")
+        }
+        return try ids.map { id in
+            guard let runtime = listing.runtimes.first(where: { $0.id == id }) else {
+                throw UitaError.invalidOption(name: "runtime-id", reason: "\(id) is not in amoo env list")
+            }
+            guard runtime.state == nil || runtime.state == "running" else {
+                throw UitaError.invalidOption(
+                    name: "runtime-id", reason: "\(id) is \(runtime.state ?? "unknown"), not running")
+            }
+            return runtime
+        }
+    }
+}
+
+/// Spreads jobs over amoo runtimes, one worker per runtime, each taking the next job when it is
+/// free.
+enum WorkPool {
+    private actor Queue {
+        private var next = 0
+        private let count: Int
+
+        init(count: Int) {
+            self.count = count
+        }
+
+        func take() -> Int? {
+            guard next < count else {
+                return nil
+            }
+            defer { next += 1 }
+            return next
+        }
+    }
+
+    /// - Parameter runtimes: empty runs the jobs one after another with no runtime named.
+    /// - Returns: the results in the jobs' order.
+    static func run<Job: Sendable, Result: Sendable>(
+        _ jobs: [Job], runtimes: [Runtime], _ body: @escaping @Sendable (Job, Runtime?) async -> Result
+    ) async -> [Result] {
+        let queue = Queue(count: jobs.count)
+        let workers: [Runtime?] = runtimes.isEmpty ? [nil] : runtimes
+        let indexed = await withTaskGroup(of: [(Int, Result)].self) { group in
+            for runtime in workers {
+                group.addTask {
+                    var done: [(Int, Result)] = []
+                    while let index = await queue.take() {
+                        done.append((index, await body(jobs[index], runtime)))
+                    }
+                    return done
+                }
+            }
+            var all: [(Int, Result)] = []
+            for await done in group {
+                all += done
+            }
+            return all
+        }
+        return indexed.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+}

@@ -88,6 +88,18 @@ public struct Flow: Decodable, Sendable, Equatable {
         return result.contains("${") ? nil : result
     }
 
+    /// Whether every `device_launch_app` step has `${name}` in its `environment`, and there is
+    /// at least one.
+    public func launchesWith(variable name: String) -> Bool {
+        let launches = steps.filter { $0.tool == "device_launch_app" }
+        return !launches.isEmpty && launches.allSatisfy { step in
+            guard case .string(let environment) = step.arguments?["environment"] else {
+                return false
+            }
+            return environment.contains("${\(name)}")
+        }
+    }
+
     /// A string argument of `step`, with flow variables filled in when they can be.
     public func string(_ name: String, of step: Step) -> String? {
         guard case .string(let text) = step.arguments?[name] else {
