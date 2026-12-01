@@ -114,7 +114,8 @@ struct Uita: AsyncParsableCommand {
                 with 95% confidence, a flow that fails that often (0.2 → 14, 0.1 → 29), never fewer \
                 than 10. With several --runtime-id values the runs are spread over those amoo \
                 runtimes in parallel. Arguments after -- go to every `amoo flow` call. Exits 1 \
-                unless every run passed.
+                unless every run passed. With --expect-system-dialog it also exits 1 unless amoo \
+                answered a system dialog in at least one run. An invalid option exits 64.
                 """
         )
 
@@ -139,6 +140,9 @@ struct Uita: AsyncParsableCommand {
         @Flag(name: .long, help: "Print the summary as JSON.")
         var json = false
 
+        @Flag(name: .long, help: "Fail unless amoo answered a system dialog in at least one run.")
+        var expectSystemDialog = false
+
         @Argument(parsing: .postTerminator, help: "Arguments for every amoo flow call, after --.")
         var amooArguments: [String] = []
 
@@ -151,9 +155,14 @@ struct Uita: AsyncParsableCommand {
                 throw ValidationError("--failure-rate must be between 0 and 1")
             }
             let count = runs ?? failureRate.map(RunCount.needed(failureRate:)) ?? RunCount.minimum
-            let summary = try await RepeatRunner(amoo: amoo).run(
-                flow: flow, runs: count, runtimes: runtimeId, outputDirectory: URL(filePath: outputDir),
-                extraArguments: amooArguments)
+            let summary: RepeatSummary
+            do {
+                summary = try await RepeatRunner(amoo: amoo).run(
+                    flow: flow, runs: count, runtimes: runtimeId, outputDirectory: URL(filePath: outputDir),
+                    extraArguments: amooArguments, expectSystemDialog: expectSystemDialog)
+            } catch UitaError.invalidOption(let name, let reason) {
+                throw ValidationError("--\(name): \(reason)")
+            }
             if json {
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -162,7 +171,11 @@ struct Uita: AsyncParsableCommand {
                 print(summary.text)
             }
             UitaSpans.repeated(summary, runtimes: runtimeId.count, into: &span)
-            if summary.passed != summary.runs {
+            let unmet = expectSystemDialog ? summary.noSystemDialogMessage : nil
+            if let unmet {
+                FileHandle.standardError.write(Data((unmet + "\n").utf8))
+            }
+            if summary.passed != summary.runs || unmet != nil {
                 throw ExitCode.failure
             }
         }

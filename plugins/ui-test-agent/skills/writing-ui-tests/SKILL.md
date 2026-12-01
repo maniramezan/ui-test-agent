@@ -62,6 +62,12 @@ amoo env down --runtime-id <id>
 failure kind. Open one failing run's `report.json` and screenshot, fix the cause, and repeat the
 whole count. Do not add sleeps or retries to hide a failure.
 
+To measure a flow against a system dialog (the Save Password sheet on a simulator with AutoFill
+on), add `--expect-system-dialog`: the command fails unless amoo answered one in at least one run.
+The flow must set `"dismiss_system_dialogs": true`, or the command refuses it. The summary says
+in how many runs it was answered and in which a step failed with it in front. Don't use it on a
+simulator started with `--disable-password-autofill`: no sheet comes up, so it always fails.
+
 What a failure usually means:
 
 | Seen | Likely cause |

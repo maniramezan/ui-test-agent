@@ -18,6 +18,8 @@ struct TelemetrySpanTests {
         var outcome = RunOutcome(
             run: run, runtime: Self.marker, passed: passed, exitStatus: passed ? 0 : 1,
             outputDirectory: "/\(Self.marker)/run-\(run)")
+        outcome.dismissedDialog = 1
+        outcome.blockingDialog = 1
         if !passed {
             outcome.failure = .init(step: 3, name: Self.marker, tool: tool, kind: kind)
         }
@@ -38,6 +40,7 @@ struct TelemetrySpanTests {
         #expect(span.attributes[.runsCount] == .int(4))
         #expect(span.attributes[.runsPassed] == .int(1))
         #expect(span.attributes[.runtimesCount] == .int(2))
+        #expect(Set(span.attributes.keys) == [.runsCount, .runsPassed, .runtimesCount])
         #expect(span.events.map { $0.attributes[.count] } == [.int(2), .int(1)])
         #expect(span.events[0].attributes[.flowStepTool] == .token(.amooTool("tap_element")))
         #expect(span.events[0].attributes[.flowFailureKind] == .token(.other))

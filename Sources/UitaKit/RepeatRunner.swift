@@ -49,6 +49,10 @@ public struct RunOutcome: Codable, Sendable, Equatable {
     public var requests: Int?
     public var unmatched: Int?
     public var rejected: Int?
+    /// From the run's `report.json`: steps where amoo answered a system dialog, and steps that did
+    /// not pass with one in front. Nil when the run left no readable report.
+    public var dismissedDialog: Int?
+    public var blockingDialog: Int?
     public var outputDirectory: String
 }
 
@@ -72,6 +76,9 @@ public struct RepeatSummary: Codable, Sendable, Equatable {
     /// Passing runs whose mock session saw requests no endpoint matched, or refused ones.
     public var runsWithUnmatched: [Int]
     public var runsWithRejected: [Int]
+    /// Runs where amoo answered a system dialog, and runs where a step failed with one in front.
+    public var runsWithDismissedDialog: [Int]
+    public var runsWithBlockingDialog: [Int]
     public var outcomes: [RunOutcome]
 
     public var passRate: Double {
@@ -96,6 +103,27 @@ public struct RepeatSummary: Codable, Sendable, Equatable {
             .sorted { ($1.runs.count, $0.runs[0]) < ($0.runs.count, $1.runs[0]) }
         runsWithUnmatched = self.outcomes.filter { ($0.unmatched ?? 0) > 0 }.map(\.run)
         runsWithRejected = self.outcomes.filter { ($0.rejected ?? 0) > 0 }.map(\.run)
+        runsWithDismissedDialog = self.outcomes.filter { ($0.dismissedDialog ?? 0) > 0 }.map(\.run)
+        runsWithBlockingDialog = self.outcomes.filter { ($0.blockingDialog ?? 0) > 0 }.map(\.run)
+    }
+
+    /// Why `--expect-system-dialog` fails, or nil when amoo answered a system dialog in at least
+    /// one run.
+    public var noSystemDialogMessage: String? {
+        guard runsWithDismissedDialog.isEmpty else {
+            return nil
+        }
+        var message = "No run answered a system dialog, and --expect-system-dialog needs at least one: passes that"
+            + " never met the dialog say nothing about it. Check that the device shows it and that the flow sets"
+            + " \"dismiss_system_dialogs\": true."
+        let unread = outcomes.count { $0.dismissedDialog == nil }
+        if unread > 0 {
+            message += " \(unread) of \(runs) runs left no readable report.json."
+        }
+        if !runsWithBlockingDialog.isEmpty {
+            message += " A step failed with one in front in runs \(Self.list(runsWithBlockingDialog))."
+        }
+        return message
     }
 
     /// The summary as the lines `uita repeat` prints.
@@ -116,19 +144,35 @@ public struct RepeatSummary: Codable, Sendable, Equatable {
             let kind = failure.kind.map { " (\($0))" } ?? ""
             let name = failure.name.map { " \"\($0)\"" } ?? ""
             lines.append(
-                "\(group.runs.count)× \(step)\(tool)\(kind)\(name): runs \(group.runs.map(String.init).joined(separator: ", "))"
+                "\(group.runs.count)× \(step)\(tool)\(kind)\(name): runs \(Self.list(group.runs))"
             )
         }
         if !runsWithUnmatched.isEmpty {
             lines.append(
-                "Unmatched requests reached the mock session in runs \(runsWithUnmatched.map(String.init).joined(separator: ", "))"
+                "Unmatched requests reached the mock session in runs \(Self.list(runsWithUnmatched))"
             )
         }
         if !runsWithRejected.isEmpty {
             lines.append(
-                "The mock server refused requests in runs \(runsWithRejected.map(String.init).joined(separator: ", "))")
+                "The mock server refused requests in runs \(Self.list(runsWithRejected))")
+        }
+        if !runsWithDismissedDialog.isEmpty {
+            lines.append(
+                runsWithDismissedDialog.count == runs
+                    ? "A system dialog was answered in all \(runs) runs"
+                    : "A system dialog was answered in \(runsWithDismissedDialog.count) of \(runs) runs: runs \(Self.list(runsWithDismissedDialog))"
+            )
+        }
+        if !runsWithBlockingDialog.isEmpty {
+            lines.append(
+                "A step failed with a system dialog in front in \(runsWithBlockingDialog.count) of \(runs) runs: runs \(Self.list(runsWithBlockingDialog))"
+            )
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func list(_ runs: [Int]) -> String {
+        runs.map(String.init).joined(separator: ", ")
     }
 
     private static func percent(_ value: Double) -> String {
@@ -155,11 +199,20 @@ public struct RepeatRunner: Sendable {
     ///     runtime's device and port. Empty runs them one after another on whatever
     ///     `extraArguments` select.
     ///   - extraArguments: passed to every `amoo flow` call as they are.
+    ///   - expectSystemDialog: refuses, before any run, a flow that never turns on amoo's
+    ///     `dismiss_system_dialogs`, since no run of it could answer one.
     public func run(
-        flow: String, runs: Int, runtimes: [String], outputDirectory: URL, extraArguments: [String] = []
+        flow: String, runs: Int, runtimes: [String], outputDirectory: URL, extraArguments: [String] = [],
+        expectSystemDialog: Bool = false
     ) async throws -> RepeatSummary {
         guard runs > 0 else {
             throw UitaError.invalidOption(name: "runs", reason: "must be at least 1")
+        }
+        if expectSystemDialog, !(try Flow.load(from: URL(filePath: flow)).answersSystemDialogs) {
+            Self.logger.infoPublic("Refused a flow that never answers system dialogs")
+            throw UitaError.invalidOption(
+                name: "expect-system-dialog",
+                reason: "\(flow) never sets \"dismiss_system_dialogs\", so amoo answers no dialog")
         }
         let runtimes = try await Runtime.resolve(runtimes, runner: runner, amoo: amoo)
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
@@ -189,7 +242,11 @@ public struct RepeatRunner: Sendable {
         outcome.requests = result.requests
         outcome.unmatched = result.unmatched
         outcome.rejected = result.rejected
-        Self.logger.infoPublic("Run \(number) finished passed=\(outcome.passed)")
+        outcome.dismissedDialog = result.dismissedDialog
+        outcome.blockingDialog = result.blockingDialog
+        Self.logger.infoPublic(
+            "Run \(number) finished passed=\(outcome.passed) dismissed=\(outcome.dismissedDialog.map(String.init) ?? "nil") blocking=\(outcome.blockingDialog.map(String.init) ?? "nil")"
+        )
         return outcome
     }
 }

@@ -10,6 +10,8 @@ struct FlowRunResult: Sendable, Equatable {
     var requests: Int?
     var unmatched: Int?
     var rejected: Int?
+    var dismissedDialog: Int?
+    var blockingDialog: Int?
 
     var passed: Bool {
         status == 0
@@ -47,6 +49,12 @@ struct FlowInvocation: Sendable {
         }
         if let report = Self.read(Report.self, at: directory.appending(path: "report.json")) {
             result.elapsedMs = report.elapsedMs
+            result.dismissedDialog = report.steps.map { $0.count { $0.result?.dismissedDialog?.isSystem == true } }
+            result.blockingDialog = report.steps.map { steps in
+                steps.count { step in
+                    ["failed", "optional_failed"].contains(step.status) && step.result?.blockingDialog?.isSystem == true
+                }
+            }
             if !result.passed, let failed = report.steps?.first(where: { $0.status == "failed" }) {
                 result.failure = .init(
                     step: failed.number, name: failed.name, tool: failed.tool, kind: failed.result?.failureKind)
@@ -71,10 +79,33 @@ struct FlowInvocation: Sendable {
     private struct Report: Decodable {
         struct Step: Decodable {
             struct Result: Decodable {
+                /// A system dialog amoo answered or found in front. uita reads only whether it is
+                /// one of the system's own; its title and buttons stay in the report.
+                struct Dialog: Decodable {
+                    let system: Bool?
+
+                    var isSystem: Bool {
+                        system != false
+                    }
+                }
+
                 let failureKind: String?
+                let dismissedDialog: Dialog?
+                let blockingDialog: Dialog?
 
                 enum CodingKeys: String, CodingKey {
                     case failureKind = "failure_kind"
+                    case dismissedDialog = "dismissed_dialog"
+                    case blockingDialog = "blocking_dialog"
+                }
+
+                /// A dialog field of another shape counts as none instead of making the whole
+                /// report unreadable.
+                init(from decoder: any Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    failureKind = try container.decodeIfPresent(String.self, forKey: .failureKind)
+                    dismissedDialog = try? container.decodeIfPresent(Dialog.self, forKey: .dismissedDialog)
+                    blockingDialog = try? container.decodeIfPresent(Dialog.self, forKey: .blockingDialog)
                 }
             }
 

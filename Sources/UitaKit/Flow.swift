@@ -34,6 +34,7 @@ public struct Flow: Decodable, Sendable, Equatable {
 
     public var platform: String?
     public var terminateAppAtEnd: Bool?
+    public var dismissSystemDialogs: Bool?
     public var extensions: [String]?
     public var vars: [String: String]?
     public var steps: [Step]
@@ -41,6 +42,7 @@ public struct Flow: Decodable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case platform
         case terminateAppAtEnd = "terminate_app_at_end"
+        case dismissSystemDialogs = "dismiss_system_dialogs"
         case extensions
         case vars
         case steps
@@ -49,15 +51,42 @@ public struct Flow: Decodable, Sendable, Equatable {
     public init(
         platform: String? = nil,
         terminateAppAtEnd: Bool? = nil,
+        dismissSystemDialogs: Bool? = nil,
         extensions: [String]? = nil,
         vars: [String: String]? = nil,
         steps: [Step]
     ) {
         self.platform = platform
         self.terminateAppAtEnd = terminateAppAtEnd
+        self.dismissSystemDialogs = dismissSystemDialogs
         self.extensions = extensions
         self.vars = vars
         self.steps = steps
+    }
+
+    /// amoo takes numbers and booleans in `vars` as well as text, so they are read as the text they
+    /// stand for.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        platform = try container.decodeIfPresent(String.self, forKey: .platform)
+        terminateAppAtEnd = try container.decodeIfPresent(Bool.self, forKey: .terminateAppAtEnd)
+        dismissSystemDialogs = try container.decodeIfPresent(Bool.self, forKey: .dismissSystemDialogs)
+        extensions = try container.decodeIfPresent([String].self, forKey: .extensions)
+        vars = try container.decodeIfPresent([String: JSONValue].self, forKey: .vars)?.compactMapValues(Self.text)
+        steps = try container.decode([Step].self, forKey: .steps)
+    }
+
+    private static func text(_ value: JSONValue) -> String? {
+        switch value {
+        case .string(let text):
+            text
+        case .bool(let flag):
+            String(flag)
+        case .number(let number):
+            number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(number)
+        case .object, .array, .null:
+            nil
+        }
     }
 
     public static func load(from url: URL) throws -> Flow {
@@ -72,6 +101,12 @@ public struct Flow: Decodable, Sendable, Equatable {
         } catch {
             throw UitaError.notAFlow(path: url.path, reason: String(describing: error))
         }
+    }
+
+    /// Whether amoo may answer a system dialog in this flow: the flow turns it on at the top, or a
+    /// step names `dismiss_system_dialogs`, whose value may only be known at run time.
+    public var answersSystemDialogs: Bool {
+        dismissSystemDialogs == true || steps.contains { $0.arguments?["dismiss_system_dialogs"] != nil }
     }
 
     /// Whether the run starts `prefix`'s extension: a step of its own, or a declaration.
