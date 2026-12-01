@@ -389,18 +389,25 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
 
   Both servers must be running: the mocked tests use moqserver, the others the backend on port 8081.
 - **"Save Password?" on iOS simulators.** Once an XCUITest has typed into a password field on a simulator, iOS
-  offers to save the password after every sign-in there, for amoo flows too. On iOS 27.2 the sheet is outside
-  the app's element tree: the tree shrinks to the application element, the failed step names no dialog, and
-  amoo's `dismiss_system_dialogs` has nothing to press (from amoo `17577fa` the failure carries
-  `only_root_element: true`). Turn password AutoFill off on each simulator used for sign-in tests:
-  `amoo env up --platform ios --disable-password-autofill` (amoo `17577fa`) does it before the simulator boots
-  and reports `device.password_autofill`; a simulator that is already running is left alone, with the
-  `xcrun simctl shutdown` to run first. The setting stays on the simulator. It is the
-  `restrictedBool.allowPasswordAutoFill` value in the simulator's `UserSettings.plist`.
+  offers to save the password after every sign-in there, for amoo flows too. An iOS flow that signs in sets
+  `"dismiss_system_dialogs": true` at the top: amoo finds the sheet in the process that draws it
+  (amoo `6aacbf8`), presses Not Now and runs the failed step once more. A tap that landed isn't sent again;
+  its `expect_*` is checked again. The test generated from that flow answers the sheet when a wait times out
+  (amoo `c5c1b85`), so regenerate the plan and the test after setting the flag. Never tap the sheet in a
+  step: it comes up only on some simulators, and a tap while it slides in can be dropped. Generated Android
+  tests don't answer system dialogs.
 
-  The first sign-in after the change may still show the sheet once. Measured on the example: with AutoFill on,
-  0 of 3 flow runs passed after a fresh boot; with it off, 18 of 19, and the generated tests passed on three
-  simulators in parallel.
+  The aim is to leave AutoFill on, as users' devices have it. The flag isn't enough for that yet: when a
+  `tap_element` or `swipe_in_direction` misses its element because the sheet covers the app, amoo throws
+  before it looks for the sheet, and a tap whose target is still in the tree lands on the sheet (reported
+  upstream 2026-11-29). Measured on the example with AutoFill on, amoo `beca2db` (`322a4a1` changes none of
+  this): the flows passed 5 of 158 runs, the generated tests 72 of 72 on three simulators, though the
+  generated test leaves no record of answering the sheet. Until amoo answers those cases, keep the flag set
+  and turn AutoFill off on simulators that run flows. `amoo env up --disable-password-autofill` does it
+  before the simulator boots; a running simulator is left on and says so in `password_autofill`
+  (`left_on`). Or set the `restrictedBool.allowPasswordAutoFill` value in the simulator's
+  `UserSettings.plist` with it shut down. With AutoFill off, the flows passed 79 of 80. When re-measuring
+  with it on, count runs with `dismissed_dialog`: a pass with no answered sheet says nothing about the sheet.
 
 ## What's next
 

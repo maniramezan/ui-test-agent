@@ -25,6 +25,7 @@ final class DeleteAllMockedTest: XCTestCase {
         app.launchEnvironment["APP_AUTH_EMULATOR_HOST"] = "127.0.0.1:9099"
         app.launchEnvironment["APP_MOCK_BASE_URL"] = "\(moqBaseURL)"
         app.launchEnvironment["APP_MOCK_SESSION"] = "\(moqSessionID)"
+        app.launchEnvironment["APP_FAULT"] = ""
         app.launch()
     }
 
@@ -52,7 +53,7 @@ final class DeleteAllMockedTest: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertTrue(
-            element.waitForExistence(timeout: timeout ?? defaultTimeout),
+            waitAnsweringSystemPrompt { element.waitForExistence(timeout: timeout ?? defaultTimeout) },
             "\(name) did not exist before the timeout.\n\(element.debugDescription)",
             file: file,
             line: line
@@ -67,7 +68,7 @@ final class DeleteAllMockedTest: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertTrue(
-            element.wait(for: \.isHittable, toEqual: true, timeout: timeout ?? defaultTimeout),
+            waitAnsweringSystemPrompt { element.wait(for: \.isHittable, toEqual: true, timeout: timeout ?? defaultTimeout) },
             "\(name) was not visible and hittable before the timeout.\n\(element.debugDescription)",
             file: file,
             line: line
@@ -82,11 +83,50 @@ final class DeleteAllMockedTest: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertTrue(
-            element.wait(for: \.exists, toEqual: false, timeout: timeout ?? defaultTimeout),
+            waitAnsweringSystemPrompt { element.wait(for: \.exists, toEqual: false, timeout: timeout ?? defaultTimeout) },
             "\(name) still existed after the timeout.\n\(element.debugDescription)",
             file: file,
             line: line
         )
+    }
+
+    /// Whether `condition` holds, waiting once more after answering an Apple password prompt
+    /// that covers the app, as amoo's `dismiss_system_dialogs` does.
+    private func waitAnsweringSystemPrompt(_ condition: () -> Bool) -> Bool {
+        if condition() {
+            return true
+        }
+        return answerSystemPasswordPrompt() && condition()
+    }
+
+    /// Presses the harmless button of an Apple password prompt ("Save Password?") in the app or
+    /// in Safari's view service, which draws it. Never presses Save. Returns whether it answered one.
+    private func answerSystemPasswordPrompt() -> Bool {
+        let titles = [
+            "Save Password", "Save this password", "Would you like to save this password", "Update Password",
+            "Update saved password", "Sign in to Apple Account"
+        ]
+        let titled = NSCompoundPredicate(
+            orPredicateWithSubpredicates: titles.map { NSPredicate(format: "label BEGINSWITH[c] %@", $0) }
+        )
+        let kinds = NSPredicate(
+            format: "elementType IN %@",
+            [XCUIElement.ElementType.sheet.rawValue, XCUIElement.ElementType.alert.rawValue]
+        )
+        let promptQuery = NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, titled])
+        for host in [app, XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")] {
+            guard host.state != .notRunning, host.state != .unknown else { continue }
+            let prompt = host.descendants(matching: .any).matching(promptQuery).firstMatch
+            guard prompt.exists else { continue }
+            for label in ["Not Now", "Cancel", "No Thanks", "Don't Save"] {
+                let button = prompt.buttons[label].firstMatch
+                if button.exists {
+                    button.tap()
+                    return prompt.wait(for: \.exists, toEqual: false, timeout: 5)
+                }
+            }
+        }
+        return false
     }
 
     private func replaceText(in element: XCUIElement, with text: String) {

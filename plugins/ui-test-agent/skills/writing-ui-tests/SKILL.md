@@ -23,6 +23,8 @@ case, also load `mocking-with-moqserver`.
 ## 2. Write the flow
 
 - Launch with `device_launch_app`; set `"terminate_app_at_end": true`.
+- iOS, a flow that signs in: set `"dismiss_system_dialogs": true` at the top. Never tap the Save
+  Password sheet in a step.
 - If the app takes planted faults at launch, set `"app_fault": ""` in `vars` and add the app's fault
   key with `${app_fault}` to every launch's `environment` (one `K=V` per line), so `uita faults` can
   measure which faults the flows catch.
@@ -65,7 +67,7 @@ What a failure usually means:
 | Seen | Likely cause |
 | --- | --- |
 | A selector matches several elements | An id on a container that lands on its children, or an alert's doubled buttons. Fix the app's id, or name the match. |
-| The tree shows only the app element | A system sheet is in front (Save Password). Turn AutoFill off on the simulator. |
+| A step after sign-in can't find its element, or the tree shows only the app element | The Save Password sheet is in front. Set `"dismiss_system_dialogs": true` at the top of the flow and, for now, turn AutoFill off on the simulator (see `onboarding-an-app`, Devices). |
 | A request check finds 0 | The action didn't reach the app, the endpoint key is wrong, or the server isn't capturing headers or query. |
 | Every request times out on Android | The app targets API 37 and is kept off local-network addresses. |
 | Passes alone, fails in parallel | Runs share data. Use a mock session or a backend session per run. |

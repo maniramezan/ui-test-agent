@@ -1,6 +1,7 @@
 {
   "platform": "ios",
   "terminate_app_at_end": true,
+  "dismiss_system_dialogs": true,
   "vars": {
     "app_id": "com.example.app",
     "app_fault": "",
