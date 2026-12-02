@@ -495,7 +495,9 @@ In rough order. Each names where to start.
    `flow check`, which `amoo flow` also runs before step 1. `uita faults`
    on the agent's flows (2026-12-02, one run per pair on two devices): mocked, 3 of 4 on both
    platforms, the same faults at the same kinds of steps as the hand-written flows; Android real, 2
-   of 4, since its `filter` flow leaves the done count unchecked and `ignore-filter` survives; iOS
+   of 4, since its `filter` flow leaves the done count unchecked and `ignore-filter` survives (after
+   the skill's check-by-value rule, `095790b`, a re-run's `filter` flows assert the count on both
+   backends and the real one catches `ignore-filter` at it); iOS
    real not comparable, as the agent's `filter` flow never took `app_fault` and `delete-all` failed
    its baseline on a device timeout.
 2. **Kill rate.** `uita faults` measures it; the apps take `APP_FAULT=<name>` at launch (four faults, listed
