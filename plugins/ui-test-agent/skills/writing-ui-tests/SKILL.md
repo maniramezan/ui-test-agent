@@ -71,8 +71,8 @@ amoo env down --runtime-id <id>
 
 Run every `amoo` and `uita` command from the app's repo, even for a scratch flow kept in the
 output directory: amoo finds `amoo.config.json`, and with it the screenshot scale, by walking up
-from the working directory. Start runtimes one at a time; wait for each `env up` to answer before
-the next.
+from the working directory. From amoo `f3b3077`, `env up` calls started together each get their
+own device and port; with an older amoo, start runtimes one at a time.
 
 `--failure-rate 0.2` runs 14 times; use 0.1 (29 runs) for a flow that will gate merges. Several
 `--runtime-id` values run in parallel. Read the summary: failures are grouped by step, tool and
@@ -111,7 +111,8 @@ amoo generate test --plan <dir>/plan.json --test-name <Name> --out <test-dir> [-
 Run from the directory the flow's config path is relative to, with `AMOO_EXTENSION_PATH` pointing
 at `amoo-ext-moq` and `amoo-ext-auth`. amoo doesn't overwrite a file: delete the old one first.
 amoo appends `Test` to the name: pass the case's name in UpperCamelCase, with `Mocked` for a mocked
-case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`).
+case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`). A Kotlin test has no
+`package` line, so write it to the root of `androidTest/kotlin/` and run it by its bare class name.
 Commit the generated file unedited; if it needs a change, change the flow and regenerate.
 
 Run the generated tests in parallel on several devices, never one:

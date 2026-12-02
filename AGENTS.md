@@ -170,7 +170,7 @@ Rules that follow from this:
      checks. `skills/onboarding-an-app`: what an app and its repo need before the first flow.
    - Keep the skills to what a run needs and what was verified on the example; when a rule here changes (a
      step's arguments, a tool's flag), change the skill in the same commit.
-   - Not built: running the agent against the example's cases as an eval (piece 5).
+   - The eval (piece 5) ran on 2026-12-02; "What's next" 1 has how and what it found.
 
    Two mock-data paths:
    - Synthesize from the app's code or an OpenAPI spec with `moq-author`.
@@ -431,12 +431,21 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
 
 In rough order. Each names where to start.
 
-1. **Eval (piece 5).** Run the `ui-test-agent` subagent on `examples/cases/*.md`, both platforms and both
-   backends, writing into a scratch output directory, and compare with the checked-in flows and tests, which
-   are the by-hand baseline. Measure tokens, wall time, `uita repeat` pass rate, whether the generated test
-   compiles and passes on several devices, how often a person had to step in, and the kill rate below. This is
-   the first real test of the skills as instructions; fix what the agent gets wrong in the skill, not in a
-   one-off prompt.
+1. **Eval (piece 5).** Run on 2026-12-02, on Haiku 5.5 only. Each case, platform and backend ran as a headless
+   session in a scratch copy of `examples/` with every flow and generated test removed:
+   `claude -p "<case fields>" --plugin-dir plugins/ui-test-agent --agent ui-test-agent:ui-test-agent
+   --model claude-haiku-5-5 --permission-mode auto --max-budget-usd 10 --output-format stream-json --verbose`,
+   with `CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5` and the tools on `PATH`. All 16 pairs ran, 17 runs
+   with one rerun, for $1.76 in all: $0.04 to $0.24 a run, 5 to 10 minutes (one 21), 27 to 59 turns, and
+   two images read across every run. 13 of the 16 pairs passed end to end: lint clean, 14 or 29 repeat
+   runs, and the generated test passed on two devices. Two reported `failed` honestly on one launch
+   failure in 14 or 29 (amoo's launch check after a cold boot, fixed in amoo `887063e`). One first blocked
+   on sign-in and passed after a skill fix. The skills were fixed as the runs showed gaps (`ea790f7` to
+   `9cdf264`): where `auth_config` goes, test accounts, flow and test names, the port a generated test
+   needs, tool arguments, and running amoo from the app's repo so screenshots stay at 0.25. Still to do:
+   `uita faults` on the agent's flows, and the two gaps lint missed every time: unknown top-level flow
+   keys and unknown step arguments, which amoo rejects only at run time. Weak spots in the agent's
+   flows: one `filter` flow didn't check the done count.
 2. **Kill rate.** `uita faults` measures it; the apps take `APP_FAULT=<name>` at launch (four faults, listed
    in each app's `LaunchSettings`) and every flow passes `${app_fault}`. On 2026-11-28 the real-backend
    flows caught 3 of 4 on both platforms, as by hand: `omit-cookie` (every flow, at sign-in),
