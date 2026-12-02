@@ -33,6 +33,11 @@ case, also load `mocking-with-moqserver`.
   Mocked: set `moq_config` in `vars`, and `moq_port` on the command line (`--var moq_port=<port>`).
   A flow's top level takes only amoo's own keys (`platform`, `vars`, `extensions`, `steps`,
   `terminate_app_at_end`, `dismiss_system_dialogs`, …); amoo refuses any other key.
+- Sign-in: a test account that exists only in a backend on this machine or in the mock bundle (seed
+  data, fixtures) goes in `vars` (`email`, `password`) and is typed with `fill_field`, so the flow and
+  its generated test run unattended. An account on any shared or real system never goes in a flow:
+  sign in with an amoo credential profile (`credential="<profile>#password"`), which a person adds
+  once with `amoo credentials add`; without one, report the case as blocked.
 - Select by accessibility id. Use visible text only for system-owned controls.
 - Every tap states its outcome (`expect_id`, `expect_contains_text`, `expect_absent: true` for
   something that should close) or is followed by an assertion.
