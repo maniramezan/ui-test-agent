@@ -111,8 +111,10 @@ amoo generate test --plan <dir>/plan.json --test-name <Name> --out <test-dir> [-
 Run from the directory the flow's config path is relative to, with `AMOO_EXTENSION_PATH` pointing
 at `amoo-ext-moq` and `amoo-ext-auth`. amoo doesn't overwrite a file: delete the old one first.
 amoo appends `Test` to the name: pass the case's name in UpperCamelCase, with `Mocked` for a mocked
-case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`). A Kotlin test has no
-`package` line, so write it to the root of `androidTest/kotlin/` and run it by its bare class name.
+case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`). A Kotlin test takes its
+`package` from the folders below `androidTest/kotlin/` (amoo `59aa5b1`): write it into the app's
+package folder and run it as `-e class <package>.<Name>`. With an older amoo, which writes no
+`package` line, write it to the root of `androidTest/kotlin/` and run it by its bare class name.
 Commit the generated file unedited; if it needs a change, change the flow and regenerate.
 
 Run the generated tests in parallel on several devices, never one:
