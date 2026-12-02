@@ -153,4 +153,99 @@ struct FlowLinterTests {
             #expect(linter.lint(try Flow.load(from: file)) == [], "\(file.lastPathComponent)")
         }
     }
+
+    @Test("An argument a tool doesn't take is an error, for amoo's tools and the extensions' steps")
+    func unknownArguments() throws {
+        let json = """
+            {
+              "steps": [
+                {"tool": "fill_field", "arguments": {"id": "signIn.email", "text": "a"}},
+                {"tool": "wait_for", "arguments": {"id": "tasks.list", "anything": 1}},
+                {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "time": 1}},
+                {"tool": "moq.assert_no_unmatched_requests", "arguments": {"since": "x"}},
+                {"tool": "auth.disable_user", "arguments": {"email": "a@example.com"}},
+                {"tool": "other.step", "arguments": {"anything": 1}}
+              ]
+            }
+            """
+        let findings = FlowLinter(toolArguments: ["fill_field": ["id", "value", "first"]])
+            .lint(try flow(json)).filter { $0.rule == "unknown-argument" }
+        try #require(findings.count == 3)
+        #expect(findings.map(\.step) == [1, 3, 4])
+        #expect(findings.allSatisfy { $0.severity == .error })
+        #expect(findings[0].message.contains("It takes first, id, value."))
+        #expect(findings[1].message.contains("Did you mean times?"))
+        #expect(findings[2].message.contains("It takes no arguments."))
+    }
+
+    @Test("A long argument list points to amoo's schema query instead of being printed")
+    func longArgumentList() throws {
+        let accepted: Set<String> = ["a1", "b1", "c1", "d1", "e1", "f1", "g1", "h1", "i1"]
+        let findings = FlowLinter(toolArguments: ["tap_element": accepted])
+            .lint(try flow(#"{"steps": [{"tool": "tap_element", "arguments": {"expect_absent_id": "x"}}]}"#))
+        #expect(findings.first { $0.rule == "unknown-argument" }?.message.contains("amoo capabilities --tool tap_element") == true)
+    }
+
+    @Test("A short name gets no near-miss hint from a one-letter argument")
+    func shortNameHint() throws {
+        let findings = FlowLinter(toolArguments: ["tap": ["x", "y", "unit"]])
+            .lint(try flow(#"{"steps": [{"tool": "tap", "arguments": {"id": "a"}}]}"#))
+        let message = try #require(findings.first { $0.rule == "unknown-argument" }?.message)
+        #expect(!message.contains("Did you mean"))
+        #expect(message.contains("It takes unit, x, y."))
+    }
+
+    @Test("Tool schemas come from amoo capabilities; a tool amoo refuses is left unchecked")
+    func toolSchemas() async throws {
+        let schemas = try await AmooToolSchemas(runner: CapabilitiesStub())
+            .arguments(of: ["fill_field", "wait_for", "no_arguments"])
+        #expect(schemas == ["fill_field": ["id", "value"], "no_arguments": []])
+    }
+
+    @Test("An amoo that refuses the query itself fails lint instead of skipping every tool")
+    func queryRefused() async throws {
+        await #expect(throws: UitaError.self) {
+            _ = try await AmooToolSchemas(runner: CapabilitiesStub(refusesQuery: true)).arguments(of: ["fill_field"])
+        }
+    }
+
+    @Test("A schema amoo can't have printed is a tool defect, not a skipped tool")
+    func unreadableSchema() async throws {
+        await #expect(throws: UitaError.unexpectedOutput(tool: "amoo", command: "capabilities --tool")) {
+            _ = try await AmooToolSchemas(runner: CapabilitiesStub()).arguments(of: ["garbled"])
+        }
+    }
+
+    @Test("The tools to read are amoo's own, not the extensions' steps")
+    func toolsOfFlows() throws {
+        let tools = AmooToolSchemas.tools(of: [try flow(Self.good)])
+        #expect(tools == ["device_launch_app", "tap_element", "assert_visible"])
+    }
+}
+
+/// Answers `amoo capabilities --tool` as amoo does: a schema, a refusal for a tool it doesn't
+/// list, or output amoo never prints.
+private struct CapabilitiesStub: CommandRunner {
+    /// Refuse every call, as an amoo whose `capabilities` has no `--tool` does.
+    var refusesQuery = false
+
+    func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
+        let refusal = CommandResult(status: 1, output: Data(#"{"code": "invalid_argument", "message": "x"}"#.utf8))
+        if refusesQuery {
+            return refusal
+        }
+        switch arguments.last {
+        case "fill_field":
+            let schema = #"{"arguments": {"additionalProperties": false, "properties": {"id": {"type": "string"}, "value": {"type": "string"}}}}"#
+            return CommandResult(status: 0, output: Data(schema.utf8))
+        case "get_capabilities":
+            return CommandResult(status: 0, output: Data(#"{"arguments": {"properties": {"tool": {"type": "string"}}}}"#.utf8))
+        case "no_arguments":
+            return CommandResult(status: 0, output: Data(#"{"arguments": {"type": "object"}}"#.utf8))
+        case "garbled":
+            return CommandResult(status: 0, output: Data("not json".utf8))
+        default:
+            return refusal
+        }
+    }
 }

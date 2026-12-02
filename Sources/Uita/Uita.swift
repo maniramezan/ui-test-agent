@@ -67,6 +67,9 @@ struct Uita: AsyncParsableCommand {
         @Option(name: .long, help: "The moq-author command that reads the bundle.")
         var moqAuthor = "moq-author"
 
+        @Option(name: .long, help: "The amoo command whose tool schemas the step arguments are checked against.")
+        var amoo = "amoo"
+
         @Flag(name: .long, help: "Print the findings as JSON.")
         var json = false
 
@@ -79,10 +82,16 @@ struct Uita: AsyncParsableCommand {
             if let bundle {
                 endpoints = try await BundleEndpoints(moqAuthor: moqAuthor).keys(ofBundleAt: bundle)
             }
-            let linter = FlowLinter(endpoints: endpoints)
-            var byFlow: [String: [Finding]] = [:]
+            var loaded: [String: Flow] = [:]
             for path in flows {
-                byFlow[path] = linter.lint(try Flow.load(from: URL(filePath: path)))
+                loaded[path] = try Flow.load(from: URL(filePath: path))
+            }
+            let tools = AmooToolSchemas.tools(of: Array(loaded.values))
+            let toolArguments = try await AmooToolSchemas(amoo: amoo).arguments(of: tools)
+            let linter = FlowLinter(endpoints: endpoints, toolArguments: toolArguments)
+            var byFlow: [String: [Finding]] = [:]
+            for (path, flow) in loaded {
+                byFlow[path] = linter.lint(flow)
             }
             if json {
                 let encoder = JSONEncoder()

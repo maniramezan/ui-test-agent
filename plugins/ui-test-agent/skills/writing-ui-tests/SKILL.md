@@ -55,10 +55,14 @@ case, also load `mocking-with-moqserver`.
 ## 3. Check it without a device
 
 ```bash
-uita lint <flow> [--bundle <bundle.moqproj>]
+uita lint <flow> [--bundle <bundle.moqproj>] [--amoo <path>]
 ```
 
-Fix every error. A warning needs a reason to stay.
+Give it `--amoo <path>` when the runs use an amoo other than the one on `PATH`: lint checks step
+arguments against the amoo it is given. Fix every error. A warning needs a reason to stay.
+`unknown-argument` names an argument amoo would refuse only when the step runs, after the device
+work before it. The finding lists the arguments the step takes, or names the
+`amoo capabilities --tool <tool>` command that does.
 
 ## 4. Make it pass, then prove it is stable
 

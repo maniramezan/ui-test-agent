@@ -45,16 +45,21 @@ public struct FlowLinter: Sendable {
 
     /// `METHOD /path` keys of the mock bundle, when one was given.
     private let endpoints: Set<String>?
+    /// The arguments each of amoo's own tools takes, as `amoo capabilities` lists them. A tool
+    /// missing here (a flow-only step such as `wait_for`, or none was read) isn't checked.
+    private let toolArguments: [String: Set<String>]
     /// Where relative paths in the flow's variables resolve: amoo's working directory.
     private let workingDirectory: URL
     private let fileExists: @Sendable (String) -> Bool
 
     public init(
         endpoints: Set<String>? = nil,
+        toolArguments: [String: Set<String>] = [:],
         workingDirectory: URL = URL(filePath: FileManager.default.currentDirectoryPath),
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
         self.endpoints = endpoints.map { Set($0.map(Self.normalized)) }
+        self.toolArguments = toolArguments
         self.workingDirectory = workingDirectory
         self.fileExists = fileExists
     }
@@ -67,6 +72,7 @@ public struct FlowLinter: Sendable {
         findings += configFiles(flow)
         findings += marks(flow)
         findings += endpointKeys(flow)
+        findings += unknownArguments(flow)
         findings += tapOutcomes(flow)
         Self.logger.infoPublic("Linted a flow steps=\(flow.steps.count) findings=\(findings.count)")
         return findings.sorted { ($0.step ?? 0, $0.rule) < ($1.step ?? 0, $1.rule) }
@@ -194,6 +200,49 @@ public struct FlowLinter: Sendable {
                         + (closest.map { " Closest: \"\($0)\"." } ?? "")))
         }
         return findings
+    }
+
+    /// amoo fails a step on an argument its tool doesn't take, but only when the step runs, after
+    /// the device work before it.
+    private func unknownArguments(_ flow: Flow) -> [Finding] {
+        var findings: [Finding] = []
+        for (index, step) in flow.steps.enumerated() {
+            let accepted: Set<String>?
+            if let prefix = step.extensionPrefix {
+                accepted = StepCatalog.arguments(of: step.localTool, in: prefix)
+            } else {
+                accepted = toolArguments[step.tool]
+            }
+            guard let accepted else {
+                continue
+            }
+            for name in (step.arguments ?? [:]).keys.sorted() where !accepted.contains(name) {
+                findings.append(
+                    Finding(
+                        rule: "unknown-argument", severity: .error, step: index + 1,
+                        message: "\(step.tool) takes no argument \"\(name)\", so amoo fails this step when it runs. "
+                            + Self.argumentHint(for: name, of: step, accepted: accepted)))
+            }
+        }
+        return findings
+    }
+
+    /// A near miss by name, else the arguments themselves when they are few, else where to read them.
+    static func argumentHint(for name: String, of step: Flow.Step, accepted: Set<String>) -> String {
+        if let closest = accepted.min(by: { (distance($0, name), $0) < (distance($1, name), $1) }),
+            distance(closest, name) <= 2, distance(closest, name) < min(closest.count, name.count)
+        {
+            return "Did you mean \(closest)?"
+        }
+        if accepted.isEmpty {
+            return "It takes no arguments."
+        }
+        if accepted.count <= 8 {
+            return "It takes \(accepted.sorted().joined(separator: ", "))."
+        }
+        return step.extensionPrefix == nil
+            ? "`amoo capabilities --tool \(step.tool)` lists the arguments it takes."
+            : "It takes \(accepted.sorted().joined(separator: ", "))."
     }
 
     /// amoo knows where it tapped, not what was meant: a tap states its outcome, or the next

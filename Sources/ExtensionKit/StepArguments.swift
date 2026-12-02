@@ -20,10 +20,20 @@ public struct ArgumentError: Error, Equatable, LocalizedError {
 /// substitutes `${name}` into strings.
 public struct StepArguments {
     private let values: [String: JSONValue]
+    private let accepted: Set<String>?
     private var read: Set<String> = []
 
-    public init(_ values: [String: JSONValue]) {
+    /// - Parameter accepted: the step's arguments as `StepCatalog` lists them. Reading a name
+    ///   outside it is a defect of this repo: the catalog, which `uita lint` checks flows against,
+    ///   has fallen behind the step.
+    public init(_ values: [String: JSONValue], accepted: Set<String>? = nil) {
         self.values = values
+        self.accepted = accepted
+    }
+
+    private mutating func mark(_ name: String) {
+        assert(accepted?.contains(name) ?? true, "\(name) is read but missing from StepCatalog")
+        read.insert(name)
     }
 
     public mutating func string(_ name: String) throws -> String {
@@ -34,7 +44,7 @@ public struct StepArguments {
     }
 
     public mutating func optionalString(_ name: String) throws -> String? {
-        read.insert(name)
+        mark(name)
         switch values[name] {
         case nil, .null:
             return nil
@@ -46,7 +56,7 @@ public struct StepArguments {
     }
 
     public mutating func optionalInt(_ name: String, minimum: Int) throws -> Int? {
-        read.insert(name)
+        mark(name)
         let number: Double
         switch values[name] {
         case nil, .null:
@@ -69,7 +79,7 @@ public struct StepArguments {
     }
 
     public mutating func optionalBool(_ name: String) throws -> Bool? {
-        read.insert(name)
+        mark(name)
         switch values[name] {
         case nil, .null:
             return nil
@@ -86,7 +96,7 @@ public struct StepArguments {
 
     /// An object of string values, e.g. `claims: {"sub": "user-1"}`.
     public mutating func stringMap(_ name: String) throws -> [String: String] {
-        read.insert(name)
+        mark(name)
         switch values[name] {
         case nil, .null:
             return [:]
@@ -103,7 +113,7 @@ public struct StepArguments {
     }
 
     public mutating func array(_ name: String) throws -> [JSONValue] {
-        read.insert(name)
+        mark(name)
         switch values[name] {
         case nil, .null:
             return []
@@ -116,7 +126,7 @@ public struct StepArguments {
 
     /// The raw value, marked as read, for a reader the typed accessors don't cover.
     public mutating func value(_ name: String) -> JSONValue? {
-        read.insert(name)
+        mark(name)
         return values[name]
     }
 

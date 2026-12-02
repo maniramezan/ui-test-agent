@@ -191,8 +191,8 @@ Rules that follow from this:
 5. **Eval**: run the agent on the first targets and compare against doing them by hand (tokens, wall time, pass rate).
 6. **`uita`** (Swift executable over the `UitaKit` library): what the agent, or a person, runs around amoo with no
    model cost. It works on any flow, mocked or not.
-   - `uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--json]` checks flows without a
-     device. Errors exit 1; warnings don't. Run it from the directory amoo runs in. Rules:
+   - `uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--json]` checks
+     flows without a device. Errors exit 1; warnings don't. Run it from the directory amoo runs in. Rules:
      - `terminate-app-at-end`: an app is launched and not ended (error with a mock session, else warning).
      - `session-reached`: a mocked flow that launches an app has no `moq.assert_session_reached` (error), or runs
        a request check before it (warning).
@@ -203,6 +203,15 @@ Rules that follow from this:
      - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
        `moq-author endpoint list`; the message gives the closest key.
      - `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.
+     - `unknown-argument`: a step passes an argument its tool doesn't take, which amoo finds only when the
+       step runs. amoo's own tools are checked against `amoo capabilities --tool <tool>`, which lint runs
+       once per tool; give it the amoo that runs the flows. An amoo that refuses the query fails lint.
+       Tools it doesn't list aren't checked: the flow-only `wait`, `wait_for` and `screenshot`, and a
+       misspelt tool name, which amoo itself refuses at run time. `moq.*` and `auth.*` steps are checked
+       against `StepCatalog` in `ExtensionKit`. A step that passes its catalog entry to `StepArguments`
+       trips an assertion in tests when it reads an argument the catalog doesn't list. Unknown top-level
+       and step keys are amoo's to check; a device-free `amoo flow --check` has been asked for, and lint
+       will call it when it lands.
      Add a rule when a mistake has cost a run; each one names what goes wrong, not a style.
    - `uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo
      <command>] [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with
@@ -300,9 +309,11 @@ swift test --filter "Telemetry|Leak"
 .build/debug/amoo-ext-moq session end --config <app-repo>/moq.json --session <sessionId> --port <port>
 ```
 
-amoo 0.4.0, the current Homebrew release, is too old for this repo: it has no extension steps
-(`Unknown tool: auth.disable_user`) and writes no `report.json`, so `uita repeat` and `uita faults` can't
-read where a run stopped. Until a newer release, build amoo from source and pass it with `--amoo <path>`.
+amoo 0.5.0, the current Homebrew release, has the extension steps but predates fixes this repo relies
+on: answering the Save Password sheet (`cf56c7e`), the Android swipe pace (`9e7c870`), parallel `env up`
+(`f3b3077`) and the Kotlin `package` line (`59aa5b1`). Until a newer release, build amoo from source and
+pass the same build to every uita command with `--amoo <path>`, `uita lint` included: tools gain
+arguments between versions, and lint checks against the amoo it is given.
 
 In an amoo flow, point amoo at the local build and give the flow `moq_config` and `moq_port` vars:
 
@@ -444,9 +455,14 @@ In rough order. Each names where to start.
    emulator whose launcher wasn't responding, which a cold boot fixes. The skills were fixed as the runs
    showed gaps (`ea790f7` to `a198deb`): where `auth_config` goes, test accounts, flow and test names, the
    port a generated test needs, tool arguments, and running amoo from the app's repo so screenshots stay
-   at 0.25. Still to do: `uita faults` on the agent's flows, and two gaps lint missed in several runs:
-   unknown top-level flow keys and unknown step arguments, which amoo rejects only at run time. A weak
-   spot in the agent's flows: both Android `filter` flows left the done count unchecked.
+   at 0.25. Lint missed two kinds of mistake in several runs: unknown step arguments, which
+   `unknown-argument` now catches (all 8 from the eval), and unknown top-level or step keys, which
+   amoo refuses when a run starts; a device-free `amoo flow --check` has been asked for. `uita faults`
+   on the agent's flows (2026-12-02, one run per pair on two devices): mocked, 3 of 4 on both
+   platforms, the same faults at the same kinds of steps as the hand-written flows; Android real, 2
+   of 4, since its `filter` flow leaves the done count unchecked and `ignore-filter` survives; iOS
+   real not comparable, as the agent's `filter` flow never took `app_fault` and `delete-all` failed
+   its baseline on a device timeout.
 2. **Kill rate.** `uita faults` measures it; the apps take `APP_FAULT=<name>` at launch (four faults, listed
    in each app's `LaunchSettings`) and every flow passes `${app_fault}`. On 2026-11-28 the real-backend
    flows caught 3 of 4 on both platforms, as by hand: `omit-cookie` (every flow, at sign-in),

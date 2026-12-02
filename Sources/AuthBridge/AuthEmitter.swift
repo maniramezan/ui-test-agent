@@ -109,7 +109,7 @@ public struct AuthEmitter: Sendable {
     }
 
     private func step(_ step: EmitRequest.Step, config: AuthConfig, kotlin: Bool) throws -> EmitReply {
-        var arguments = StepArguments(step.arguments ?? [:])
+        var arguments = StepArguments(step.arguments ?? [:], accepted: StepCatalog.auth[step.tool])
         let email = try arguments.string("email")
         try arguments.finish()
         guard AuthHandler.steps.contains(step.tool) else {
