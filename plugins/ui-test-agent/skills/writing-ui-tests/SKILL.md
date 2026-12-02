@@ -120,6 +120,10 @@ TEST_RUNNER_MOQ_PORT=<port> xcodebuild test -scheme <Scheme> \
 adb -s <serial> shell am instrument -w -e MOQ_PORT <port> <test-package>/androidx.test.runner.AndroidJUnitRunner
 ```
 
+A mocked test reads the moqserver port at run time and falls back to the config's port when it
+gets none, so pass the port you serve on: `TEST_RUNNER_MOQ_PORT` in xcodebuild's environment (as
+above, before the command, never as a build setting after it), `-e MOQ_PORT` to `am instrument`.
+
 On Android, name each device; a bare `connectedAndroidTest` also runs on emulators that belong to
 someone else.
 
