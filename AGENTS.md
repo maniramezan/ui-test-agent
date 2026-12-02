@@ -400,8 +400,9 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   ```
 
   Both servers must be running: the mocked tests use moqserver, the others the backend on port 8081.
-- **"Save Password?" on iOS simulators.** Once an XCUITest has typed into a password field on a simulator, iOS
-  offers to save the password after every sign-in there, for amoo flows too. An iOS flow that signs in sets
+- **"Save Password?" on iOS simulators.** On the example's simulators, once an XCUITest had typed into a password
+  field, iOS offered to save the password after every sign-in there, for amoo flows too. Not every app gets
+  the offer, so a run that never meets the sheet proves nothing either way. An iOS flow that signs in sets
   `"dismiss_system_dialogs": true` at the top. amoo then finds the sheet in the process that draws it and
   presses Not Now. It does so after a failed step, and runs the step once more; a tap that landed isn't sent
   again, only its `expect_*` is checked again. It also looks before a `tap_element` taps, and waits up to 2 s
