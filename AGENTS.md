@@ -386,9 +386,10 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
 - `mocks/example.moqproj` is `moq-author import openapi` of `openapi.yaml` (moqserver `7f0d309` or later, which
   maps the bearer-plus-cookie security, copies a response header that has an `example`, names variants after
   their status (`ok`, `unauthorized`, `notFound`) and turns the query parameters' `enum`, `minimum` and
-  `maximum` into value rules), then `moq-author addon enable --id jwt-claims`, plus the variants a spec can't
-  describe: `openOnly` and `doneOnly` matched on the `status` query, `empty`, `slow`, `malformed`, `serverError`
-  and `serviceUnavailable`.
+  `maximum` into value rules), then `moq-author addon enable --id jwt-claims` with `trace_claims: [sub, iat]`,
+  plus the variants a spec can't describe: `openOnly` and `doneOnly` matched on the `status` query, `empty`,
+  `slow`, `malformed`, `serverError` and `serviceUnavailable`. Sign-in and refresh answer different fixture
+  tokens, issued an hour apart (`iat`), so a retry after a refresh sends a newer token than the first call.
 - `amoo.config.json` sets `screenshots.scale` to 0.25, so every capture a flow or a failed step saves is
   small enough for a model to read cheaply. amoo finds it by walking up from where it runs, so run amoo
   from `examples/`.
@@ -412,10 +413,12 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   adb -s <serial> shell am instrument -w -e MOQ_PORT <port> \
     com.example.app.test/androidx.test.runner.AndroidJUnitRunner
   ```
-- Cases so far, each as a flow and a generated test on both platforms: `swipe-delete` (real, moq), `filter` (real, moq: the query
-  string is checked by the bundle's value rules and by `query` on `moq.assert_request`), `delete-all` (real, moq: Edit, the
-  confirmation alert, the empty state), `account-disabled` (real: `auth.disable_user` mid-session) and
-  `load-failure` (moq: a one-shot 500, then Try Again).
+- Cases so far, each as a flow and a generated test on both platforms: `swipe-delete` (real, moq), `filter`
+  (real, moq: the query string is checked by the bundle's value rules and by `query` on `moq.assert_request`),
+  `delete-all` (real, moq: Edit, the confirmation alert, the empty state), `account-disabled` (real:
+  `auth.disable_user` mid-session), `load-failure` (moq: a one-shot 500, then Try Again) and `token-refresh`
+  (moq: a one-shot 401, then one refresh; `body` checks what sign-in sent, and the two list calls must
+  carry `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
 - iOS reports each button of a SwiftUI alert twice, with the same id. A tap on one names its pick
   (`"first": true`). A tap that should bring the alert up states its outcome as the alert's text
   (`expect_contains_text`), not as a button's id: the flow accepts two matches of an `expect_id`, but the

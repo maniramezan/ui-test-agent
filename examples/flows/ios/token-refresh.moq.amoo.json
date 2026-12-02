@@ -1,0 +1,85 @@
+{
+  "platform": "ios",
+  "terminate_app_at_end": true,
+  "dismiss_system_dialogs": true,
+  "vars": {
+    "app_id": "com.example.app",
+    "app_fault": "",
+    "moq_config": "moq.json",
+    "email": "user@example.com",
+    "password": "example-password"
+  },
+  "steps": [
+    {
+      "name": "The first list request answers 401, as for an expired token",
+      "tool": "moq.select_variant",
+      "arguments": { "endpoint": "GET /v1/tasks", "variant": "unauthorized", "times": 1 }
+    },
+    {
+      "name": "Launch against the mock server, in this run's session",
+      "tool": "device_launch_app",
+      "arguments": { "app_id": "${app_id}", "environment": "APP_FAULT=${app_fault}" }
+    },
+    {
+      "name": "Sign-in screen is up",
+      "tool": "wait_for",
+      "arguments": { "id": "signIn.email", "timeout_ms": 10000 }
+    },
+    {
+      "name": "Enter email",
+      "tool": "fill_field",
+      "arguments": { "id": "signIn.email", "value": "${email}" }
+    },
+    {
+      "name": "Enter password",
+      "tool": "fill_field",
+      "arguments": { "id": "signIn.password", "value": "${password}" }
+    },
+    {
+      "name": "Sign in",
+      "tool": "tap_element",
+      "arguments": { "id": "signIn.submit", "expect_id": "tasks.count", "expect_timeout_ms": 10000 }
+    },
+    {
+      "name": "The tasks are listed",
+      "tool": "assert_visible",
+      "arguments": { "id": "tasks.count", "contains_text": "3 tasks" }
+    },
+    {
+      "name": "The app reached this run's session",
+      "tool": "moq.assert_session_reached",
+      "arguments": { "timeout_ms": 5000 }
+    },
+    {
+      "name": "Sign-in sent the typed email and password",
+      "tool": "moq.assert_request",
+      "arguments": { "endpoint": "POST /v1/session", "times": 1, "body": [{ "path": "$.email", "equals": "${email}" }, { "path": "$.password", "fingerprint_of": "${password}" }] }
+    },
+    {
+      "name": "The token was refreshed once",
+      "tool": "moq.assert_request",
+      "arguments": { "endpoint": "POST /v1/session/refresh", "times": 1 }
+    },
+    {
+      "name": "The list was asked for twice, the retry with a newer token",
+      "tool": "moq.assert_request",
+      "arguments": { "endpoint": "GET /v1/tasks", "times": 2, "headers": [{ "name": "Authorization", "scheme": "Bearer" }], "claims": { "sub": "user-1" }, "distinct": ["header:Authorization"], "increasing": ["claim:iat"] }
+    },
+    {
+      "name": "No request was refused",
+      "tool": "moq.assert_no_rejected_requests",
+      "arguments": {}
+    },
+    {
+      "name": "Every request matched an endpoint",
+      "tool": "moq.assert_no_unmatched_requests",
+      "arguments": {}
+    },
+    {
+      "name": "Every request carried the session",
+      "tool": "moq.assert_all_requests_carry_session",
+      "arguments": {}
+    },
+    { "tool": "screenshot", "name": "listed" }
+  ]
+}

@@ -65,6 +65,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Session'
+              example:
+                token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6InVzZXJAZXhhbXBsZS5jb20iLCJleHAiOjQxMDI0NDQ4MDAsImlhdCI6MTc2NzIyOTIwMCwic2lkIjoiZXhhbXBsZS1zZXNzaW9uIiwic3ViIjoidXNlci0xIn0.iJyG0P8kqr9avKAnH3YorXDR7BnvK32xJAxyEazmRDg
+                user:
+                  id: user-1
+                  name: Alex Example
+                  email: user@example.com
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
