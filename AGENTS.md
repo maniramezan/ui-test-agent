@@ -217,8 +217,9 @@ Rules that follow from this:
 5. **Eval**: run the agent on the first targets and compare against doing them by hand (tokens, wall time, pass rate).
 6. **`uita`** (Swift executable over the `UitaKit` library): what the agent, or a person, runs around amoo with no
    model cost. It works on any flow, mocked or not.
-   - `uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--json]` checks
-     flows without a device. Errors exit 1; warnings don't. Run it from the directory amoo runs in. Rules:
+   - `uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--json]
+     [-- <amoo flow check arguments>]` checks flows without a device. Errors exit 1; warnings don't. Run it
+     from the directory amoo runs in. Rules:
      - `terminate-app-at-end`: an app is launched and not ended (error with a mock session, else warning).
      - `session-reached`: a mocked flow that launches an app has no `moq.assert_session_reached` (error), or runs
        a request check before it (warning).
@@ -234,8 +235,9 @@ Rules that follow from this:
        `${name}`s, and steps an extension's `describe` doesn't list. amoo's own severity is kept (an
        undefined variable in a flow with an extension is a warning), and each message ends with amoo's
        code in parentheses. Give lint the amoo that runs the flows, with `AMOO_EXTENSION_PATH` set as
-       for a run; an amoo without `flow check` fails lint. A `${name}` given only with `--var` at run
-       time needs a default in `vars`, or the name set in the environment while linting.
+       for a run; an amoo without `flow check` fails lint. Arguments after `--` go to every `flow check`
+       call: a `${name}` given only with `--var` at run time takes the same `-- --var name=value`, or
+       a default in `vars`. An argument `flow check` doesn't take fails lint.
      - `unknown-argument`: a `moq.*` or `auth.*` step passes an argument it doesn't take, which the
        extension finds only when the step runs and amoo can't see. Checked against `StepCatalog` in
        `ExtensionKit`; a step that passes its catalog entry to `StepArguments` trips an assertion in

@@ -48,17 +48,33 @@ struct Uita: AsyncParsableCommand {
         }
     }
 
+    /// The flows, and the arguments after `--`. ArgumentParser takes no second positional array, so
+    /// everything after `--` arrives at the end of `positionals`; the command line says how many of
+    /// them those are.
+    static func split(_ positionals: [String], commandLine: [String]) -> (flows: [String], amoo: [String]) {
+        guard let terminator = commandLine.firstIndex(of: "--") else {
+            return (positionals, [])
+        }
+        let passthrough = Array(commandLine[commandLine.index(after: terminator)...])
+        guard passthrough.count <= positionals.count, Array(positionals.suffix(passthrough.count)) == passthrough else {
+            return (positionals, [])
+        }
+        return (Array(positionals.dropLast(passthrough.count)), passthrough)
+    }
+
     struct Lint: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "lint",
             abstract: "Check flows, without a device, for mistakes that make runs pass wrongly or flake.",
             discussion: """
                 Run it from the directory amoo runs in, so relative config paths resolve the same way. \
-                Exits 1 when any flow has an error; warnings alone exit 0.
+                Each flow is also checked with `amoo flow check`; arguments after -- go to every such \
+                call, e.g. -- --var name=value for a variable given only at run time. Exits 1 when \
+                any flow has an error; warnings alone exit 0.
                 """
         )
 
-        @Argument(help: "Flow files (*.amoo.json).")
+        @Argument(help: "Flow files (*.amoo.json), then -- and arguments for every amoo flow check call.")
         var flows: [String]
 
         @Option(name: .long, help: "A .moqproj bundle: check every endpoint key the flows name against it.")
@@ -82,6 +98,7 @@ struct Uita: AsyncParsableCommand {
             if let bundle {
                 endpoints = try await BundleEndpoints(moqAuthor: moqAuthor).keys(ofBundleAt: bundle)
             }
+            let (flows, amooArguments) = Uita.split(flows, commandLine: CommandLine.arguments)
             let linter = FlowLinter(endpoints: endpoints)
             var byFlow: [String: [Finding]] = [:]
             for path in flows {
@@ -90,7 +107,7 @@ struct Uita: AsyncParsableCommand {
             let check = AmooFlowCheck(amoo: amoo)
             let checked = try await withThrowingTaskGroup(of: (String, [Finding]).self) { group in
                 for path in Set(flows) {
-                    group.addTask { (path, try await check.findings(forFlowAt: path)) }
+                    group.addTask { (path, try await check.findings(forFlowAt: path, extraArguments: amooArguments)) }
                 }
                 var checked: [String: [Finding]] = [:]
                 for try await (path, findings) in group {
@@ -241,7 +258,7 @@ struct Uita: AsyncParsableCommand {
         }
 
         private func measure(into span: inout Span) async throws {
-            let (flows, amooArguments) = Self.split(flows, commandLine: CommandLine.arguments)
+            let (flows, amooArguments) = Uita.split(flows, commandLine: CommandLine.arguments)
             let summary: FaultSummary
             do {
                 summary = try await FaultRunner(amoo: amoo).run(
@@ -261,19 +278,6 @@ struct Uita: AsyncParsableCommand {
             if !summary.allCaught {
                 throw ExitCode.failure
             }
-        }
-
-        /// ArgumentParser takes no second positional array, so everything after `--` arrives at the
-        /// end of `positionals`; the command line says how many of them those are.
-        static func split(_ positionals: [String], commandLine: [String]) -> (flows: [String], amoo: [String]) {
-            guard let terminator = commandLine.firstIndex(of: "--") else {
-                return (positionals, [])
-            }
-            let passthrough = Array(commandLine[commandLine.index(after: terminator)...])
-            guard passthrough.count <= positionals.count, Array(positionals.suffix(passthrough.count)) == passthrough else {
-                return (positionals, [])
-            }
-            return (Array(positionals.dropLast(passthrough.count)), passthrough)
         }
     }
 

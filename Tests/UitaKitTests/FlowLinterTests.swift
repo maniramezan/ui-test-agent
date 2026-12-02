@@ -190,6 +190,13 @@ struct FlowLinterTests {
             ])
     }
 
+    @Test("Arguments after -- go to amoo flow check, after the flow")
+    func amooCheckExtraArguments() async throws {
+        let findings = try await AmooFlowCheck(runner: FlowCheckStub())
+            .findings(forFlowAt: "needs-var.amoo.json", extraArguments: ["--var", "base_url=http://127.0.0.1:8081"])
+        #expect(findings == [])
+    }
+
     @Test("A clean flow has no amoo-check findings")
     func amooCheckClean() async throws {
         #expect(try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "good.amoo.json") == [])
@@ -230,12 +237,14 @@ struct FlowLinterTests {
 /// Answers `amoo flow check <absolute path> --json` as amoo does; the file name picks the answer.
 private struct FlowCheckStub: CommandRunner {
     func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
-        guard arguments.count == 4, arguments[0] == "flow", arguments[1] == "check", arguments[2].hasPrefix("/"),
+        guard arguments.count >= 4, arguments[0] == "flow", arguments[1] == "check", arguments[2].hasPrefix("/"),
             arguments[3] == "--json"
         else {
             return CommandResult(status: 2, output: Data())
         }
         switch URL(filePath: arguments[2]).lastPathComponent {
+        case "needs-var.amoo.json" where arguments.dropFirst(4) == ["--var", "base_url=http://127.0.0.1:8081"]:
+            return CommandResult(status: 0, output: Data(#"{"ok": true, "flow": "needs-var.amoo.json", "findings": []}"#.utf8))
         case "bad.amoo.json":
             let report = #"{"ok": false, "flow": "bad.amoo.json", "findings": [{"severity": "error", "code": "unknown_argument", "step": 3, "tool": "fill_field", "key": "text", "message": "Unknown argument for fill_field: text. Accepted: id, value."}, {"severity": "warning", "code": "undefined_variable", "step": 5, "key": "moq_port", "message": "${moq_port} is not defined."}]}"#
             return CommandResult(status: 1, output: Data(report.utf8))

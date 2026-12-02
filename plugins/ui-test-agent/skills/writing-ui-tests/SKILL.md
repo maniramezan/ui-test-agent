@@ -55,13 +55,14 @@ case, also load `mocking-with-moqserver`.
 ## 3. Check it without a device
 
 ```bash
-uita lint <flow> [--bundle <bundle.moqproj>] [--amoo <path>]
+uita lint <flow> [--bundle <bundle.moqproj>] [--amoo <path>] [-- --var <name>=<value>]
 ```
 
 Give it `--amoo <path>` when the runs use an amoo other than the one on `PATH`, and
 `AMOO_EXTENSION_PATH` as for a run: lint runs that amoo's `flow check` (amoo `7978ba4` or later),
 which reports unknown keys, tools and arguments, refused values and undefined variables (rule
-`amoo-check`). A variable you pass only with `--var` at run time needs a default in `vars`. Fix
+`amoo-check`). A variable you pass only with `--var` at run time needs a default in `vars`, or the same
+`-- --var name=value` on the lint command. Fix
 every error; each is a run amoo would refuse or a step that would fail. A warning needs a reason to
 stay. For a
 tool's arguments, `amoo capabilities --tool <tool>`; for a `moq.*` or `auth.*` step, the

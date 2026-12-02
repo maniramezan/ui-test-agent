@@ -150,17 +150,20 @@ public struct AmooFlowCheck: Sendable {
     }
 
     /// amoo's findings for the flow at `path`, as lint findings of the rule `amoo-check`.
-    public func findings(forFlowAt path: String) async throws -> [Finding] {
-        Self.logger.debugPublic("Checking a flow with amoo")
+    /// - Parameter extraArguments: passed on after the flow, e.g. `--var name=value` for a variable
+    ///   the run gives only on its command line.
+    public func findings(forFlowAt path: String, extraArguments: [String] = []) async throws -> [Finding] {
+        Self.logger.debugPublic("Checking a flow with amoo extraArguments=\(extraArguments.count)")
         let result = try await runner.run(
-            amoo, ["flow", "check", URL(filePath: path).standardizedFileURL.path, "--json"], output: nil)
+            amoo, ["flow", "check", URL(filePath: path).standardizedFileURL.path, "--json"] + extraArguments,
+            output: nil)
         guard result.status == 0 || result.status == 1 else {
             let reason: String
             switch result.status {
             case 126, 127:
                 reason = "not found or not runnable (exit \(result.status))"
             case 64:
-                reason = "flow check was refused as a usage error; uita lint needs an amoo with `flow check` (7978ba4 or later)"
+                reason = "flow check refused its arguments (exit 64): an amoo without `flow check` (it needs 7978ba4 or later), or an argument after -- that flow check doesn't take"
             default:
                 reason = "flow check exited \(result.status) without a report"
             }
