@@ -16,6 +16,9 @@ case, also load `mocking-with-moqserver`.
 ## 1. Read before touching a device
 
 - The case: steps and expected results. Each expected result becomes a step that can fail.
+- The data the screens will show: the local backend's seed data, or the mock bundle's fixtures
+  for the variants the flow selects. An expected result about a count, a total or a list's contents
+  needs the value it should have.
 - The app's code for the screens involved: accessibility ids (or the id catalog), control types,
   alerts and sheets, what each action requests from the backend.
 - A sibling flow for the same app, when one exists: copy its launch and sign-in steps.
@@ -43,6 +46,10 @@ case, also load `mocking-with-moqserver`.
   sign in with an amoo credential profile (`credential="<profile>#password"`), which a person adds
   once with `amoo credentials add`; without one, report the case as blocked.
 - Select by accessibility id. Use visible text only for system-owned controls.
+- Check an expected result by its value, not its presence: "the cart shows only in-stock items"
+  is `assert_visible` with `contains_text` on the count the data gives (or `assert_value` with
+  `expected`), not `assert_visible` on the count's id, which passes whatever it says. Ask of each
+  check: would it fail if the app got this result wrong?
 - Every tap states its outcome (`expect_id`, `expect_contains_text`, `expect_absent: true` for
   something that should close) or is followed by an assertion.
 - A dialog, alert or sheet: `wait_for` with `idle: true` before tapping inside it.
