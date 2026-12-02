@@ -276,6 +276,9 @@ Rules that follow from this:
      `diagnostics` field holding the tool, version, command, error name, step tool and OS, and a
      required `what-happened` the person writes. Nothing is sent until they submit it.
    - When amoo adds a tool or failure kind, add it to `Token`'s lists; until then it is `_OTHER`.
+   - Checked through amoo on 2026-12-01: with `UITA_TELEMETRY=1`, two real-backend flows and a `uita lint`
+     left one span per extension call (`step` carries `uita.step.tool`) and one for the command, and no
+     path, device, runtime, flow or account name in any record.
 
 ## Commands
 
@@ -440,11 +443,20 @@ In rough order. Each names where to start.
    flows caught 3 of 4 on both platforms, as by hand: `omit-cookie` (every flow, at sign-in),
    `ignore-filter` (filter) and `skip-delete-confirmation` (delete-all); `drop-authorization-on-refresh`
    survives (item 3). iOS: 20 runs on two simulators in 216 s. Android: one emulator in 294 s, on a host
-   at load 200 to 900, where a sign-in timeout in account-disabled counted as a catch by chance and
-   swipe-delete failed its baseline; `uita repeat` then failed it 4 of 5 at "One task fewer" (the swipe
-   completes, the count stays 25). Recheck that on a quiet host before changing the flow. Still to do:
-   the mocked flows under every fault (needs moqserver running), which should also catch `ignore-filter`
-   through the `query` check.
+   at load 200 to 900, where a sign-in timeout in account-disabled counted as a catch by chance. On
+   2026-12-01, on a quiet host (load 5 to 25; amoo `322a4a1`, then `f8bada8` with the same result), the
+   mocked flows caught the same 3 of 4 on both platforms, at the same steps: `omit-cookie` at sign-in or
+   the load-error check, `ignore-filter` at filter's "Only done tasks are counted", which comes before its
+   `query` check, and `skip-delete-confirmation` at delete-all's "Delete All asks first". About 205 s per
+   platform on one device each. On Android, swipe-delete's swipe sometimes leaves the row in place, with
+   either backend, at "One task fewer" (real) or "Exactly one delete was sent" (mocked, no DELETE ever
+   sent), and a fault then counts as caught by chance. It follows the swipe step's time, not the backend:
+   5 failures in 50 runs on amoo `322a4a1` and `f8bada8`, 20 in 40 on `cf56c7e`, where more swipe steps
+   ran slow. On `cf56c7e` every swipe step of 3.0 s or more failed (18 of 18) and every one under 2.9 s
+   passed (15 of 15), for the same 300-point, 400 ms gesture. Reported to amoo's owner 2026-12-01; leave the
+   flow as it is until amoo answers. A run on a simulator where AutoFill is on
+   measures the Save Password sheet, not the faults: start one with `amoo env up
+   --disable-password-autofill`.
 3. **Pull-to-refresh case.** `drop-authorization-on-refresh` is invisible in the UI (a retry hides it), so only
    a mocked flow can catch it: mark, pull the list down, then `moq.assert_request` for exactly one
    `GET /v1/tasks` with a Bearer token since the mark. On iOS, amoo's `swipe_in_direction` down on the first
