@@ -402,30 +402,25 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   Both servers must be running: the mocked tests use moqserver, the others the backend on port 8081.
 - **"Save Password?" on iOS simulators.** Once an XCUITest has typed into a password field on a simulator, iOS
   offers to save the password after every sign-in there, for amoo flows too. An iOS flow that signs in sets
-  `"dismiss_system_dialogs": true` at the top: amoo finds the sheet in the process that draws it (amoo `6aacbf8`),
-  presses Not Now and runs the failed step once more. A tap that landed isn't sent again; its `expect_*` is checked
-  again. The test generated from that flow looks for the sheet 2 s into a wait, presses Not Now, once more if
-  the sheet stays, and records each answer as an activity, `Answered "<title>" with <button>`, with a
-  screenshot. A wait for an element to be hittable also looks before it waits, while Safari's view service
-  runs (amoo `fd1fa2b`). Regenerate the plan and the test after setting the flag. Never tap the sheet in a
-  step: it comes up only on some simulators, and a tap while it slides in can be dropped. Generated Android
-  tests don't answer system dialogs.
+  `"dismiss_system_dialogs": true` at the top. amoo then finds the sheet in the process that draws it and
+  presses Not Now. It does so after a failed step, and runs the step once more; a tap that landed isn't sent
+  again, only its `expect_*` is checked again. It also looks before a `tap_element` taps, and waits up to 2 s
+  when the sheet's process is in front with no sheet up yet (amoo `cf56c7e`). The test generated from that
+  flow looks for the sheet 2 s into a wait, and before a wait for an element to be hittable when Safari's view
+  service runs. It presses Not Now, once more if the sheet stays, and records each answer as an activity,
+  `Answered "<title>" with <button>`, with a screenshot (amoo `fd1fa2b`). Regenerate the plan and the test
+  after setting the flag. Never tap the sheet in a step: it comes up only on some simulators, and a tap while
+  it slides in can be dropped. Generated Android tests don't answer system dialogs.
 
-  The aim is to leave AutoFill on, as users' devices have it. The flag isn't enough for that yet: the first tap
-  after sign-in can still land on the sheet. amoo `fd1fa2b` answers the sheet after a failed step and runs the
-  step again, and a `swipe_in_direction` now keeps looking for its element until `timeout_ms`. A swipe right
-  after sign-in fails its first look; the one amoo runs after Not Now finds its row. A `tap_element` looks for
-  the sheet before tapping, but on iOS that look answered none of the 98 taps that met the sheet (reported
-  upstream 2026-12-01). Measured on the example with AutoFill on, amoo `fd1fa2b`: amoo answered the sheet in all
-  158 flow runs and 136 passed (82 on `9ffce47`, 5 on `beca2db`). All 22 failures were a tap the sheet took, in
-  a step that began 23 to 92 ms after the sign-in step ended: load-failure 10 of 10, account-disabled 8 of 10,
-  delete-all's mocked flow 4 of 10. Every swipe passed. The generated tests passed 69 of 70 runs on three
-  simulators, each pass with one recorded answer; the other, before sign-in, hit the run's 5-minute test limit
-  while XCTest waited for the app to go idle. Until amoo handles the tap, keep the flag set and turn AutoFill
-  off on simulators that run flows. `amoo env up --disable-password-autofill` does it before the simulator
-  boots; a running simulator is left on and says so in `password_autofill` (`left_on`). Or set the
-  `restrictedBool.allowPasswordAutoFill` value in the simulator's `UserSettings.plist` with it shut down. With
-  AutoFill off, the flows passed 79 of 80. When re-measuring with it on, run `uita repeat
+  Leave AutoFill on, as users' devices have it. Measured on the example with AutoFill on, amoo `cf56c7e`: 156
+  of 158 flow runs passed (136 on `fd1fa2b`, 5 on `beca2db`). amoo answered the sheet once in each of the 156
+  runs that reached sign-in: 143 times after a failed step, 12 before a tap, after waiting about 0.3 s for
+  it, and once after the sign-in tap. No tap was taken by the sheet. Both failures were the email fill timing
+  out before sign-in. The generated tests passed 72 of 72 runs on three simulators, each with one recorded
+  answer. With an older amoo the first tap after sign-in can land on the sheet; turn AutoFill off there.
+  `amoo env up --disable-password-autofill` does it before the simulator boots; a running simulator is left
+  on and says so in `password_autofill` (`left_on`). Or set the `restrictedBool.allowPasswordAutoFill` value
+  in the simulator's `UserSettings.plist` with it shut down. When re-measuring, run `uita repeat
   --expect-system-dialog`: a pass with no answered sheet says nothing about the sheet.
 
 ## What's next
@@ -454,9 +449,9 @@ In rough order. Each names where to start.
    5 failures in 50 runs on amoo `322a4a1` and `f8bada8`, 20 in 40 on `cf56c7e`, where more swipe steps
    ran slow. On `cf56c7e` every swipe step of 3.0 s or more failed (18 of 18) and every one under 2.9 s
    passed (15 of 15), for the same 300-point, 400 ms gesture. Reported to amoo's owner 2026-12-01; leave the
-   flow as it is until amoo answers. A run on a simulator where AutoFill is on
-   measures the Save Password sheet, not the faults: start one with `amoo env up
-   --disable-password-autofill`.
+   flow as it is until amoo answers. From amoo `cf56c7e` a run may leave AutoFill on, since amoo
+   answers the Save Password sheet; with an older amoo, start the simulator with `amoo env up
+   --disable-password-autofill`, or the run measures the sheet, not the faults.
 3. **Pull-to-refresh case.** `drop-authorization-on-refresh` is invisible in the UI (a retry hides it), so only
    a mocked flow can catch it: mark, pull the list down, then `moq.assert_request` for exactly one
    `GET /v1/tasks` with a Bearer token since the mark. On iOS, amoo's `swipe_in_direction` down on the first

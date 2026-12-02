@@ -53,10 +53,10 @@ them beyond this machine.
 ## Devices
 
 - iOS: a flow that signs in sets `"dismiss_system_dialogs": true` at the top; amoo, and the test
-  generated from the flow, answer the Save Password sheet with Not Now. For now, also turn password
-  AutoFill off on simulators that run flows (`amoo env up --platform ios --disable-password-autofill`,
-  before the simulator boots): the first tap after sign-in can still land on the sheet. Once amoo
-  handles that, leave AutoFill on, as users' devices have it.
+  generated from the flow, answer the Save Password sheet with Not Now. Leave password AutoFill on,
+  as users' devices have it; this needs amoo `cf56c7e` or later. With an older amoo the first tap
+  after sign-in can land on the sheet: turn AutoFill off (`amoo env up --platform ios
+  --disable-password-autofill`, before the simulator boots).
 - Android: an app that targets API 37 can't reach `10.0.2.2` on Android 17 until the local-network
   permission is granted; a test build that only talks to the development machine can target 36.
 - Use devices no other session is using (`amoo env list`).

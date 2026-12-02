@@ -51,7 +51,7 @@ Fix every error. A warning needs a reason to stay.
 ## 4. Make it pass, then prove it is stable
 
 ```bash
-amoo env up --platform ios --device <udid> --app <build> --app-id <id> --disable-password-autofill --json
+amoo env up --platform ios --device <udid> --app <build> --app-id <id> --json
 uita repeat <flow> --failure-rate 0.2 --runtime-id <id> [--runtime-id <id2>] --output-dir <dir> \
   [-- --var moq_port=<port>]
 amoo env down --runtime-id <id>
@@ -73,7 +73,7 @@ What a failure usually means:
 | Seen | Likely cause |
 | --- | --- |
 | A selector matches several elements | An id on a container that lands on its children, or an alert's doubled buttons. Fix the app's id, or name the match. |
-| A step after sign-in can't find its element, the tree shows only the app element, or the first tap after sign-in is sent but its `expect_*` isn't met | The Save Password sheet is in front. Set `"dismiss_system_dialogs": true` at the top of the flow and, for now, turn AutoFill off on the simulator (see `onboarding-an-app`, Devices). |
+| A step after sign-in can't find its element, the tree shows only the app element, or the first tap after sign-in is sent but its `expect_*` isn't met | The Save Password sheet is in front. Set `"dismiss_system_dialogs": true` at the top of the flow and use amoo `cf56c7e` or later; with an older amoo, turn AutoFill off on the simulator (see `onboarding-an-app`, Devices). |
 | A request check finds 0 | The action didn't reach the app, the endpoint key is wrong, or the server isn't capturing headers or query. |
 | Every request times out on Android | The app targets API 37 and is kept off local-network addresses. |
 | Passes alone, fails in parallel | Runs share data. Use a mock session or a backend session per run. |
