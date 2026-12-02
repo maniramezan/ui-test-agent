@@ -81,7 +81,7 @@ final class SwipeDeleteTest: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertTrue(
-            waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) { element.wait(for: \.isHittable, toEqual: true, timeout: $0) },
+            waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout, lookFirst: true) { element.wait(for: \.isHittable, toEqual: true, timeout: $0) },
             "\(name) was not visible and hittable before the timeout.\n\(element.debugDescription)",
             file: file,
             line: line
@@ -105,8 +105,15 @@ final class SwipeDeleteTest: XCTestCase {
 
     /// Whether `condition` holds within `timeout`, answering an Apple password prompt that covers
     /// the app, as amoo's `dismiss_system_dialogs` does. `condition` waits for the time it is given.
-    private func waitAnsweringSystemPrompt(timeout: TimeInterval, _ condition: (TimeInterval) -> Bool) -> Bool {
-        let first = min(timeout, 2)
+    /// With `lookFirst`, a prompt is looked for before the first wait, while Safari's view service runs:
+    /// evaluating hittability under the sheet raises an error rather than timing out.
+    private func waitAnsweringSystemPrompt(
+        timeout: TimeInterval,
+        lookFirst: Bool = false,
+        _ condition: (TimeInterval) -> Bool
+    ) -> Bool {
+        let answeredFirst = lookFirst && answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)
+        let first = answeredFirst ? timeout : min(timeout, 2)
         if condition(first) {
             return true
         }
@@ -127,7 +134,11 @@ final class SwipeDeleteTest: XCTestCase {
     /// in Safari's view service, which draws it, once more if the prompt stays (a prompt still
     /// sliding in can drop a press). Never presses Save. Returns whether it answered one, which the
     /// test's results show as an activity with a screenshot of the prompt.
-    private func answerSystemPasswordPrompt() -> Bool {
+    private func answerSystemPasswordPrompt(onlyWhileItsServiceRuns: Bool = false) -> Bool {
+        let service = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+        if onlyWhileItsServiceRuns, service.state == .notRunning || service.state == .unknown {
+            return false
+        }
         let titles = [
             "Save Password", "Save this password", "Would you like to save this password", "Update Password",
             "Update saved password", "Sign in to Apple Account"
@@ -140,7 +151,7 @@ final class SwipeDeleteTest: XCTestCase {
             [XCUIElement.ElementType.sheet.rawValue, XCUIElement.ElementType.alert.rawValue]
         )
         let promptQuery = NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, titled])
-        for host in [app, XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")] {
+        for host in [app, service] {
             guard host.state != .notRunning, host.state != .unknown else { continue }
             let prompt = host.descendants(matching: .any).matching(promptQuery).firstMatch
             guard prompt.exists else { continue }
