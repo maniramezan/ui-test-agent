@@ -435,17 +435,18 @@ In rough order. Each names where to start.
    session in a scratch copy of `examples/` with every flow and generated test removed:
    `claude -p "<case fields>" --plugin-dir plugins/ui-test-agent --agent ui-test-agent:ui-test-agent
    --model claude-haiku-5-5 --permission-mode auto --max-budget-usd 10 --output-format stream-json --verbose`,
-   with `CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5` and the tools on `PATH`. All 16 pairs ran, 17 runs
-   with one rerun, for $1.76 in all: $0.04 to $0.24 a run, 5 to 10 minutes (one 21), 27 to 59 turns, and
-   two images read across every run. 13 of the 16 pairs passed end to end: lint clean, 14 or 29 repeat
-   runs, and the generated test passed on two devices. Two reported `failed` honestly on one launch
-   failure in 14 or 29 (amoo's launch check after a cold boot, fixed in amoo `887063e`). One first blocked
-   on sign-in and passed after a skill fix. The skills were fixed as the runs showed gaps (`ea790f7` to
-   `9cdf264`): where `auth_config` goes, test accounts, flow and test names, the port a generated test
-   needs, tool arguments, and running amoo from the app's repo so screenshots stay at 0.25. Still to do:
-   `uita faults` on the agent's flows, and the two gaps lint missed every time: unknown top-level flow
-   keys and unknown step arguments, which amoo rejects only at run time. Weak spots in the agent's
-   flows: one `filter` flow didn't check the done count.
+   with `CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5` and the tools on `PATH`. All 16 pairs ran, 18 runs
+   with two reruns, for $1.76 in all: $0.04 to $0.24 a run, 3 to 10 minutes (one 21), 27 to 59 turns, and
+   two images read across every run. 14 of the 16 pairs passed end to end: lint clean, 14 or 29 repeat
+   runs, and the generated test passed on two devices; one of them only on a rerun, after its first run
+   blocked on sign-in and the skill was fixed. Two reported `failed` honestly on one launch failure in 14
+   or 29 (amoo's launch check after a cold boot, fixed in amoo `887063e`). One more run was lost to an
+   emulator whose launcher wasn't responding, which a cold boot fixes. The skills were fixed as the runs
+   showed gaps (`ea790f7` to `a198deb`): where `auth_config` goes, test accounts, flow and test names, the
+   port a generated test needs, tool arguments, and running amoo from the app's repo so screenshots stay
+   at 0.25. Still to do: `uita faults` on the agent's flows, and two gaps lint missed in several runs:
+   unknown top-level flow keys and unknown step arguments, which amoo rejects only at run time. A weak
+   spot in the agent's flows: both Android `filter` flows left the done count unchecked.
 2. **Kill rate.** `uita faults` measures it; the apps take `APP_FAULT=<name>` at launch (four faults, listed
    in each app's `LaunchSettings`) and every flow passes `${app_fault}`. On 2026-11-28 the real-backend
    flows caught 3 of 4 on both platforms, as by hand: `omit-cookie` (every flow, at sign-in),
