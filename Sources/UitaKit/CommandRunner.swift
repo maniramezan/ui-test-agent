@@ -41,11 +41,10 @@ public struct ProcessRunner: CommandRunner {
             process.standardError = FileHandle.nullDevice
         }
         Self.logger.debugPublic("Starting \(executable) arguments=\(arguments.count)")
-        return try await withCheckedThrowingContinuation { continuation in
+        let reader = PipeReader()
+        let status: Int32 = try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { finished in
-                let data = output == nil ? pipe.fileHandleForReading.readDataToEndOfFile() : Data()
-                Self.logger.debugPublic("\(executable) exited status=\(finished.terminationStatus)")
-                continuation.resume(returning: CommandResult(status: finished.terminationStatus, output: data))
+                continuation.resume(returning: finished.terminationStatus)
             }
             do {
                 try process.run()
@@ -53,6 +52,38 @@ public struct ProcessRunner: CommandRunner {
                 Self.logger.error("Could not start a command", error: error, context: "executable=\(executable)")
                 process.terminationHandler = nil
                 continuation.resume(throwing: UitaError.toolFailed(tool: executable, reason: error.localizedDescription))
+                return
+            }
+            if output == nil {
+                reader.start(reading: pipe.fileHandleForReading)
+            }
+        }
+        let data = output == nil ? await reader.collected() : Data()
+        Self.logger.debugPublic("\(executable) exited status=\(status) bytes=\(data.count)")
+        return CommandResult(status: status, output: data)
+    }
+}
+
+/// Reads a pipe to its end on a thread of its own while the command runs. A command whose output
+/// outgrows the pipe's buffer blocks until someone reads, so reading only after it exits would
+/// wait forever.
+private final class PipeReader: @unchecked Sendable {
+    private let group = DispatchGroup()
+    private var data = Data()
+
+    func start(reading handle: FileHandle) {
+        group.enter()
+        DispatchQueue.global().async {
+            self.data = handle.readDataToEndOfFile()
+            self.group.leave()
+        }
+    }
+
+    /// Everything read, once the writer has closed its end; empty if reading never started.
+    func collected() async -> Data {
+        await withCheckedContinuation { continuation in
+            group.notify(queue: .global()) {
+                continuation.resume(returning: self.data)
             }
         }
     }
@@ -93,12 +124,11 @@ public struct BundleEndpoints: Sendable {
     }
 }
 
-/// Reads the arguments of amoo's own tools through `amoo capabilities --tool`, amoo's schema query.
-public struct AmooToolSchemas: Sendable {
-    private static let logger = Logger.forType(subsystem: "UITestAgent", AmooToolSchemas.self)
-    /// A tool every amoo lists, asked for once a tool is refused, to tell a tool amoo doesn't have
-    /// from an amoo that refuses the query itself.
-    static let probeTool = "get_capabilities"
+/// Runs `amoo flow check`, amoo's device-free check of a flow against its own rules: keys, tools,
+/// tool arguments and their values, variables, and the steps its extensions offer.
+public struct AmooFlowCheck: Sendable {
+    private static let logger = Logger.forType(subsystem: "UITestAgent", AmooFlowCheck.self)
+    static let rule = "amoo-check"
 
     private let runner: any CommandRunner
     private let amoo: String
@@ -108,73 +138,46 @@ public struct AmooToolSchemas: Sendable {
         self.amoo = amoo
     }
 
-    private struct Capability: Decodable {
-        struct Arguments: Decodable {
-            let properties: [String: JSONValue]?
+    private struct Report: Decodable {
+        struct Item: Decodable {
+            let severity: String
+            let code: String
+            let step: Int?
+            let message: String
         }
 
-        let arguments: Arguments
+        let findings: [Item]
     }
 
-    private enum Answer {
-        case schema(Set<String>)
-        case refused
-    }
-
-    /// amoo's own tools the flows' steps use: every step without an extension prefix.
-    public static func tools(of flows: [Flow]) -> Set<String> {
-        Set(flows.flatMap { $0.steps.filter { $0.extensionPrefix == nil }.map(\.tool) })
-    }
-
-    /// The arguments of each of `tools` amoo lists. A tool amoo refuses (a flow-only step such as
-    /// `wait_for`, or a misspelt or missing tool) is left out, once amoo has shown it answers the
-    /// query for a tool it has.
-    public func arguments(of tools: Set<String>) async throws -> [String: Set<String>] {
-        Self.logger.infoPublic("Reading amoo tool schemas tools=\(tools.count)")
-        let answers = try await withThrowingTaskGroup(of: (String, Answer).self) { group in
-            for tool in tools {
-                group.addTask { (tool, try await answer(for: tool)) }
+    /// amoo's findings for the flow at `path`, as lint findings of the rule `amoo-check`.
+    public func findings(forFlowAt path: String) async throws -> [Finding] {
+        Self.logger.debugPublic("Checking a flow with amoo")
+        let result = try await runner.run(
+            amoo, ["flow", "check", URL(filePath: path).standardizedFileURL.path, "--json"], output: nil)
+        guard result.status == 0 || result.status == 1 else {
+            let reason: String
+            switch result.status {
+            case 126, 127:
+                reason = "not found or not runnable (exit \(result.status))"
+            case 64:
+                reason = "flow check was refused as a usage error; uita lint needs an amoo with `flow check` (7978ba4 or later)"
+            default:
+                reason = "flow check exited \(result.status) without a report"
             }
-            var answers: [String: Answer] = [:]
-            for try await (tool, answer) in group {
-                answers[tool] = answer
-            }
-            return answers
-        }
-        var schemas: [String: Set<String>] = [:]
-        for (tool, answer) in answers {
-            if case .schema(let arguments) = answer {
-                schemas[tool] = arguments
-            }
-        }
-        if schemas.count < answers.count, !tools.contains(Self.probeTool) {
-            guard case .schema = try await answer(for: Self.probeTool) else {
-                let error = UitaError.toolFailed(
-                    tool: amoo, reason: "capabilities --tool \(Self.probeTool) was refused; uita lint needs an amoo that answers `capabilities --tool`")
-                Self.logger.error("amoo refused the schema query", error: error, context: "probe=\(Self.probeTool)")
-                throw error
-            }
-        }
-        Self.logger.infoPublic("Read amoo tool schemas listed=\(schemas.count) of=\(tools.count)")
-        return schemas
-    }
-
-    private func answer(for tool: String) async throws -> Answer {
-        let result = try await runner.run(amoo, ["capabilities", "--tool", tool], output: nil)
-        if result.status == 0 {
-            guard let capability = try? JSONDecoder().decode(Capability.self, from: result.output) else {
-                let error = UitaError.unexpectedOutput(tool: amoo, command: "capabilities --tool")
-                Self.logger.error("amoo capabilities printed no schema", error: error, context: "status=0")
-                throw error
-            }
-            return .schema(Set((capability.arguments.properties ?? [:]).keys))
-        }
-        if result.status == 126 || result.status == 127 {
-            let error = UitaError.toolFailed(tool: amoo, reason: "not found or not runnable (exit \(result.status))")
-            Self.logger.error("amoo could not be run", error: error, context: "status=\(result.status)")
+            let error = UitaError.toolFailed(tool: amoo, reason: reason)
+            Self.logger.error("amoo flow check could not run", error: error, context: "status=\(result.status)")
             throw error
         }
-        Self.logger.debugPublic("amoo refused capabilities for a tool status=\(result.status)")
-        return .refused
+        guard let report = try? JSONDecoder().decode(Report.self, from: result.output) else {
+            let error = UitaError.unexpectedOutput(tool: amoo, command: "flow check")
+            Self.logger.error("amoo flow check printed no report", error: error, context: "status=\(result.status)")
+            throw error
+        }
+        Self.logger.infoPublic("amoo flow check findings=\(report.findings.count)")
+        return report.findings.map { item in
+            Finding(
+                rule: Self.rule, severity: item.severity == "warning" ? .warning : .error, step: item.step,
+                message: "\(item.message) (\(item.code))")
+        }
     }
 }

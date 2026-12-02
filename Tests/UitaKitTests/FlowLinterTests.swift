@@ -154,98 +154,99 @@ struct FlowLinterTests {
         }
     }
 
-    @Test("An argument a tool doesn't take is an error, for amoo's tools and the extensions' steps")
+    @Test("An argument an extension step doesn't take is an error; amoo's own tools are left to amoo")
     func unknownArguments() throws {
         let json = """
             {
               "steps": [
                 {"tool": "fill_field", "arguments": {"id": "signIn.email", "text": "a"}},
-                {"tool": "wait_for", "arguments": {"id": "tasks.list", "anything": 1}},
                 {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "time": 1}},
                 {"tool": "moq.assert_no_unmatched_requests", "arguments": {"since": "x"}},
-                {"tool": "auth.disable_user", "arguments": {"email": "a@example.com"}},
+                {"tool": "auth.disable_user", "arguments": {"email": "a@example.com", "id": "u1"}},
                 {"tool": "other.step", "arguments": {"anything": 1}}
               ]
             }
             """
-        let findings = FlowLinter(toolArguments: ["fill_field": ["id", "value", "first"]])
-            .lint(try flow(json)).filter { $0.rule == "unknown-argument" }
+        let findings = FlowLinter().lint(try flow(json)).filter { $0.rule == "unknown-argument" }
         try #require(findings.count == 3)
-        #expect(findings.map(\.step) == [1, 3, 4])
+        #expect(findings.map(\.step) == [2, 3, 4])
         #expect(findings.allSatisfy { $0.severity == .error })
-        #expect(findings[0].message.contains("It takes first, id, value."))
-        #expect(findings[1].message.contains("Did you mean times?"))
-        #expect(findings[2].message.contains("It takes no arguments."))
+        #expect(findings[0].message.contains("Did you mean times?"))
+        #expect(findings[1].message.contains("It takes no arguments."))
+        #expect(findings[2].message.contains("It takes email."))
     }
 
-    @Test("A long argument list points to amoo's schema query instead of being printed")
-    func longArgumentList() throws {
-        let accepted: Set<String> = ["a1", "b1", "c1", "d1", "e1", "f1", "g1", "h1", "i1"]
-        let findings = FlowLinter(toolArguments: ["tap_element": accepted])
-            .lint(try flow(#"{"steps": [{"tool": "tap_element", "arguments": {"expect_absent_id": "x"}}]}"#))
-        #expect(findings.first { $0.rule == "unknown-argument" }?.message.contains("amoo capabilities --tool tap_element") == true)
+    @Test("amoo flow check's findings become amoo-check findings, warnings kept as warnings")
+    func amooCheck() async throws {
+        let findings = try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "bad.amoo.json")
+        #expect(
+            findings == [
+                Finding(
+                    rule: "amoo-check", severity: .error, step: 3,
+                    message: "Unknown argument for fill_field: text. Accepted: id, value. (unknown_argument)"),
+                Finding(
+                    rule: "amoo-check", severity: .warning, step: 5,
+                    message: "${moq_port} is not defined. (undefined_variable)"),
+            ])
     }
 
-    @Test("A short name gets no near-miss hint from a one-letter argument")
-    func shortNameHint() throws {
-        let findings = FlowLinter(toolArguments: ["tap": ["x", "y", "unit"]])
-            .lint(try flow(#"{"steps": [{"tool": "tap", "arguments": {"id": "a"}}]}"#))
-        let message = try #require(findings.first { $0.rule == "unknown-argument" }?.message)
-        #expect(!message.contains("Did you mean"))
-        #expect(message.contains("It takes unit, x, y."))
+    @Test("A clean flow has no amoo-check findings")
+    func amooCheckClean() async throws {
+        #expect(try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "good.amoo.json") == [])
     }
 
-    @Test("Tool schemas come from amoo capabilities; a tool amoo refuses is left unchecked")
-    func toolSchemas() async throws {
-        let schemas = try await AmooToolSchemas(runner: CapabilitiesStub())
-            .arguments(of: ["fill_field", "wait_for", "no_arguments"])
-        #expect(schemas == ["fill_field": ["id", "value"], "no_arguments": []])
-    }
-
-    @Test("An amoo that refuses the query itself fails lint instead of skipping every tool")
-    func queryRefused() async throws {
+    @Test("An amoo without flow check fails lint instead of skipping the check")
+    func amooCheckMissing() async throws {
         await #expect(throws: UitaError.self) {
-            _ = try await AmooToolSchemas(runner: CapabilitiesStub(refusesQuery: true)).arguments(of: ["fill_field"])
+            _ = try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "old-amoo")
+        }
+        await #expect(throws: UitaError.unexpectedOutput(tool: "amoo", command: "flow check")) {
+            _ = try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "garbled")
+        }
+        await #expect(throws: UitaError.toolFailed(tool: "amoo", reason: "not found or not runnable (exit 127)")) {
+            _ = try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "missing-amoo")
         }
     }
 
-    @Test("A schema amoo can't have printed is a tool defect, not a skipped tool")
-    func unreadableSchema() async throws {
-        await #expect(throws: UitaError.unexpectedOutput(tool: "amoo", command: "capabilities --tool")) {
-            _ = try await AmooToolSchemas(runner: CapabilitiesStub()).arguments(of: ["garbled"])
-        }
+    @Test("Merged findings go by step, then rule, and keep amoo's order within both")
+    func mergedOrder() {
+        let own = [Finding(rule: "tap-outcome", severity: .warning, step: 2, message: "t")]
+        let amoo = [
+            Finding(rule: "amoo-check", severity: .error, step: 2, message: "second key"),
+            Finding(rule: "amoo-check", severity: .error, step: nil, message: "flow"),
+            Finding(rule: "amoo-check", severity: .error, step: 2, message: "first key"),
+        ]
+        #expect(FlowLinter.merged(own, with: amoo).map(\.message) == ["flow", "second key", "first key", "t"])
     }
 
-    @Test("The tools to read are amoo's own, not the extensions' steps")
-    func toolsOfFlows() throws {
-        let tools = AmooToolSchemas.tools(of: [try flow(Self.good)])
-        #expect(tools == ["device_launch_app", "tap_element", "assert_visible"])
+    @Test("A command's output larger than a pipe's buffer is read whole")
+    func largeOutput() async throws {
+        let result = try await ProcessRunner().run("/bin/sh", ["-c", "head -c 200000 /dev/zero"], output: nil)
+        #expect(result.status == 0)
+        #expect(result.output.count == 200_000)
     }
 }
 
-/// Answers `amoo capabilities --tool` as amoo does: a schema, a refusal for a tool it doesn't
-/// list, or output amoo never prints.
-private struct CapabilitiesStub: CommandRunner {
-    /// Refuse every call, as an amoo whose `capabilities` has no `--tool` does.
-    var refusesQuery = false
-
+/// Answers `amoo flow check <absolute path> --json` as amoo does; the file name picks the answer.
+private struct FlowCheckStub: CommandRunner {
     func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
-        let refusal = CommandResult(status: 1, output: Data(#"{"code": "invalid_argument", "message": "x"}"#.utf8))
-        if refusesQuery {
-            return refusal
+        guard arguments.count == 4, arguments[0] == "flow", arguments[1] == "check", arguments[2].hasPrefix("/"),
+            arguments[3] == "--json"
+        else {
+            return CommandResult(status: 2, output: Data())
         }
-        switch arguments.last {
-        case "fill_field":
-            let schema = #"{"arguments": {"additionalProperties": false, "properties": {"id": {"type": "string"}, "value": {"type": "string"}}}}"#
-            return CommandResult(status: 0, output: Data(schema.utf8))
-        case "get_capabilities":
-            return CommandResult(status: 0, output: Data(#"{"arguments": {"properties": {"tool": {"type": "string"}}}}"#.utf8))
-        case "no_arguments":
-            return CommandResult(status: 0, output: Data(#"{"arguments": {"type": "object"}}"#.utf8))
+        switch URL(filePath: arguments[2]).lastPathComponent {
+        case "bad.amoo.json":
+            let report = #"{"ok": false, "flow": "bad.amoo.json", "findings": [{"severity": "error", "code": "unknown_argument", "step": 3, "tool": "fill_field", "key": "text", "message": "Unknown argument for fill_field: text. Accepted: id, value."}, {"severity": "warning", "code": "undefined_variable", "step": 5, "key": "moq_port", "message": "${moq_port} is not defined."}]}"#
+            return CommandResult(status: 1, output: Data(report.utf8))
+        case "good.amoo.json":
+            return CommandResult(status: 0, output: Data(#"{"ok": true, "flow": "good.amoo.json", "findings": []}"#.utf8))
         case "garbled":
             return CommandResult(status: 0, output: Data("not json".utf8))
+        case "missing-amoo":
+            return CommandResult(status: 127, output: Data())
         default:
-            return refusal
+            return CommandResult(status: 64, output: Data("Unexpected argument(s): --json.".utf8))
         }
     }
 }

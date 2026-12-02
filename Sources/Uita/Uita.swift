@@ -67,7 +67,7 @@ struct Uita: AsyncParsableCommand {
         @Option(name: .long, help: "The moq-author command that reads the bundle.")
         var moqAuthor = "moq-author"
 
-        @Option(name: .long, help: "The amoo command whose tool schemas the step arguments are checked against.")
+        @Option(name: .long, help: "The amoo command that checks each flow against amoo's own rules (amoo flow check).")
         var amoo = "amoo"
 
         @Flag(name: .long, help: "Print the findings as JSON.")
@@ -82,16 +82,24 @@ struct Uita: AsyncParsableCommand {
             if let bundle {
                 endpoints = try await BundleEndpoints(moqAuthor: moqAuthor).keys(ofBundleAt: bundle)
             }
-            var loaded: [String: Flow] = [:]
-            for path in flows {
-                loaded[path] = try Flow.load(from: URL(filePath: path))
-            }
-            let tools = AmooToolSchemas.tools(of: Array(loaded.values))
-            let toolArguments = try await AmooToolSchemas(amoo: amoo).arguments(of: tools)
-            let linter = FlowLinter(endpoints: endpoints, toolArguments: toolArguments)
+            let linter = FlowLinter(endpoints: endpoints)
             var byFlow: [String: [Finding]] = [:]
-            for (path, flow) in loaded {
-                byFlow[path] = linter.lint(flow)
+            for path in flows {
+                byFlow[path] = linter.lint(try Flow.load(from: URL(filePath: path)))
+            }
+            let check = AmooFlowCheck(amoo: amoo)
+            let checked = try await withThrowingTaskGroup(of: (String, [Finding]).self) { group in
+                for path in Set(flows) {
+                    group.addTask { (path, try await check.findings(forFlowAt: path)) }
+                }
+                var checked: [String: [Finding]] = [:]
+                for try await (path, findings) in group {
+                    checked[path] = findings
+                }
+                return checked
+            }
+            for (path, findings) in checked {
+                byFlow[path] = FlowLinter.merged(byFlow[path] ?? [], with: findings)
             }
             if json {
                 let encoder = JSONEncoder()

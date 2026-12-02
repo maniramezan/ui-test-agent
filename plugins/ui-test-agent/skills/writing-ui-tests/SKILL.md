@@ -58,11 +58,14 @@ case, also load `mocking-with-moqserver`.
 uita lint <flow> [--bundle <bundle.moqproj>] [--amoo <path>]
 ```
 
-Give it `--amoo <path>` when the runs use an amoo other than the one on `PATH`: lint checks step
-arguments against the amoo it is given. Fix every error. A warning needs a reason to stay.
-`unknown-argument` names an argument amoo would refuse only when the step runs, after the device
-work before it. The finding lists the arguments the step takes, or names the
-`amoo capabilities --tool <tool>` command that does.
+Give it `--amoo <path>` when the runs use an amoo other than the one on `PATH`, and
+`AMOO_EXTENSION_PATH` as for a run: lint runs that amoo's `flow check` (amoo `7978ba4` or later),
+which reports unknown keys, tools and arguments, refused values and undefined variables (rule
+`amoo-check`). A variable you pass only with `--var` at run time needs a default in `vars`. Fix
+every error; each is a run amoo would refuse or a step that would fail. A warning needs a reason to
+stay. For a
+tool's arguments, `amoo capabilities --tool <tool>`; for a `moq.*` or `auth.*` step, the
+`unknown-argument` finding lists them.
 
 ## 4. Make it pass, then prove it is stable
 

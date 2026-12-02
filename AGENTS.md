@@ -229,15 +229,17 @@ Rules that follow from this:
      - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
        `moq-author endpoint list`; the message gives the closest key.
      - `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.
-     - `unknown-argument`: a step passes an argument its tool doesn't take, which amoo finds only when the
-       step runs. amoo's own tools are checked against `amoo capabilities --tool <tool>`, which lint runs
-       once per tool; give it the amoo that runs the flows. An amoo that refuses the query fails lint.
-       Tools it doesn't list aren't checked: the flow-only `wait`, `wait_for` and `screenshot`, and a
-       misspelt tool name, which amoo itself refuses at run time. `moq.*` and `auth.*` steps are checked
-       against `StepCatalog` in `ExtensionKit`. A step that passes its catalog entry to `StepArguments`
-       trips an assertion in tests when it reads an argument the catalog doesn't list. Unknown top-level
-       and step keys are amoo's to check; a device-free `amoo flow --check` has been asked for, and lint
-       will call it when it lands.
+     - `amoo-check`: whatever `amoo flow check --json` finds (amoo `7978ba4`): unknown top-level and
+       step keys, unknown tools, arguments a tool doesn't take and values it would refuse, undefined
+       `${name}`s, and steps an extension's `describe` doesn't list. amoo's own severity is kept (an
+       undefined variable in a flow with an extension is a warning), and each message ends with amoo's
+       code in parentheses. Give lint the amoo that runs the flows, with `AMOO_EXTENSION_PATH` set as
+       for a run; an amoo without `flow check` fails lint. A `${name}` given only with `--var` at run
+       time needs a default in `vars`, or the name set in the environment while linting.
+     - `unknown-argument`: a `moq.*` or `auth.*` step passes an argument it doesn't take, which the
+       extension finds only when the step runs and amoo can't see. Checked against `StepCatalog` in
+       `ExtensionKit`; a step that passes its catalog entry to `StepArguments` trips an assertion in
+       tests when it reads an argument the catalog doesn't list.
      Add a rule when a mistake has cost a run; each one names what goes wrong, not a style.
    - `uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo
      <command>] [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with
@@ -313,7 +315,8 @@ Rules that follow from this:
    - When amoo adds a tool or failure kind, add it to `Token`'s lists; until then it is `_OTHER`.
    - Checked through amoo on 2026-12-01: with `UITA_TELEMETRY=1`, two real-backend flows and a `uita lint`
      left one span per extension call (`step` carries `uita.step.tool`) and one for the command, and no
-     path, device, runtime, flow or account name in any record.
+     path, device, runtime, flow or account name in any record. From amoo `7978ba4`, `uita lint` also
+     leaves one `describe` span per extension each flow uses, since `amoo flow check` describes them.
 
 ## Commands
 
@@ -324,7 +327,8 @@ swift test --filter SessionLifecycleTests
 swift test --filter AuthHandlerTests
 swift test --filter "Telemetry|Leak"
 .build/debug/amoo-ext-moq config check --config examples/moq.json
-(cd examples && ../.build/debug/uita lint flows/ios/*.amoo.json --bundle mocks/example.moqproj)
+(cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita lint flows/ios/*.amoo.json \
+  --bundle mocks/example.moqproj --amoo <amoo build>)
 (cd examples && ../.build/debug/uita repeat flows/ios/swipe-delete.moq.amoo.json --failure-rate 0.2 \
   --runtime-id <id-1> --runtime-id <id-2> --output-dir <dir> -- --var moq_port=<port>)
 (cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita faults flows/ios/*.real.amoo.json --fault omit-cookie --fault ignore-filter \
@@ -338,8 +342,8 @@ swift test --filter "Telemetry|Leak"
 amoo 0.5.0, the current Homebrew release, has the extension steps but predates fixes this repo relies
 on: answering the Save Password sheet (`cf56c7e`), the Android swipe pace (`9e7c870`), parallel `env up`
 (`f3b3077`) and the Kotlin `package` line (`59aa5b1`). Until a newer release, build amoo from source and
-pass the same build to every uita command with `--amoo <path>`, `uita lint` included: tools gain
-arguments between versions, and lint checks against the amoo it is given.
+pass the same build to every uita command with `--amoo <path>`, `uita lint` included: it runs that
+amoo's `flow check` (`7978ba4`), and tools gain arguments between versions.
 
 In an amoo flow, point amoo at the local build and give the flow `moq_config` and `moq_port` vars:
 
@@ -484,9 +488,9 @@ In rough order. Each names where to start.
    emulator whose launcher wasn't responding, which a cold boot fixes. The skills were fixed as the runs
    showed gaps (`ea790f7` to `a198deb`): where `auth_config` goes, test accounts, flow and test names, the
    port a generated test needs, tool arguments, and running amoo from the app's repo so screenshots stay
-   at 0.25. Lint missed two kinds of mistake in several runs: unknown step arguments, which
-   `unknown-argument` now catches (all 8 from the eval), and unknown top-level or step keys, which
-   amoo refuses when a run starts; a device-free `amoo flow --check` has been asked for. `uita faults`
+   at 0.25. Lint missed two kinds of mistake in several runs, unknown step arguments and
+   unknown top-level or step keys; `amoo-check` now catches all 11 from the eval, through amoo's
+   `flow check`, which `amoo flow` also runs before step 1. `uita faults`
    on the agent's flows (2026-12-02, one run per pair on two devices): mocked, 3 of 4 on both
    platforms, the same faults at the same kinds of steps as the hand-written flows; Android real, 2
    of 4, since its `filter` flow leaves the done count unchecked and `ignore-filter` survives; iOS
