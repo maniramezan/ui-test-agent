@@ -55,8 +55,9 @@ them beyond this machine.
 - iOS: a flow that signs in sets `"dismiss_system_dialogs": true` at the top; amoo, and the test
   generated from the flow, answer the Save Password sheet with Not Now. For now, also turn password
   AutoFill off on simulators that run flows (`amoo env up --platform ios --disable-password-autofill`,
-  before the simulator boots): amoo doesn't yet answer the sheet when a tap or swipe misses behind it.
-  Once it does, leave AutoFill on, as users' devices have it.
+  before the simulator boots): the first tap after sign-in can still land on the sheet, and a swipe
+  that misses behind it still fails. Once amoo handles both, leave AutoFill on, as users' devices
+  have it.
 - Android: an app that targets API 37 can't reach `10.0.2.2` on Android 17 until the local-network
   permission is granted; a test build that only talks to the development machine can target 36.
 - Use devices no other session is using (`amoo env list`).

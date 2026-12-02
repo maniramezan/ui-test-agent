@@ -53,7 +53,7 @@ final class DeleteAllMockedTest: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertTrue(
-            waitAnsweringSystemPrompt { element.waitForExistence(timeout: timeout ?? defaultTimeout) },
+            waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) { element.waitForExistence(timeout: $0) },
             "\(name) did not exist before the timeout.\n\(element.debugDescription)",
             file: file,
             line: line
@@ -68,7 +68,7 @@ final class DeleteAllMockedTest: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertTrue(
-            waitAnsweringSystemPrompt { element.wait(for: \.isHittable, toEqual: true, timeout: timeout ?? defaultTimeout) },
+            waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) { element.wait(for: \.isHittable, toEqual: true, timeout: $0) },
             "\(name) was not visible and hittable before the timeout.\n\(element.debugDescription)",
             file: file,
             line: line
@@ -83,24 +83,37 @@ final class DeleteAllMockedTest: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertTrue(
-            waitAnsweringSystemPrompt { element.wait(for: \.exists, toEqual: false, timeout: timeout ?? defaultTimeout) },
+            waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) { element.wait(for: \.exists, toEqual: false, timeout: $0) },
             "\(name) still existed after the timeout.\n\(element.debugDescription)",
             file: file,
             line: line
         )
     }
 
-    /// Whether `condition` holds, waiting once more after answering an Apple password prompt
-    /// that covers the app, as amoo's `dismiss_system_dialogs` does.
-    private func waitAnsweringSystemPrompt(_ condition: () -> Bool) -> Bool {
-        if condition() {
+    /// Whether `condition` holds within `timeout`, answering an Apple password prompt that covers
+    /// the app, as amoo's `dismiss_system_dialogs` does. `condition` waits for the time it is given.
+    private func waitAnsweringSystemPrompt(timeout: TimeInterval, _ condition: (TimeInterval) -> Bool) -> Bool {
+        let first = min(timeout, 2)
+        if condition(first) {
             return true
         }
-        return answerSystemPasswordPrompt() && condition()
+        if answerSystemPasswordPrompt() {
+            return condition(timeout)
+        }
+        // A wait of two seconds or less has already looked for a prompt once.
+        guard timeout > first else {
+            return false
+        }
+        if condition(timeout - first) {
+            return true
+        }
+        return answerSystemPasswordPrompt() && condition(timeout)
     }
 
     /// Presses the harmless button of an Apple password prompt ("Save Password?") in the app or
-    /// in Safari's view service, which draws it. Never presses Save. Returns whether it answered one.
+    /// in Safari's view service, which draws it, once more if the prompt stays (a prompt still
+    /// sliding in can drop a press). Never presses Save. Returns whether it answered one, which the
+    /// test's results show as an activity with a screenshot of the prompt.
     private func answerSystemPasswordPrompt() -> Bool {
         let titles = [
             "Save Password", "Save this password", "Would you like to save this password", "Update Password",
@@ -120,9 +133,25 @@ final class DeleteAllMockedTest: XCTestCase {
             guard prompt.exists else { continue }
             for label in ["Not Now", "Cancel", "No Thanks", "Don't Save"] {
                 let button = prompt.buttons[label].firstMatch
-                if button.exists {
-                    button.tap()
-                    return prompt.wait(for: \.exists, toEqual: false, timeout: 5)
+                guard button.exists else { continue }
+                // A snapshot of an element that is gone throws instead of failing the test, so the
+                // prompt closing on its own between the look and the press is not a failure.
+                let title = (try? prompt.snapshot())?.label ?? "Apple password prompt"
+                return XCTContext.runActivity(named: "Answered \"\(title)\" with \(label)") { activity in
+                    let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                    screenshot.name = "System prompt"
+                    screenshot.lifetime = .keepAlways
+                    activity.add(screenshot)
+                    for timeout in [2.0, 3.0] {
+                        guard (try? button.snapshot()) != nil else {
+                            return true
+                        }
+                        button.tap()
+                        if prompt.wait(for: \.exists, toEqual: false, timeout: timeout) {
+                            return true
+                        }
+                    }
+                    return false
                 }
             }
         }
