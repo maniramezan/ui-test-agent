@@ -14,7 +14,7 @@ packages:
   # moqserver has no release tag yet, so its Swift test client is pinned by commit.
   moqserver:
     url: https://github.com/ArjangConsulting/moqserver
-    revision: 79234c00de6047456c63620bce159585be8d5e81
+    revision: 5db59dd37f2c5b4198897d3c234fb1a162c07295
 targets:
   ExampleApp:
     type: application

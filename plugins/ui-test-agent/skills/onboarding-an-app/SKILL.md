@@ -52,7 +52,8 @@ them beyond this machine.
 ## The UI test target
 
 - iOS: add moqserver's `MoqTestSupport` product by repository URL, pinned to a commit until it tags
-  releases.
+  releases. A test that checks request bodies or compares requests needs moqserver `3001d07` or
+  later on both platforms.
 - Android: add `com.github.ArjangConsulting:moqserver:<10-character sha>` from JitPack as
   `androidTestImplementation`, with `androidx.test:runner`, `androidx.test.ext:junit` and, for
   Compose, `ui-test-junit4`.

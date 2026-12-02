@@ -50,7 +50,8 @@ Rules that follow from this:
      it: through the flow variable `moq_config`, which amoo sends with `emit` from `7c425ac`, then
      `AMOO_EXT_MOQ_CONFIG`. The generated test reads `MOQ_PORT` at run time (`TEST_RUNNER_MOQ_PORT=<port> xcodebuild
      test`), defaulting to the config's port. The test target depends on moqserver's `MoqTestSupport` product,
-     pinned by repository URL and commit (moqserver `79234c0`).
+     pinned by repository URL and commit (moqserver `5db59dd`; `body`, `distinct` and `increasing` need `3001d07`
+     or later).
    - For Espresso and Compose the same calls come out in Kotlin (`com.moqserver.testsupport.MoqClient`, from
      JitPack as `com.github.ArjangConsulting:moqserver:<10-character sha>`). The setup opens the session on the
      Android platform's `appHost`, which is where both the app and the test reach the server from a device,
