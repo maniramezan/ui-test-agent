@@ -352,6 +352,9 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   `maximum` into value rules), then `moq-author addon enable --id jwt-claims`, plus the variants a spec can't
   describe: `openOnly` and `doneOnly` matched on the `status` query, `empty`, `slow`, `malformed`, `serverError`
   and `serviceUnavailable`.
+- `amoo.config.json` sets `screenshots.scale` to 0.25, so every capture a flow or a failed step saves is
+  small enough for a model to read cheaply. amoo finds it by walking up from where it runs, so run amoo
+  from `examples/`.
 - `cases/<case>.md` is a case as a developer, or their agent, hands it over: a title, `Platforms`, `Backends`
   (`real`, `moq` or both), `Sign-in`, numbered `Steps` in plain language and `Expected` results. The flows and
   generated tests of the same name are what the agent makes of it.

@@ -34,6 +34,14 @@ One JSON file (the example's `examples/moq.json` shows every field):
 
 Check it with `amoo-ext-moq config check --config <file>`.
 
+## Small screenshots
+
+Put an `amoo.config.json` where amoo runs, with `{"version": 1, "screenshots": {"scale": 0.25}}`.
+Every capture, a flow's own and the screen amoo saves when a step fails, is then a quarter of one
+pixel per point:
+enough to tell which screen it is, at a small part of the tokens a full-size image costs a model.
+Check it with `amoo config validate --path amoo.config.json`.
+
 ## A real backend that tests can share
 
 Runs in parallel need separate data. Give the local backend a header that selects a data set seeded

@@ -28,8 +28,11 @@ case, also load `mocking-with-moqserver`.
 - If the app takes planted faults at launch, set `"app_fault": ""` in `vars` and add the app's fault
   key with `${app_fault}` to every launch's `environment` (one `K=V` per line), so `uita faults` can
   measure which faults the flows catch.
-- Real backend: declare `"extensions": ["auth"]` and `auth_config`, so the run gets its own data set
-  on a backend that supports sessions. Mocked: set `moq_config`, and `moq_port` on the command line.
+- Real backend: declare `"extensions": ["auth"]` at the top and set `auth_config` (the per-app
+  config's path) in `vars`, so the run gets its own data set on a backend that supports sessions.
+  Mocked: set `moq_config` in `vars`, and `moq_port` on the command line (`--var moq_port=<port>`).
+  A flow's top level takes only amoo's own keys (`platform`, `vars`, `extensions`, `steps`,
+  `terminate_app_at_end`, `dismiss_system_dialogs`, …); amoo refuses any other key.
 - Select by accessibility id. Use visible text only for system-owned controls.
 - Every tap states its outcome (`expect_id`, `expect_contains_text`, `expect_absent: true` for
   something that should close) or is followed by an assertion.
@@ -57,10 +60,21 @@ uita repeat <flow> --failure-rate 0.2 --runtime-id <id> [--runtime-id <id2>] --o
 amoo env down --runtime-id <id>
 ```
 
+Run every `amoo` and `uita` command from the app's repo, even for a scratch flow kept in the
+output directory: amoo finds `amoo.config.json`, and with it the screenshot scale, by walking up
+from the working directory. Start runtimes one at a time; wait for each `env up` to answer before
+the next.
+
 `--failure-rate 0.2` runs 14 times; use 0.1 (29 runs) for a flow that will gate merges. Several
 `--runtime-id` values run in parallel. Read the summary: failures are grouped by step, tool and
-failure kind. Open one failing run's `report.json` and screenshot, fix the cause, and repeat the
-whole count. Do not add sleeps or retries to hide a failure.
+failure kind. Open one failing run's `report.json` (the failed step's message and result), fix the
+cause, and repeat the whole count. Do not add sleeps or retries to hide a failure.
+
+Look at the screen as text, not as an image: `amoo device get_screen_context`, `describe_screen`,
+`find_elements` or `get_view_hierarchy` give the ids, labels and alerts a flow needs. Open a
+screenshot only when the text can't explain a failure, and only one at scale 0.5 or less (the app's
+`amoo.config.json` sets `screenshots.scale`; see `onboarding-an-app`). Flow screenshot steps are
+evidence for people reading a run, not input for you.
 
 To measure a flow against a system dialog (the Save Password sheet on a simulator with AutoFill
 on), add `--expect-system-dialog`: the command fails unless amoo answered one in at least one run.
@@ -87,6 +101,8 @@ amoo generate test --plan <dir>/plan.json --test-name <Name> --out <test-dir> [-
 
 Run from the directory the flow's config path is relative to, with `AMOO_EXTENSION_PATH` pointing
 at `amoo-ext-moq` and `amoo-ext-auth`. amoo doesn't overwrite a file: delete the old one first.
+amoo appends `Test` to the name: pass the case's name in UpperCamelCase, with `Mocked` for a mocked
+case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`).
 Commit the generated file unedited; if it needs a change, change the flow and regenerate.
 
 Run the generated tests in parallel on several devices, never one:
