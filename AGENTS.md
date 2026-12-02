@@ -449,10 +449,14 @@ In rough order. Each names where to start.
    sent), and a fault then counts as caught by chance. It follows the swipe step's time, not the backend:
    5 failures in 50 runs on amoo `322a4a1` and `f8bada8`, 20 in 40 on `cf56c7e`, where more swipe steps
    ran slow. On `cf56c7e` every swipe step of 3.0 s or more failed (18 of 18) and every one under 2.9 s
-   passed (15 of 15), for the same 300-point, 400 ms gesture. Reported to amoo's owner 2026-12-01; leave the
-   flow as it is until amoo answers. From amoo `cf56c7e` a run may leave AutoFill on, since amoo
-   answers the Save Password sheet; with an older amoo, start the simulator with `amoo env up
-   --disable-password-autofill`, or the run measures the sheet, not the faults.
+   passed (15 of 15), for the same 300-point, 400 ms gesture. The Android companion sent each move of a
+   swipe and waited for a frame after it, so a 400 ms swipe ended too slowly for the row's dismiss
+   velocity. From amoo `9e7c870` it sends them at the requested pace: the swipe step takes 0.5 to 0.75 s,
+   and swipe-delete passed 40 of 40 runs, 20 per backend. Rebuild the Android companion
+   (`amoo companion build --platform android`) and start the runtime again to get it. From amoo
+   `cf56c7e` a run may leave AutoFill on, since amoo answers the Save Password sheet; with an older amoo,
+   start the simulator with `amoo env up --disable-password-autofill`, or the run measures the sheet, not
+   the faults.
 3. **Pull-to-refresh case.** `drop-authorization-on-refresh` is invisible in the UI (a retry hides it), so only
    a mocked flow can catch it: mark, pull the list down, then `moq.assert_request` for exactly one
    `GET /v1/tasks` with a Bearer token since the mark. On iOS, amoo's `swipe_in_direction` down on the first
