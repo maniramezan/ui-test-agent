@@ -488,4 +488,8 @@ In rough order. Each names where to start.
 - Confirm a new convention (tag notation, first version, commit style, config file names) with the user before
   creating it. Bare SemVer, no `v` prefix, once versions exist.
 - Never end a line of code with a comment; put it on its own line above.
+- Casing: inside a flow, everything is snake_case, as amoo's own keys are (amoo `cf56c7e`; a camelCase flow
+  key fails the flow). That covers the `moq.*` and `auth.*` step arguments, new ones included. The bridge maps
+  each one word for word to moqserver's camelCase field (`fingerprint_of` → `fingerprintOf`). moqserver's
+  admin API and clients stay camelCase.
 - Commit straight to `main` unless the user asks otherwise.
