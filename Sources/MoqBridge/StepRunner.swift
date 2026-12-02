@@ -127,6 +127,9 @@ struct StepRunner {
             let times = try arguments.optionalInt("times", minimum: 0)
             let headers = try Self.headerPredicates(arguments.array("headers"))
             let parameters = try Self.queryPredicates(arguments.array("query"))
+            let body = try BodyCondition.parse(arguments.array("body"))
+            let distinct = try RequestKey.parse(arguments.array("distinct"), argument: "distinct")
+            let increasing = try RequestKey.parse(arguments.array("increasing"), argument: "increasing")
             let claims = try arguments.stringMap("claims")
             let since = try arguments.since(marks: marks)
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0) ?? 0
@@ -134,10 +137,22 @@ struct StepRunner {
             if !parameters.isEmpty {
                 try require("request-query-parameters", for: tool)
             }
+            if !body.isEmpty {
+                try require("request-body-predicates", for: tool)
+            }
+            if !distinct.isEmpty {
+                try require("request-query-distinct", for: tool)
+            }
+            if !increasing.isEmpty {
+                try require("request-query-increasing", for: tool)
+            }
             var query: [String: JSONValue] = ["endpoint": .string(endpoint)]
             query["since"] = since.map(JSONValue.number)
             query["headers"] = headers.isEmpty ? nil : .array(headers)
             query["query"] = parameters.isEmpty ? nil : .array(parameters)
+            query["body"] = body.isEmpty ? nil : .array(body.map(\.wire))
+            query["distinct"] = distinct.isEmpty ? nil : .array(distinct.map(\.wire))
+            query["increasing"] = increasing.isEmpty ? nil : .array(increasing.map(\.wire))
             query["claims"] = claims.isEmpty ? nil : .object(claims.mapValues(JSONValue.string))
             query["times"] = times.map { .number(Double($0)) }
             return try await verdict(of: .object(query), timeout: .milliseconds(timeout))
@@ -181,14 +196,16 @@ struct StepRunner {
         }
     }
 
-    /// Polls the query until it passes or `timeout` runs out, like MoqClient's `timeout`.
+    /// Polls the query until it passes or `timeout` runs out, like MoqClient's `timeout`. A failed
+    /// `distinct` or `increasing` comparison ends it at once, as in the clients: recorded requests
+    /// never change, so waiting can't fix it.
     private func verdict(of query: JSONValue, timeout: Duration) async throws -> ExtensionReply {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
         while true {
             let verdict = try await client.query(query, session: session)
             let remaining = deadline - clock.now
-            if verdict.ok || remaining <= .zero {
+            if verdict.ok || verdict.comparisonFailed || remaining <= .zero {
                 return ExtensionReply(
                     ok: verdict.ok,
                     message: verdict.message ?? (verdict.ok ? "Request check passed" : "Request check failed"),

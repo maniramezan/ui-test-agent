@@ -70,6 +70,14 @@ public struct QueryVerdict: Sendable, Equatable {
     public var ok: Bool
     public var message: String?
     public var body: JSONValue
+
+    /// True when a `distinct` or `increasing` key did not hold (`failedComparisons` is non-empty).
+    public var comparisonFailed: Bool {
+        guard case .object(let fields) = body, case .array(let failed) = fields["failedComparisons"] else {
+            return false
+        }
+        return !failed.isEmpty
+    }
 }
 
 /// The moqserver admin routes the bridge needs, as documented in moqserver's ADMIN_API.md.

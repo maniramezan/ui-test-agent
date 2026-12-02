@@ -12,6 +12,19 @@ public struct ExtensionHandler: Sendable {
     public static let portEnvironmentVariable = "MOQ_PORT"
     /// The first moqserver commit that reports its capabilities.
     public static let minimumServerCommit = "748fae4"
+    /// The first moqserver commit with each capability a step can need.
+    static let capabilityCommits = [
+        "request-query": "748fae4",
+        "limited-overrides": "748fae4",
+        "request-query-parameters": "d9ba477",
+        "request-body-predicates": "bcdfe6a",
+        "request-query-distinct": "9e93779",
+        "request-query-increasing": "9e93779",
+    ]
+
+    static func firstServerCommit(with capability: String) -> String {
+        capabilityCommits[capability] ?? minimumServerCommit
+    }
 
     /// The steps this build implements. A flow using any other `moq.*` step fails before it runs.
     public static let steps = [
@@ -192,7 +205,7 @@ public struct ExtensionHandler: Sendable {
             client: client, session: state.sessionId, marks: state.marks ?? [:],
             capabilities: state.capabilities.map(Set.init))
         var reply = try await runner.run(
-            tool: step.tool, arguments: StepArguments(step.arguments ?? [:]))
+            tool: step.tool, arguments: StepArguments(step.arguments ?? [:], accepted: StepCatalog.moq[step.tool]))
         var updated = state
         updated.marks = runner.marks.isEmpty ? nil : runner.marks
         reply.state = updated

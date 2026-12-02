@@ -39,16 +39,18 @@ Rules that follow from this:
    - The wire contract with amoo is amoo's `docs/flow-extensions.md` (protocol 1, amoo `2579744`): verbs
      `describe`, `flow_start`, `step`, `flow_end`, one JSON request on stdin and one reply on stdout. `describe` lists
      only implemented steps, so a flow using an unbuilt one fails before step 1.
-   - `emit` (amoo `508021a`) is built for all three frameworks. For XCUITest, `amoo generate test`
-     gets `import MoqTestSupport`, a `moqSession` member with a `moq()` accessor, setup lines that open one session per
-     test and set the config's launch keys on `app`, a teardown line that closes it, and one `MoqClient` call per
-     step. A `moq.mark` becomes a local (`before-delete` → `moqMarkBeforeDelete`) that later `since` arguments
-     name. `assert_session_reached` becomes `assertRequest(timeout:)` with no endpoint, which passes once any
-     request reached the session (moqserver `d9ba477`). The config is found as `flow_start` finds it: through the
-     flow variable `moq_config`, which amoo sends with `emit` from `7c425ac`, then `AMOO_EXT_MOQ_CONFIG`. The
-     generated test reads `MOQ_PORT` at run time (`TEST_RUNNER_MOQ_PORT=<port> xcodebuild test`), defaulting to
-     the config's port. The test target depends on moqserver's `MoqTestSupport` product, pinned by repository
-     URL and commit (moqserver `79234c0`).
+   - `emit` (amoo `508021a`) is built for all three frameworks. For XCUITest, `amoo generate test` gets `import
+     MoqTestSupport`, a `moqSession` member with a `moq()` accessor, setup lines that open one session per test and
+     set the config's launch keys on `app`, a teardown line that closes it, and one `MoqClient` call per step.
+     `body` items become `MoqBodyExpectation` chains (operators joined with `and`, then `all()`/`none()`, then
+     `ignoringCase()`), and `distinct`/`increasing` keys become `MoqRequestKey`s, which need the clients from
+     moqserver `3001d07` on. A `moq.mark` becomes a local (`before-delete` → `moqMarkBeforeDelete`) that later
+     `since` arguments name. `assert_session_reached` becomes `assertRequest(timeout:)` with no endpoint, which
+     passes once any request reached the session (moqserver `d9ba477`). The config is found as `flow_start` finds
+     it: through the flow variable `moq_config`, which amoo sends with `emit` from `7c425ac`, then
+     `AMOO_EXT_MOQ_CONFIG`. The generated test reads `MOQ_PORT` at run time (`TEST_RUNNER_MOQ_PORT=<port> xcodebuild
+     test`), defaulting to the config's port. The test target depends on moqserver's `MoqTestSupport` product,
+     pinned by repository URL and commit (moqserver `79234c0`).
    - For Espresso and Compose the same calls come out in Kotlin (`com.moqserver.testsupport.MoqClient`, from
      JitPack as `com.github.ArjangConsulting:moqserver:<10-character sha>`). The setup opens the session on the
      Android platform's `appHost`, which is where both the app and the test reach the server from a device,
@@ -70,21 +72,44 @@ Rules that follow from this:
      `assert_no_unmatched_requests` sends `{"unmatched": true, "times": 0}`, which needs moqserver `8091415` or later.
    - At flow start the bridge reads moqserver's capabilities (`GET /_admin/version`, moqserver `748fae4`; a 404
      means none) and keeps them in the run state. `mark` and the `assert_*` steps need `request-query`;
-     `select_variant` with `times` needs `limited-overrides`. A step whose capability is missing fails with the
-     name, without calling the server, so an old server can't pass a check by matching nothing. Check
-     capabilities, never the version: source builds report `version` and `commit` as null. moqserver's
-     `docs/NON_GOALS.md` lists what it won't do; read it before asking for a server feature.
+     `select_variant` with `times` needs `limited-overrides`; `assert_request` needs `request-query-parameters` for
+     `query`, `request-body-predicates` (moqserver `bcdfe6a`) for `body`, and `request-query-distinct` and
+     `request-query-increasing` (moqserver `9e93779`) for those lists. A step whose capability is missing fails with
+     the name and the first moqserver commit that has it, without calling the server, so an old server can't pass a
+     check by matching nothing. Check capabilities, never the version: source builds report `version` and `commit`
+     as null. moqserver's `docs/NON_GOALS.md` lists what it won't do; read it before asking for a server feature.
    - Step arguments (snake_case; numbers and booleans may be strings after `${…}` substitution; unknown arguments
      fail the step):
      - `select_variant {endpoint, variant, operation?, times?}`, where `times` makes a one-shot override.
      - `mark {name}` stores the server time in the run state.
-     - `assert_request {endpoint, times?, headers?, query?, claims?, since?, timeout_ms?}`. Each `headers` item is
+     - `assert_request {endpoint, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?,
+       timeout_ms?}`. Each `headers` item is
        `{name}` plus exactly one of `present` (bool), `scheme`, `fingerprint_of` or `equals`, one-to-one with
        `MoqHeaderExpectation`. Each `query` item is `{name}` plus exactly one of `present` (bool), `equals` or
        `fingerprint_of`, one-to-one with `MoqQueryExpectation`; names are case-sensitive. `query` needs the
        capability `request-query-parameters` (moqserver `d9ba477`) and a server started with
        `--capture-request-query`; without capture the server answers 409 and the step fails with its reason.
        A failed check lists near misses with the query that was sent.
+     - Each `body` item is `{path}` plus at least one of `present` (bool), `equals` (any JSON), `in` (array),
+       `contains`, `starts_with`, `ends_with`, `matches_regex`, `gt`/`gte`/`lt`/`lte` (number or string), `type`,
+       `length` (whole number) or `fingerprint_of`, with the modifiers `ignore_case` (bool) and `quantifier` (`any`,
+       `all`, `none`). It maps word for word to moqserver's `BodyPredicate` (`starts_with` → `startsWith`); `path`
+       is RFC 9535 JSONPath. Values inside `body`, `headers`, `query`, `distinct` and `increasing` are never
+       converted: `"5"` stays a string and `5` a number, since a body condition compares JSON types, and a `${…}`
+       variable always arrives as a string. Numbers of 2^53 or more (or -2^53 or less) are refused, because the
+       bridge carries numbers as doubles; a decimal of more than 17 significant digits is rounded, as the clients'
+       literals round it. Only the shape is checked locally; the server checks the path, how operators combine and
+       credential rules, and its 400 reason fails the step (server reasons name fields in camelCase). Compare a
+       credential member with `fingerprint_of`. `body` needs a server started with `--capture-request-bodies
+       <bytes>`; a truncated body leaves the row undecided, and the message names the size to raise the flag to.
+     - `distinct` and `increasing` are lists of keys, `header:<name>`, `query:<name>`, `claim:<name>` (listed
+       under the `jwt-claims` add-on's `trace_claims`) or `body:<path>`, which the matched requests must all
+       differ on, or strictly increase on in the order the server answered. Each needs `times` of 2 or more,
+       or none, and the capture flag of its source (`body:` keys need `--capture-request-bodies`). A failed
+       comparison ends the step at once, as in the clients, since recorded requests never change.
+       `failedComparisons` and `undecided` reach `report.json` in the step's result, and the message has their
+       lines. `distinct: ["header:Authorization"]` with `times: 2` proves a retry after a token refresh sent
+       another token; don't also list `claim:sub`, which repeats for the same user.
      - `assert_no_rejected_requests {since?}`.
      - `assert_all_requests_carry_session {claims?, include_unattributed?, since?}`.
      - `assert_session_reached {timeout_ms?}` passes once any request reaches this run's session; put it right after
@@ -337,7 +362,7 @@ mocks, `<case>.moq.amoo.json` against a moqserver session with request checks.
 swift build --package-path examples/server
 examples/server/.build/debug/example-server --port 8081
 moqserver serve --project examples/mocks/example.moqproj --port <port> --capture-request-headers \
-  --capture-request-query
+  --capture-request-query --capture-request-bodies 65536
 
 cd examples/apps/android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 

@@ -1,6 +1,6 @@
 ---
 name: mocking-with-moqserver
-description: Get and shape mock data for UI tests with moqserver: build a bundle from an OpenAPI spec, a recorded HAR or the app's code, add failure and filter variants, and check what the app sent (headers, query, claims) from amoo flows. Use when a UI test case runs against a mock server instead of the real backend, or when a mocked flow needs a new response or request check.
+description: Get and shape mock data for UI tests with moqserver: build a bundle from an OpenAPI spec, a recorded HAR or the app's code, add failure and filter variants, and check what the app sent (headers, query, body, claims) and how repeated requests differ from amoo flows. Use when a UI test case runs against a mock server instead of the real backend, or when a mocked flow needs a new response or request check.
 ---
 
 # Mock data and request checks with moqserver
@@ -43,10 +43,12 @@ committing it in the app's repo.
 ## Serving it
 
 ```bash
-moqserver serve --project <bundle> --port <port> --capture-request-headers --capture-request-query
+moqserver serve --project <bundle> --port <port> --capture-request-headers --capture-request-query \
+  --capture-request-bodies 65536
 ```
 
-Without the two capture flags, header and query checks answer 409.
+Without a capture flag, the checks that need it answer 409: headers, query, body (and `body:` keys).
+A body larger than the byte limit can't be checked; the failure names the size to raise it to.
 
 ## In a flow
 
@@ -57,13 +59,28 @@ The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config th
 | `moq.select_variant {endpoint, variant, times?}` | Answer with another variant; `times: 1` fails just the next call, for retry cases. |
 | `moq.mark {name}` | Remember "now", for `since` in later checks. |
 | `moq.assert_session_reached {timeout_ms?}` | The app is talking to this run's session. Put it before every other check: on an empty history they all pass. |
-| `moq.assert_request {endpoint, times?, headers?, query?, claims?, since?, timeout_ms?}` | What the app sent. `headers`: `{name}` plus one of `present`, `scheme`, `fingerprint_of`, `equals`. `query`: `{name}` plus one of `present`, `equals`, `fingerprint_of`. |
+| `moq.assert_request {endpoint, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?, timeout_ms?}` | What the app sent. `headers`: `{name}` plus one of `present`, `scheme`, `fingerprint_of`, `equals`. `query`: `{name}` plus one of `present`, `equals`, `fingerprint_of`. `body`, `distinct`, `increasing`: below. |
 | `moq.assert_no_rejected_requests` | No request broke an auth, cookie or value rule. |
 | `moq.assert_no_unmatched_requests` | No request missed the bundle. |
 | `moq.assert_all_requests_carry_session` | No request left the session. |
 
 `endpoint` is `METHOD /path` as `moq-author endpoint list` shows it; `uita lint --bundle` checks
 every key. A check never compares a credential's value: use `fingerprint_of`.
+
+**Body.** Each `body` item is a JSONPath and one or more operators: `{"path": "$.type", "equals":
+"purchase"}`, `{"path": "$.items[*].qty", "gt": 0, "quantifier": "all"}`, `{"path": "$.coupon",
+"present": false}`, `{"path": "$.password", "fingerprint_of": "${password}"}`. Operators are
+`present`, `equals`, `in`, `contains`, `starts_with`, `ends_with`, `matches_regex`, `gt`, `gte`,
+`lt`, `lte`, `type`, `length`, `fingerprint_of`, plus `ignore_case` and `quantifier`. Values keep
+their JSON type: `"5"` is not `5`, and a `${…}` variable is always a string.
+
+**Across requests.** `distinct` and `increasing` take keys: `header:<name>`, `query:<name>`,
+`claim:<name>` or `body:<path>`. For a retry after a token refresh, assert both calls and that the
+token changed: `{"endpoint": "GET /v1/me", "times": 2, "distinct": ["header:Authorization"]}`. The
+token is compared by fingerprint. Don't add `claim:sub`: it repeats for the same user and fails the
+check. `increasing` on `claim:iat` needs tokens issued at least a second apart: fixture tokens often
+share an `iat` and tie, and real ones can, so prefer `distinct` unless the fixtures were made apart.
+A claim key needs the claim under the `jwt-claims` add-on's `trace_claims`.
 
 Prefer checking the request over checking the screen when the bug would be invisible: a dropped
 header that a retry papers over, or a filter the app shows but doesn't send.

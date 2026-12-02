@@ -50,7 +50,7 @@ case, also load `mocking-with-moqserver`.
 - Mocked: put `moq.assert_session_reached` after the app's first request and before any other
   request check; end with `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests` and
   `moq.assert_all_requests_carry_session`. Check what a step sent with `moq.assert_request`
-  (`headers`, `query`, `claims`, `since` a `moq.mark`).
+  (`headers`, `query`, `body`, `distinct`, `claims`, `since` a `moq.mark`).
 
 ## 3. Check it without a device
 

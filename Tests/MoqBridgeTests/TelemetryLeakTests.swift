@@ -79,6 +79,18 @@ struct MoqTelemetryLeakTests {
             ),
             (
                 "step",
+                #"{"protocol":1,"verb":"step","run":\#(run),"state":\#(state),"step":{"tool":"assert_request","number":4,"arguments":{"endpoint":"GET /\#(Self.marker)","times":2,"body":[{"path":"$.\#(Self.marker)","equals":{"\#(Self.marker)":"\#(Self.marker)"},"fingerprint_of":"\#(Self.marker)"}],"distinct":["header:\#(Self.marker)"],"increasing":["body:$.\#(Self.marker)"]}}}"#
+            ),
+            (
+                "step",
+                #"{"protocol":1,"verb":"step","run":\#(run),"state":\#(state),"step":{"tool":"assert_request","arguments":{"endpoint":"GET /x","body":[{"path":"$.a","\#(Self.marker)":"\#(Self.marker)"}]}}}"#
+            ),
+            (
+                "step",
+                #"{"protocol":1,"verb":"step","run":\#(run),"state":\#(state),"step":{"tool":"assert_request","arguments":{"endpoint":"GET /x","distinct":["\#(Self.marker)"]}}}"#
+            ),
+            (
+                "step",
                 #"{"protocol":1,"verb":"step","run":\#(run),"state":\#(state),"step":{"tool":"\#(Self.marker)","arguments":{"\#(Self.marker)":1}}}"#
             ),
             (
@@ -92,6 +104,10 @@ struct MoqTelemetryLeakTests {
             (
                 "emit",
                 #"{"framework":"xcuitest","phase":"step","vars":\#(vars),"step":{"tool":"assert_request","arguments":{"endpoint":"GET /\#(Self.marker)"}}}"#
+            ),
+            (
+                "emit",
+                #"{"framework":"compose","phase":"step","vars":\#(vars),"step":{"tool":"assert_request","arguments":{"endpoint":"GET /x","body":[{"path":"$.\#(Self.marker)","in":["\#(Self.marker)",{"\#(Self.marker)":null}]}],"distinct":["claim:\#(Self.marker)"],"increasing":["\#(Self.marker)"]}}}"#
             ),
             ("emit", #"{"framework":"\#(Self.marker)","phase":"\#(Self.marker)"}"#),
         ]
@@ -156,6 +172,13 @@ struct MoqTelemetryLeakTests {
         #expect(response.span.attributes[.capabilityMissing] == .name(Name("request-query")))
         #expect(response.span.attributes[.stepTool] == .token(.step("moq", "assert_no_rejected_requests", known: ExtensionHandler.steps)))
         #expect(response.feedback == nil)
+
+        let noBody = BridgeState(
+            configPath: config.path, port: 18080, platform: .ios, sessionId: "s", capabilities: ["request-query"])
+        let noBodyState = String(decoding: try JSONEncoder().encode(noBody), as: UTF8.self)
+        let bodyStep = #"{"protocol":1,"verb":"step","state":\#(noBodyState),"step":{"tool":"assert_request","arguments":{"endpoint":"GET /x","body":[{"path":"$.a","present":true}]}}}"#
+        let bodyResponse = await call(StubTransport([:])).respond(verb: "step", input: Data(bodyStep.utf8))
+        #expect(bodyResponse.span.attributes[.capabilityMissing] == .name(Name("request-body-predicates")))
 
         let withQuery = BridgeState(
             configPath: config.path, port: 18080, platform: .ios, sessionId: "s", capabilities: ["request-query"])

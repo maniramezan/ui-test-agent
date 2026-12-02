@@ -51,7 +51,7 @@ public struct TestEmitter: Sendable {
                 guard let step = request.step else {
                     throw BridgeError.invalidArgument(name: "step", reason: "missing from the request")
                 }
-                let arguments = StepArguments(step.arguments ?? [:])
+                let arguments = StepArguments(step.arguments ?? [:], accepted: StepCatalog.moq[step.tool])
                 reply =
                     kotlin
                     ? try Self.kotlinStep(tool: step.tool, arguments: arguments)
@@ -252,10 +252,14 @@ public struct TestEmitter: Sendable {
             let parameters = try StepRunner.queryPredicates(arguments.array("query")).map {
                 try expectation($0, kotlin: false, of: "query")
             }
+            let body = try BodyCondition.parse(arguments.array("body")).map { try swiftCondition($0) }
+            let distinct = try RequestKey.parse(arguments.array("distinct"), argument: "distinct").map(swiftKey)
+            let increasing = try RequestKey.parse(arguments.array("increasing"), argument: "increasing").map(swiftKey)
             let claims = try arguments.stringMap("claims")
             let since = try since(&arguments)
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0)
             try arguments.finish()
+            // The labels follow the order MoqClient.assertRequest declares them.
             var parts = ["endpoint: \(literal(endpoint))"]
             if let times {
                 parts.append("times: \(times)")
@@ -265,6 +269,15 @@ public struct TestEmitter: Sendable {
             }
             if !parameters.isEmpty {
                 parts.append("query: [\(parameters.joined(separator: ", "))]")
+            }
+            if !body.isEmpty {
+                parts.append("body: [\(body.joined(separator: ", "))]")
+            }
+            if !distinct.isEmpty {
+                parts.append("distinct: [\(distinct.joined(separator: ", "))]")
+            }
+            if !increasing.isEmpty {
+                parts.append("increasing: [\(increasing.joined(separator: ", "))]")
             }
             if !claims.isEmpty {
                 parts.append("claims: \(dictionary(claims))")
@@ -319,6 +332,8 @@ public struct TestEmitter: Sendable {
 
     static let headerExpectationImport = "com.moqserver.testsupport.MoqHeaderExpectation"
     static let queryExpectationImport = "com.moqserver.testsupport.MoqQueryExpectation"
+    static let bodyExpectationImport = "com.moqserver.testsupport.MoqBodyExpectation"
+    static let requestKeyImport = "com.moqserver.testsupport.MoqRequestKey"
 
     /// The Kotlin client's call for one step, with the imports its expectations need.
     static func kotlinStep(tool: String, arguments: StepArguments) throws -> EmitReply {
@@ -361,6 +376,9 @@ public struct TestEmitter: Sendable {
             let parameters = try StepRunner.queryPredicates(arguments.array("query")).map {
                 try expectation($0, kotlin: true, of: "query")
             }
+            let conditions = try BodyCondition.parse(arguments.array("body"))
+            let distinct = try RequestKey.parse(arguments.array("distinct"), argument: "distinct")
+            let increasing = try RequestKey.parse(arguments.array("increasing"), argument: "increasing")
             let claims = try arguments.stringMap("claims")
             let since = try kotlinSince(&arguments)
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0)
@@ -386,6 +404,22 @@ public struct TestEmitter: Sendable {
             if !parameters.isEmpty {
                 parts.append("query = listOf(\(parameters.joined(separator: ", ")))")
                 imports.append(queryExpectationImport)
+            }
+            if !conditions.isEmpty {
+                var json = Set<String>()
+                let body = try conditions.map { try kotlinCondition($0, json: &json) }
+                parts.append("body = listOf(\(body.joined(separator: ", ")))")
+                imports.append(bodyExpectationImport)
+                imports += json.sorted().map { "kotlinx.serialization.json.\($0)" }
+            }
+            if !distinct.isEmpty {
+                parts.append("distinct = listOf(\(distinct.map(kotlinKey).joined(separator: ", ")))")
+            }
+            if !increasing.isEmpty {
+                parts.append("increasing = listOf(\(increasing.map(kotlinKey).joined(separator: ", ")))")
+            }
+            if !distinct.isEmpty || !increasing.isEmpty {
+                imports.append(requestKeyImport)
             }
             return EmitReply(
                 imports: imports.isEmpty ? nil : imports,
@@ -483,6 +517,169 @@ public struct TestEmitter: Sendable {
         throw BridgeError.invalidArgument(name: argument, reason: "has a predicate this build can't write")
     }
 
+    // MARK: Body conditions and request keys
+
+    /// A body condition as a chain of `MoqBodyExpectation`s: its operators joined with `and`, in
+    /// `BodyCondition.Operator` order, then the quantifier, then `ignoringCase()`.
+    static func swiftCondition(_ condition: BodyCondition) throws -> String {
+        let path = literal(condition.path)
+        let parts = try condition.operators.map { op, value throws -> String in
+            switch op {
+            case .present:
+                return value == .bool(false) ? ".absent(\(path))" : ".present(\(path))"
+            case .equals: return ".equals(\(path), \(swiftJSON(value)))"
+            case .in: return ".oneOf(\(path), \(swiftJSON(value)))"
+            case .contains: return ".contains(\(path), \(swiftJSON(value)))"
+            case .startsWith: return ".startsWith(\(path), \(swiftJSON(value)))"
+            case .endsWith: return ".endsWith(\(path), \(swiftJSON(value)))"
+            case .matchesRegex: return ".matchesRegex(\(path), \(swiftJSON(value)))"
+            case .gt: return ".greaterThan(\(path), \(swiftJSON(value)))"
+            case .gte: return ".atLeast(\(path), \(swiftJSON(value)))"
+            case .lt: return ".lessThan(\(path), \(swiftJSON(value)))"
+            case .lte: return ".atMost(\(path), \(swiftJSON(value)))"
+            case .type: return ".type(\(path), .\(try stringValue(value)))"
+            case .length: return ".length(\(path), \(swiftJSON(value)))"
+            case .fingerprintOf: return ".fingerprint(\(path), of: \(swiftJSON(value)))"
+            }
+        }
+        guard let first = parts.first else {
+            throw BridgeError.invalidArgument(name: "body", reason: "a condition needs an operator")
+        }
+        var chain = first + parts.dropFirst().map { ".and(\($0))" }.joined()
+        if let quantifier = condition.quantifier {
+            chain += ".\(quantifier)()"
+        }
+        if condition.ignoreCase {
+            chain += ".ignoringCase()"
+        }
+        return chain
+    }
+
+    /// A JSON value as a `MoqJSONValue` literal.
+    static func swiftJSON(_ value: JSONValue) -> String {
+        switch value {
+        case .string(let text): literal(text)
+        case .number(let number): numberLiteral(number)
+        case .bool(let flag): flag ? "true" : "false"
+        case .null: "nil"
+        case .array(let items): "[" + items.map(swiftJSON).joined(separator: ", ") + "]"
+        case .object(let members) where members.isEmpty: "[:]"
+        case .object(let members):
+            "[" + members.sorted(by: { $0.key < $1.key }).map { "\(literal($0.key)): \(swiftJSON($0.value))" }
+                .joined(separator: ", ") + "]"
+        }
+    }
+
+    static func swiftKey(_ key: RequestKey) -> String {
+        ".\(key.source)(\(literal(key.name)))"
+    }
+
+    /// A body condition as `MoqBodyExpectation` calls; `json` collects the kotlinx JSON types used.
+    static func kotlinCondition(_ condition: BodyCondition, json: inout Set<String>) throws -> String {
+        let path = kotlinLiteral(condition.path)
+        let type = "MoqBodyExpectation"
+        var parts: [String] = []
+        for (op, value) in condition.operators {
+            let part: String
+            switch op {
+            case .present:
+                part = value == .bool(false) ? "\(type).absent(\(path))" : "\(type).present(\(path))"
+            case .equals:
+                switch value {
+                case .string, .number, .bool:
+                    part = "\(type).equalTo(\(path), \(try kotlinScalar(value)))"
+                default:
+                    part = "\(type).equalTo(\(path), \(try kotlinJSON(value, json: &json)))"
+                }
+            case .in:
+                guard case .array(let items) = value else {
+                    throw BridgeError.invalidArgument(name: "body", reason: "in must be an array")
+                }
+                part = "\(type).oneOf(\(path), listOf(\(try items.map { try kotlinJSON($0, json: &json) }.joined(separator: ", "))))"
+            case .contains: part = "\(type).contains(\(path), \(try kotlinScalar(value)))"
+            case .startsWith: part = "\(type).startsWith(\(path), \(try kotlinScalar(value)))"
+            case .endsWith: part = "\(type).endsWith(\(path), \(try kotlinScalar(value)))"
+            case .matchesRegex: part = "\(type).matchesRegex(\(path), \(try kotlinScalar(value)))"
+            case .gt: part = "\(type).greaterThan(\(path), \(try kotlinScalar(value)))"
+            case .gte: part = "\(type).atLeast(\(path), \(try kotlinScalar(value)))"
+            case .lt: part = "\(type).lessThan(\(path), \(try kotlinScalar(value)))"
+            case .lte: part = "\(type).atMost(\(path), \(try kotlinScalar(value)))"
+            case .type: part = "\(type).type(\(path), \(type).JsonType.\(try stringValue(value).uppercased()))"
+            case .length: part = "\(type).length(\(path), \(try kotlinScalar(value)))"
+            case .fingerprintOf: part = "\(type).fingerprint(\(path), \(try kotlinScalar(value)))"
+            }
+            parts.append(part)
+        }
+        guard let first = parts.first else {
+            throw BridgeError.invalidArgument(name: "body", reason: "a condition needs an operator")
+        }
+        var chain = first + parts.dropFirst().map { ".and(\($0))" }.joined()
+        if let quantifier = condition.quantifier {
+            chain += ".\(quantifier)()"
+        }
+        if condition.ignoreCase {
+            chain += ".ignoringCase()"
+        }
+        return chain
+    }
+
+    /// A string, number or boolean as a plain Kotlin literal, for the clients' typed overloads.
+    private static func kotlinScalar(_ value: JSONValue) throws -> String {
+        switch value {
+        case .string(let text): kotlinLiteral(text)
+        case .number(let number): numberLiteral(number)
+        case .bool(let flag): flag ? "true" : "false"
+        default: throw BridgeError.invalidArgument(name: "body", reason: "expected a string, number or boolean")
+        }
+    }
+
+    /// A JSON value as a kotlinx `JsonElement`.
+    static func kotlinJSON(_ value: JSONValue, json: inout Set<String>) throws -> String {
+        switch value {
+        case .string, .number, .bool:
+            json.insert("JsonPrimitive")
+            return "JsonPrimitive(\(try kotlinScalar(value)))"
+        case .null:
+            json.insert("JsonNull")
+            return "JsonNull"
+        case .array(let items):
+            json.insert("JsonArray")
+            if items.isEmpty {
+                return "JsonArray(emptyList())"
+            }
+            return "JsonArray(listOf(\(try items.map { try kotlinJSON($0, json: &json) }.joined(separator: ", "))))"
+        case .object(let members):
+            json.insert("JsonObject")
+            if members.isEmpty {
+                return "JsonObject(emptyMap())"
+            }
+            let pairs = try members.sorted(by: { $0.key < $1.key }).map {
+                "\(kotlinLiteral($0.key)) to \(try kotlinJSON($0.value, json: &json))"
+            }
+            return "JsonObject(mapOf(\(pairs.joined(separator: ", "))))"
+        }
+    }
+
+    static func kotlinKey(_ key: RequestKey) -> String {
+        "MoqRequestKey.\(key.source.prefix(1).uppercased() + key.source.dropFirst())(\(kotlinLiteral(key.name)))"
+    }
+
+    /// A number as both languages write it: a whole number without a fraction, any other in its
+    /// shortest exact form (`1.5`, `1e-07`). `BodyCondition` refuses whole numbers of 2^53 or more.
+    static func numberLiteral(_ number: Double) -> String {
+        if number.rounded() == number, abs(number) < BodyCondition.exactLimit {
+            return String(Int64(number))
+        }
+        return String(number)
+    }
+
+    private static func stringValue(_ value: JSONValue) throws -> String {
+        guard case .string(let text) = value else {
+            throw BridgeError.invalidArgument(name: "body", reason: "expected a string")
+        }
+        return text
+    }
+
     private static func route(_ endpoint: EndpointRef) -> String {
         var route = "for: \(literal(endpoint.method)), path: \(literal(endpoint.path))"
         if let operation = endpoint.operation {
@@ -527,11 +724,25 @@ public struct TestEmitter: Sendable {
 
     /// `text` made safe inside a Swift string literal; an interpolation in it stays literal text.
     static func escaped(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
-            .replacingOccurrences(of: "\t", with: "\\t")
+        escaped(text) { "\\u{\(String($0.value, radix: 16, uppercase: true))}" }
+    }
+
+    /// Escapes a backslash, a quote and every control character, which neither language allows
+    /// raw in a literal; `control` writes the ones without a short escape.
+    private static func escaped(_ text: String, control: (Unicode.Scalar) -> String) -> String {
+        var result = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\\": result += "\\\\"
+            case "\"": result += "\\\""
+            case "\n": result += "\\n"
+            case "\r": result += "\\r"
+            case "\t": result += "\\t"
+            case _ where scalar.value < 0x20 || scalar.value == 0x7F: result += control(scalar)
+            default: result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
     }
 
     /// `text` as a Kotlin string literal.
@@ -541,6 +752,8 @@ public struct TestEmitter: Sendable {
 
     /// `text` made safe inside a Kotlin string literal; a `$` in it stays literal text.
     static func kotlinEscaped(_ text: String) -> String {
-        escaped(text).replacingOccurrences(of: "$", with: "\\$")
+        let hex = { (scalar: Unicode.Scalar) in String(scalar.value, radix: 16, uppercase: true) }
+        return escaped(text) { "\\u" + String(repeating: "0", count: 4 - hex($0).count) + hex($0) }
+            .replacingOccurrences(of: "$", with: "\\$")
     }
 }

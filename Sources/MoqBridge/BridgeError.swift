@@ -49,7 +49,7 @@ public enum BridgeError: Error, Equatable, LocalizedError {
         case .noSession:
             "No moqserver session for this run; flow_start did not succeed"
         case .missingCapability(let capability, let step):
-            "moq.\(step) needs moqserver capability '\(capability)', which this server doesn't report (GET /_admin/version); use moqserver \(ExtensionHandler.minimumServerCommit) or later"
+            "moq.\(step) needs moqserver capability '\(capability)', which this server doesn't report (GET /_admin/version); use moqserver \(ExtensionHandler.firstServerCommit(with: capability)) or later"
         }
     }
 }
@@ -97,6 +97,9 @@ extension BridgeError: TelemetryClassified {
         case "request-query": return Name("request-query")
         case "request-query-parameters": return Name("request-query-parameters")
         case "limited-overrides": return Name("limited-overrides")
+        case "request-body-predicates": return Name("request-body-predicates")
+        case "request-query-distinct": return Name("request-query-distinct")
+        case "request-query-increasing": return Name("request-query-increasing")
         default: return .other
         }
     }
