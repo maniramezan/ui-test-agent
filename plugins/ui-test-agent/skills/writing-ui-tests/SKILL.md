@@ -22,6 +22,10 @@ case, also load `mocking-with-moqserver`.
 
 ## 2. Write the flow
 
+- Name it `flows/<platform>/<case>.real.amoo.json` or `<case>.moq.amoo.json`, after the case file.
+- A tool takes only its own arguments, and amoo fails a step on any other: read them with
+  `amoo capabilities --tool <tool>` before using a tool the first time. `tap_element` taps by id
+  and states its outcome; `tap` takes only coordinates.
 - Launch with `device_launch_app`; set `"terminate_app_at_end": true`.
 - iOS, a flow that signs in: set `"dismiss_system_dialogs": true` at the top. Never tap the Save
   Password sheet in a step.
