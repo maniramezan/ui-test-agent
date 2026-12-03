@@ -255,7 +255,8 @@ Rules that follow from this:
      runs where amoo answered a system dialog (a step's result has `dismissed_dialog`) and the runs where a
      step failed with one in front (`blocking_dialog`, on a step that didn't pass). From amoo `0eea4f5` an
      optional step that fails doesn't look for a dialog, so only a required step carries it. Either counts
-     unless its `system` is false, which marks the app's own alert. A run can be in both; a run with no readable report is in neither. uita reads only that the field is there and its
+     unless its `system` is false, which marks the app's own alert. A run can be in both; a run with no
+     readable report is in neither. uita reads only that the field is there and its
      `system` value: a dialog's title and buttons stay in `report.json`, and neither count goes into
      telemetry. Exits 1 unless every run passed. With `--expect-system-dialog` it also exits 1 unless amoo
      answered a system dialog in at least one run, since passes that never met the dialog say nothing about
