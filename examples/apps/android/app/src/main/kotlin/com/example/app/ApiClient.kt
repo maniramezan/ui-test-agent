@@ -1,6 +1,8 @@
 package com.example.app
 
 import android.util.Log
+import com.apitrace.APITrace
+import com.apitrace.APITraceBootstrap
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +55,15 @@ class ApiClient(private val settings: LaunchSettings) {
     private val http = OkHttpClient.Builder()
         .cookieJar(if (Fault.OmitCookie in settings.faults) CookieJar.NO_COOKIES else cookies)
         .callTimeout(15, TimeUnit.SECONDS)
+        .apply {
+            // Capture is on only for a run that asked for a HAR file, so every other run sends
+            // exactly what it would without the recorder. A bundle needs the bodies, which the
+            // recorder leaves out unless asked; its redactor still masks credentials in them.
+            if (settings.recordsTraffic) {
+                APITraceBootstrap.install(this, captureRequestBodies = true, captureResponseBodies = true)
+                APITrace.start()
+            }
+        }
         .build()
     private val refreshLock = Mutex()
 

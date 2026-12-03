@@ -20,9 +20,11 @@ Pick the first source the app has:
    turns `enum`, `minimum`, `maximum` and `pattern` into value rules, and copies a response header
    that has an `example`. Read its `warnings`.
 2. **A recording of the real app.** Launch the app with `APITRACE_HAR_FILE=1` (it needs the
-   on-device network recorder), run the scenario, pull `apitrace.har` with amoo's
-   `device_pull_app_file`, then
-   `moq-author import har --project <bundle> --har-path <file> --infer-header-rules`.
+   on-device network recorder, with body capture on), run the scenario, pull `apitrace.har` with
+   amoo's `device_pull_app_file`, then
+   `moq-author import har --project <bundle> --har-path <file> --infer-header-rules`. Drop an
+   inferred `X-Test-Session` rule, rename the `success`, `success 2` variants, and add the cookie
+   rule yourself: the recording has no `Cookie` header.
 3. **The app's code.** Read the networking layer and write each endpoint with
    `moq-author endpoint upsert` and `moq-author variant upsert`.
 

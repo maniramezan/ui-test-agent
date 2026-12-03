@@ -34,6 +34,8 @@ data class LaunchSettings(
      */
     val testSession: String?,
     val faults: Set<Fault>,
+    /** Whether the launch asked the recorder for a HAR file, so this run's traffic is captured. */
+    val recordsTraffic: Boolean = false,
     /** Set when the launch can't be trusted, and shown instead of the app. */
     val problem: String?,
 ) {
@@ -43,6 +45,9 @@ data class LaunchSettings(
         const val MOCK_SESSION_KEY = "APP_MOCK_SESSION"
         const val TEST_SESSION_KEY = "APP_TEST_SESSION"
         const val FAULT_KEY = "APP_FAULT"
+
+        /** The on-device recorder's own launch key: write the run's traffic to a HAR file. */
+        const val RECORD_KEY = "APITRACE_HAR_FILE"
         const val MOCK_SESSION_HEADER = "X-Mock-Session"
         const val TEST_SESSION_HEADER = "X-Test-Session"
 
@@ -75,6 +80,7 @@ data class LaunchSettings(
                 mockSession = if (mockBase == null) null else session,
                 testSession = value(TEST_SESSION_KEY)?.takeIf { it.isNotEmpty() },
                 faults = faults,
+                recordsTraffic = value(RECORD_KEY) == "1",
                 problem = problem,
             )
         }

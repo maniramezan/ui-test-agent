@@ -203,15 +203,28 @@ Rules that follow from this:
    - Record real traffic on the device with [mobile-network-recorder](https://github.com/arjangconsulting/mobile-network-recorder)
      (its `ios` and `android` submodules are the platform libraries), export a HAR, and import it with
      `moq-author import har`. The loop runs without app-specific export code:
-     1. Launch with `APITRACE_HAR_FILE=1` (in `start_session`'s `environment`, `K=V,K2=V2`). On Android the app
+     1. Launch with `APITRACE_HAR_FILE=1` (in `device_launch_app`'s `environment`). On Android the app
         also calls `APITraceHarFile.enableFromLaunchIntent(application)` once at startup. The recorder rewrites
-        `apitrace.har` after each exchange.
+        `apitrace.har` after each exchange. The app must turn on body capture (`captureRequestBodies` and
+        `captureResponseBodies` in the recorder's `install`): it is off by default, and an entry without its
+        body is refused by the import as "incomplete or failed capture". Both example apps capture, bodies
+        included, only when launched with the key, so every other run sends what it would without the
+        recorder.
      2. Run the scenario, then pull the file with amoo's `device_pull_app_file` (amoo `83ece1b`):
         iOS `{"app_id": "com.example.app", "path": "tmp/apitrace.har", "timeout_ms": "5000"}`;
         Android `{"app_id": "com.example.app", "container": "external", "path": "cache/apitrace.har",
         "timeout_ms": "5000"}`. It lands in the flow's `--output-dir`.
      3. `moq-author import har --project <bundle> --har-path <output-dir>/apitrace.har --infer-header-rules`,
-        then review the bundle diff before committing it in the app's repo.
+        then review the bundle diff before committing it in the app's repo. Import into a new bundle
+        (`moq-author project create`) to see what a recording holds: into an existing one it adds only
+        endpoints the bundle lacks.
+     Checked on both example apps on 2026-12-02 with recorder 1.6.0 (amoo running the real-backend `filter`
+     flow plus a pull step): the flow passed with capture on, the import gave a bundle with
+     `POST /v1/session` and `GET /v1/tasks` (two variants) that `moq-author project validate` passes, and
+     no token, cookie or password reached it. What the review changes: the recording has no `Cookie`
+     header, because the HTTP stack adds it below the recorder, so no cookie rule is inferred;
+     `X-Test-Session` is inferred as required when the run used a backend test session (drop it); and
+     variants are named `success`, `success 2`, for renaming.
    - moqserver has no record or pass-through (proxy) mode, by the user's decision, and this repo doesn't propose
      one. Recording belongs in the app, where it sees exactly what the app sends; moqserver stays "not a recorder".
 5. **Eval**: run the agent on the first targets and compare against doing them by hand (tokens, wall time, pass rate).
@@ -544,10 +557,9 @@ In rough order. Each names where to start.
    else needs a person) and render a request for a tool's owner from an allowlist of fields, with a test that
    plants a marker in every other field and proves it never appears. Command names and the output directory
    need the user's yes.
-5. **Recording path.** A bundle from a HAR recorded on the device is untested here: on iOS the recorder
-   dropped the app's cookies while capturing (reported upstream; check for a fix, then turn capture on only
-   with `APITRACE_HAR_FILE=1` as the app does now), and the Android app doesn't include the recorder yet. The
-   fourth path, a bundle written from the app's code with `moq-author endpoint upsert`, is also unexercised.
+5. **Recording path.** Works on both platforms with recorder 1.6.0 (piece 4 has what was checked). Left:
+   no agent run has used it yet, and the fourth path, a bundle written from the app's code with
+   `moq-author endpoint upsert`, is unexercised.
 6. **Android loose ends.** The Gradle wrapper is committed but was never run here (its download stalled; the
    builds used an installed Gradle of the same version). Generated Kotlin tests add their launch keys through a
    lifecycle callback; drop that if amoo lets `emit` contribute launch extras. The auth extension assumes an

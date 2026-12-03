@@ -31,9 +31,8 @@ actor APIClient {
         configuration.timeoutIntervalForRequest = 15
         configuration.httpShouldSetCookies = !settings.faults.contains(.omitCookie)
         if settings.recordsTraffic {
-            // Capture replaces this session's loader with one that has no cookie store, so the
-            // session cookie is neither kept nor sent while recording (ios-network-recorder
-            // 1.5.0). Capture is therefore on only for a run that asked for a HAR file.
+            // Capture is on only for a run that asked for a HAR file, so every other run sends
+            // exactly what it would without the recorder.
             APITraceDebugBootstrap.enableCapture(in: configuration)
         }
         session = URLSession(configuration: configuration)

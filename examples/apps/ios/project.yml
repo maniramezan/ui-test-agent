@@ -10,7 +10,7 @@ packages:
     exactVersion: 0.21.0
   APITrace:
     url: https://github.com/ArjangConsulting/ios-network-recorder
-    exactVersion: 1.5.0
+    exactVersion: 1.6.0
   # moqserver has no release tag yet, so its Swift test client is pinned by commit.
   moqserver:
     url: https://github.com/ArjangConsulting/moqserver

@@ -40,6 +40,9 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.activity.compose)
     implementation(libs.okhttp)
+    implementation(libs.api.trace.core)
+    debugImplementation(libs.api.trace.debug)
+    releaseImplementation(libs.api.trace.noop)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
 
