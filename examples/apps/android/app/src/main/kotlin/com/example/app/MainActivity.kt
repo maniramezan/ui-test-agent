@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         Log.i(
             TAG,
             "Launched mock=${settings.mockSession != null} testSession=${settings.testSession != null} " +
+                "records=${settings.recordsTraffic} " +
                 "faults=${settings.faults.map { it.key }.sorted()}",
         )
         setContent {

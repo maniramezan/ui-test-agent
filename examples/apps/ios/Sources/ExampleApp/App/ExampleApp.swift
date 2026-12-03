@@ -13,16 +13,18 @@ struct ExampleApp: App {
 
     init() {
         let settings = LaunchSettings()
-        // Records the app's own traffic, and writes it as a HAR file when launched with
-        // APITRACE_HAR_FILE=1, so a mock bundle can be imported from a real run. A bundle needs
-        // the bodies, which the recorder leaves out unless asked; its redactor still masks
-        // credentials in them.
-        APITraceDebugBootstrap.install(maxRecords: 500, captureRequestBodies: true, captureResponseBodies: true)
-        APITrace.start()
+        // Records the app's own traffic and writes it as a HAR file only when launched with
+        // APITRACE_HAR_FILE=1, so a mock bundle can be imported from a real run and every other
+        // run is left alone. A bundle needs the bodies, which the recorder leaves out unless
+        // asked; its redactor still masks credentials in them.
+        if settings.recordsTraffic {
+            APITraceDebugBootstrap.install(maxRecords: 500, captureRequestBodies: true, captureResponseBodies: true)
+            APITrace.start()
+        }
         self.settings = settings
         _session = State(initialValue: SessionModel(client: APIClient(settings: settings)))
         Self.logger.infoPublic(
-            "Launched mock=\(settings.mockSession != nil) testSession=\(settings.testSession != nil) faults=\(settings.faults.map(\.rawValue).sorted())"
+            "Launched mock=\(settings.mockSession != nil) testSession=\(settings.testSession != nil) records=\(settings.recordsTraffic) faults=\(settings.faults.map(\.rawValue).sorted())"
         )
     }
 

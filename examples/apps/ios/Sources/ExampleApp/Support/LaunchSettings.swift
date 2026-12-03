@@ -1,3 +1,4 @@
+import APITraceDebug
 import Foundation
 
 /// A bug the app can be launched with (`APP_FAULT`, comma-separated), so a test suite can be
@@ -21,8 +22,6 @@ struct LaunchSettings: Sendable, Equatable {
     static let mockSessionKey = "APP_MOCK_SESSION"
     static let testSessionKey = "APP_TEST_SESSION"
     static let faultKey = "APP_FAULT"
-    /// The on-device recorder's own launch key: write the run's traffic to a HAR file.
-    static let recordKey = "APITRACE_HAR_FILE"
     static let defaultBaseURL = "http://127.0.0.1:8081"
     static let mockSessionHeader = "X-Mock-Session"
     static let testSessionHeader = "X-Test-Session"
@@ -56,7 +55,7 @@ struct LaunchSettings: Sendable, Equatable {
         }
         mockSession = mockBase == nil ? nil : session
         testSession = environment[Self.testSessionKey].flatMap { $0.isEmpty ? nil : $0 }
-        recordsTraffic = environment[Self.recordKey] == "1"
+        recordsTraffic = APITraceHARFile.url(environment: environment) != nil
         faults = Set(
             (environment[Self.faultKey] ?? "")
                 .split(separator: ",")
