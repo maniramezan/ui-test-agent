@@ -54,5 +54,7 @@ backends, sign-in, steps, expected results), `app_repo`, `platform`, `backend` (
 ```
 
 `status` is `passed` only when lint has no errors, every repeat run passed, and the generated test
-passed on every device it ran on. Say `failed` with the grouped failures from `uita repeat`
+passed on every device it ran on. When `amoo generate test` can't compile a step of a flow that
+passes, the status is `blocked`, `generated_test` and `generated_test_run` are `null`, and
+`blocked_by` names the step. Say `failed` with the grouped failures from `uita repeat`
 otherwise. Never report a count you did not read from a tool's output.

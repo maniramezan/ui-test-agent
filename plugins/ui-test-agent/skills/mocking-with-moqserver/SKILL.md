@@ -20,8 +20,11 @@ Pick the first source the app has:
    turns `enum`, `minimum`, `maximum` and `pattern` into value rules, and copies a response header
    that has an `example`. Read its `warnings`.
 2. **A recording of the real app.** Launch the app with `APITRACE_HAR_FILE=1` (it needs the
-   on-device network recorder, with body capture on), run the scenario, pull `apitrace.har` with
-   amoo's `device_pull_app_file`, then
+   on-device network recorder, with body capture on), run the scenario, and pull `apitrace.har`
+   with amoo's `device_pull_app_file`: iOS `{"path": "tmp/apitrace.har"}`, Android
+   `{"container": "external", "path": "cache/apitrace.har"}`, each with `app_id`. Import it into a
+   new bundle (`moq-author project create`), since an import into an existing one adds only the
+   endpoints it lacks:
    `moq-author import har --project <bundle> --har-path <file> --infer-header-rules`. Drop an
    inferred `X-Test-Session` rule, rename the `success`, `success 2` variants, and add the cookie
    rule yourself: the recording has no `Cookie` header.
@@ -33,7 +36,8 @@ Never route the app's traffic through moqserver to record it: it has no proxy mo
 Then add what a spec can't describe, and validate:
 
 ```bash
-moq-author variant upsert --project <bundle> --json -     # empty, slow, malformed, serverError, …
+# One per state a spec can't describe: empty, slow, malformed, serverError, …
+moq-author variant upsert --project <bundle> --json -
 moq-author addon enable --project <bundle> --id jwt-claims --config -
 moq-author project validate --project <bundle> --strict
 ```
@@ -59,6 +63,8 @@ The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config th
 | Step | Use |
 | --- | --- |
 | `moq.select_variant {endpoint, variant, times?}` | Answer with another variant; `times: 1` fails just the next call, for retry cases. |
+| `moq.reset_variant {endpoint}` | Back to the server's own choice for that endpoint. |
+| `moq.activate_scenario {name}` | Select every variant a bundle scenario names, replacing all selections. |
 | `moq.mark {name}` | Remember "now", for `since` in later checks. |
 | `moq.assert_session_reached {timeout_ms?}` | The app is talking to this run's session. Put it before every other check: on an empty history they all pass. |
 | `moq.assert_request {endpoint, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?, timeout_ms?}` | What the app sent. `headers`: `{name}` plus one of `present`, `scheme`, `fingerprint_of`, `equals`. `query`: `{name}` plus one of `present`, `equals`, `fingerprint_of`. `body`, `distinct`, `increasing`: below. |

@@ -208,8 +208,9 @@ Rules that follow from this:
         `apitrace.har` after each exchange. The app must turn on body capture (`captureRequestBodies` and
         `captureResponseBodies` in the recorder's `install`): it is off by default, and an entry without its
         body is refused by the import as "incomplete or failed capture". Both example apps capture, bodies
-        included, only when launched with the key, so every other run sends what it would without the
-        recorder.
+        included, only when launched with the key (`1`, `true` or `yes`, as the recorder reads it), so every
+        other run sends what it would without the recorder. The iOS example links the debug recorder in
+        every configuration; the Android one takes the no-op artifact for release builds.
      2. Run the scenario, then pull the file with amoo's `device_pull_app_file` (amoo `83ece1b`):
         iOS `{"app_id": "com.example.app", "path": "tmp/apitrace.har", "timeout_ms": "5000"}`;
         Android `{"app_id": "com.example.app", "container": "external", "path": "cache/apitrace.har",
@@ -218,13 +219,13 @@ Rules that follow from this:
         then review the bundle diff before committing it in the app's repo. Import into a new bundle
         (`moq-author project create`) to see what a recording holds: into an existing one it adds only
         endpoints the bundle lacks.
-     Checked on both example apps on 2026-12-02 with recorder 1.6.0 (amoo running the real-backend `filter`
-     flow plus a pull step): the flow passed with capture on, the import gave a bundle with
-     `POST /v1/session` and `GET /v1/tasks` (two variants) that `moq-author project validate` passes, and
-     no token, cookie or password reached it. What the review changes: the recording has no `Cookie`
-     header, because the HTTP stack adds it below the recorder, so no cookie rule is inferred;
-     `X-Test-Session` is inferred as required when the run used a backend test session (drop it); and
-     variants are named `success`, `success 2`, for renaming.
+
+     Checked on both example apps on 2026-12-02 with recorder 1.6.0 (amoo running the real-backend `filter` flow
+     plus a pull step): the flow passed with capture on, the import gave a bundle with `POST /v1/session` and `GET
+     /v1/tasks` (two variants) that `moq-author project validate` passes, and no token, cookie or password reached
+     it. What the review changes: the recording has no `Cookie` header, because the HTTP stack adds it below the
+     recorder, so no cookie rule is inferred; `X-Test-Session` is inferred as required when the run used a backend
+     test session (drop it); and variants are named `success`, `success 2`, for renaming.
    - moqserver has no record or pass-through (proxy) mode, by the user's decision, and this repo doesn't propose
      one. Recording belongs in the app, where it sees exactly what the app sends; moqserver stays "not a recorder".
 5. **Eval**: run the agent on the first targets and compare against doing them by hand (tokens, wall time, pass rate).
@@ -265,25 +266,23 @@ Rules that follow from this:
        is the string `"true"`, which a run refuses too); a step with a `${name}` left is skipped.
        Unknown names and a `since` naming no mark are left to the rules above.
      Add a rule when a mistake has cost a run; each one names what goes wrong, not a style.
-   - `uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo
-     <command>] [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with
-     `amoo flow`, one worker per runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in
-     `amoo.log`. `amoo flow` takes `--runtime-id` only as proof of ownership, so uita looks each id up in
-     `amoo env list --json` and passes its `--device` and `--port` too; an id that isn't listed as running
-     fails before any run. `--failure-rate` works the count out: n ≥ ln(0.05) / ln(1 − p), at least 10
-     (0.2 → 14, 0.1 → 29). The summary gives the pass rate, flow times, the failure rate the passes rule out,
-     and failures grouped by step, tool and amoo's `failure_kind`, never by message text. It also lists runs
-     whose `moq-session.json` shows unmatched or refused requests, and, from each run's `report.json`, the
-     runs where amoo answered a system dialog (a step's result has `dismissed_dialog`) and the runs where a
-     step failed with one in front (`blocking_dialog`, on a step that didn't pass). From amoo `0eea4f5` an
-     optional step that fails doesn't look for a dialog, so only a required step carries it. Either counts
-     unless its `system` is false, which marks the app's own alert. A run can be in both; a run with no
-     readable report is in neither. uita reads only that the field is there and its
-     `system` value: a dialog's title and buttons stay in `report.json`, and neither count goes into
-     telemetry. Exits 1 unless every run passed. With `--expect-system-dialog` it also exits 1 unless amoo
-     answered a system dialog in at least one run, since passes that never met the dialog say nothing about
-     it, and says so on stderr. With the flag, a flow that never sets `dismiss_system_dialogs` is refused
-     before any run. An invalid option exits 64.
+   - `uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo <command>]
+     [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with `amoo flow`, one
+     worker per runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in `amoo.log`. `amoo flow`
+     takes `--runtime-id` only as proof of ownership, so uita looks each id up in `amoo env list --json` and passes
+     its `--device` and `--port` too; an id that isn't listed as running fails before any run. `--failure-rate`
+     works the count out: n ≥ ln(0.05) / ln(1 − p), at least 10 (0.2 → 14, 0.1 → 29). The summary gives the pass
+     rate, flow times, the failure rate the passes rule out, and failures grouped by step, tool and amoo's
+     `failure_kind`, never by message text. It also lists runs whose `moq-session.json` shows unmatched or refused
+     requests, and, from each run's `report.json`, the runs where amoo answered a system dialog (a step's result has
+     `dismissed_dialog`) and the runs where a step failed with one in front (`blocking_dialog`, on a step that
+     didn't pass). From amoo `0eea4f5` an optional step that fails doesn't look for a dialog, so only a required
+     step carries it. Either counts unless its `system` is false, which marks the app's own alert. A run can be in
+     both; a run with no readable report is in neither. uita reads only that the field is there and its `system`
+     value: a dialog's title and buttons stay in `report.json`, and neither count goes into telemetry. Exits 1
+     unless every run passed. With `--expect-system-dialog` it also exits 1 unless amoo answered a system dialog in
+     at least one run, since passes that never met the dialog say nothing about it, and says so on stderr. With the
+     flag, a flow that never sets `dismiss_system_dialogs` is refused before any run. An invalid option exits 64.
    - `uita faults <flow>… --fault <name>… --output-dir <dir> [--fault-var <var>] [--runtime-id <id>]… [--amoo
      <command>] [--json] [-- <amoo flow arguments>]` measures the kill rate: which faults an app can be
      launched with that no flow notices. Every flow runs once with the fault variable empty
@@ -380,6 +379,10 @@ swift test --filter "Telemetry|Leak"
 .build/debug/amoo-ext-moq session end --config <app-repo>/moq.json --session <sessionId> --port <port>
 ```
 
+`.github/workflows/ci.yml` runs `swift test --parallel`, the example server's tests and `claude plugin
+validate` (Claude Code pinned by npm version) on `macos-26`, for every push and pull request to `main`;
+each push to `main` gets a run of its own.
+
 amoo 0.5.0, the current Homebrew release, has the extension steps but predates fixes this repo relies
 on: answering the Save Password sheet (`cf56c7e`), the Android swipe pace (`9e7c870`), parallel `env up`
 (`f3b3077`) and the Kotlin `package` line (`59aa5b1`). Until a newer release, build amoo from source and
@@ -458,15 +461,15 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   adb -s <serial> shell am instrument -w -e MOQ_PORT <port> \
     com.example.app.test/androidx.test.runner.AndroidJUnitRunner
   ```
-- Cases so far, each as a flow and a generated test on both platforms: `swipe-delete` (real, moq), `filter`
-  (real, moq: the query string is checked by the bundle's value rules and by `query` on `moq.assert_request`),
-  `delete-all` (real, moq: Edit, the confirmation alert, the empty state), `account-disabled` (real:
-  `auth.disable_user` mid-session), `load-failure` (moq: a one-shot 500, then Try Again) and `token-refresh`
-  (moq: a one-shot 401, then one refresh; `body` checks what sign-in sent, and the two list calls must
-  carry `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
-  `pull-to-refresh` (moq) has flows only, no generated test yet (What's next 3): after a mark, a coordinate
-  `swipe` pulls the list down, then one list request with a Bearer token, exactly one list request in all,
-  and no refused request. The first check waits for the request, so a retry has happened before the count.
+- Cases so far, each as a flow on both platforms, and all but `pull-to-refresh` as a generated test: `swipe-delete`
+  (real, moq), `filter` (real, moq: the query string is checked by the bundle's value rules and by `query` on
+  `moq.assert_request`), `delete-all` (real, moq: Edit, the confirmation alert, the empty state), `account-disabled`
+  (real: `auth.disable_user` mid-session), `load-failure` (moq: a one-shot 500, then Try Again) and `token-refresh`
+  (moq: a one-shot 401, then one refresh; `body` checks what sign-in sent, and the two list calls must carry
+  `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
+  `pull-to-refresh` (moq) has flows only, no generated test yet (What's next 3): after a mark, a coordinate `swipe`
+  pulls the list down, then one list request with a Bearer token, exactly one list request in all, and no refused
+  request. The first check waits for the request, so a retry has happened before the count.
 - iOS reports each button of a SwiftUI alert twice, with the same id. A tap on one names its pick
   (`"first": true`). A tap that should bring the alert up states its outcome as the alert's text
   (`expect_contains_text`), not as a button's id: the flow accepts two matches of an `expect_id`, but the
@@ -542,29 +545,27 @@ In rough order. Each names where to start.
    backends and the real one catches `ignore-filter` at it); iOS
    real not comparable, as the agent's `filter` flow never took `app_fault` and `delete-all` failed
    its baseline on a device timeout.
-2. **Kill rate.** `uita faults` measures it; the apps take `APP_FAULT=<name>` at launch (four faults, listed
-   in each app's `LaunchSettings`) and every flow passes `${app_fault}`. On 2026-11-28 the real-backend
-   flows caught 3 of 4 on both platforms, as by hand: `omit-cookie` (every flow, at sign-in),
-   `ignore-filter` (filter) and `skip-delete-confirmation` (delete-all); `drop-authorization-on-refresh`
-   survives (the `pull-to-refresh` case, item 3, now catches it). iOS: 20 runs on two simulators in 216 s. Android: one emulator in 294 s, on a host
-   at load 200 to 900, where a sign-in timeout in account-disabled counted as a catch by chance. On
-   2026-12-01, on a quiet host (load 5 to 25; amoo `322a4a1`, then `f8bada8` with the same result), the
-   mocked flows caught the same 3 of 4 on both platforms, at the same steps: `omit-cookie` at sign-in or
-   the load-error check, `ignore-filter` at filter's "Only done tasks are counted", which comes before its
-   `query` check, and `skip-delete-confirmation` at delete-all's "Delete All asks first". About 205 s per
-   platform on one device each. On Android, swipe-delete's swipe sometimes leaves the row in place, with
-   either backend, at "One task fewer" (real) or "Exactly one delete was sent" (mocked, no DELETE ever
-   sent), and a fault then counts as caught by chance. It follows the swipe step's time, not the backend:
-   5 failures in 50 runs on amoo `322a4a1` and `f8bada8`, 20 in 40 on `cf56c7e`, where more swipe steps
-   ran slow. On `cf56c7e` every swipe step of 3.0 s or more failed (18 of 18) and every one under 2.9 s
-   passed (15 of 15), for the same 300-point, 400 ms gesture. The Android companion sent each move of a
-   swipe and waited for a frame after it, so a 400 ms swipe ended too slowly for the row's dismiss
-   velocity. From amoo `9e7c870` it sends them at the requested pace: the swipe step takes 0.5 to 0.75 s,
-   and swipe-delete passed 40 of 40 runs, 20 per backend. Rebuild the Android companion
-   (`amoo companion build --platform android`) and start the runtime again to get it. From amoo
-   `cf56c7e` a run may leave AutoFill on, since amoo answers the Save Password sheet; with an older amoo,
-   start the simulator with `amoo env up --disable-password-autofill`, or the run measures the sheet, not
-   the faults.
+2. **Kill rate.** `uita faults` measures it; the apps take `APP_FAULT=<name>` at launch (four faults, listed in each
+   app's `LaunchSettings`) and every flow passes `${app_fault}`. On 2026-11-28 the real-backend flows caught 3 of 4
+   on both platforms, as by hand: `omit-cookie` (every flow, at sign-in), `ignore-filter` (filter) and
+   `skip-delete-confirmation` (delete-all); `drop-authorization-on-refresh` survives (the `pull-to-refresh` case,
+   item 3, now catches it). iOS: 20 runs on two simulators in 216 s. Android: one emulator in 294 s, on a host at
+   load 200 to 900, where a sign-in timeout in account-disabled counted as a catch by chance. On 2026-12-01, on a
+   quiet host (load 5 to 25; amoo `322a4a1`, then `f8bada8` with the same result), the mocked flows caught the same
+   3 of 4 on both platforms, at the same steps: `omit-cookie` at sign-in or the load-error check, `ignore-filter` at
+   filter's "Only done tasks are counted", which comes before its `query` check, and `skip-delete-confirmation` at
+   delete-all's "Delete All asks first". About 205 s per platform on one device each. On Android, swipe-delete's
+   swipe sometimes leaves the row in place, with either backend, at "One task fewer" (real) or "Exactly one delete
+   was sent" (mocked, no DELETE ever sent), and a fault then counts as caught by chance. It follows the swipe step's
+   time, not the backend: 5 failures in 50 runs on amoo `322a4a1` and `f8bada8`, 20 in 40 on `cf56c7e`, where more
+   swipe steps ran slow. On `cf56c7e` every swipe step of 3.0 s or more failed (18 of 18) and every one under 2.9 s
+   passed (15 of 15), for the same 300-point, 400 ms gesture. The Android companion sent each move of a swipe and
+   waited for a frame after it, so a 400 ms swipe ended too slowly for the row's dismiss velocity. From amoo
+   `9e7c870` it sends them at the requested pace: the swipe step takes 0.5 to 0.75 s, and swipe-delete passed 40 of
+   40 runs, 20 per backend. Rebuild the Android companion (`amoo companion build --platform android`) and start the
+   runtime again to get it. From amoo `cf56c7e` a run may leave AutoFill on, since amoo answers the Save Password
+   sheet; with an older amoo, start the simulator with `amoo env up --disable-password-autofill`, or the run
+   measures the sheet, not the faults.
 3. **Pull-to-refresh generated tests.** The `pull-to-refresh` flows catch `drop-authorization-on-refresh`
    on both platforms (2026-12-02, `uita faults`, at "The pull asked for the list exactly once"; 14 of 14
    repeat runs passed on each platform), so every planted fault now has a flow that catches it. The pull
@@ -590,16 +591,14 @@ In rough order. Each names where to start.
      bridge puts a closed error class in a failed reply's `result`.
    - Exit 0 when triage ran, like `coverage`.
 5. **Recording path.** Works on both platforms with recorder 1.6.0 (piece 4 has what was checked). Left:
-   no agent run has used it yet, and the fourth path, a bundle written from the app's code with
+   no agent run has used it yet, and the third source, a bundle written from the app's code with
    `moq-author endpoint upsert`, is unexercised.
-6. **Android loose ends.** The Gradle wrapper (9.9.3) builds the app and its tests (checked 2026-12-02). Generated Kotlin tests add their launch keys through a
-   lifecycle callback; drop that if amoo lets `emit` contribute launch extras. The auth extension assumes an
-   emulator when it turns the backend's loopback host into `10.0.2.2`; a physical device needs `adb reverse`
-   and a way to say so.
+6. **Android loose ends.** Generated Kotlin tests add their launch keys through a lifecycle callback; drop that if
+   amoo lets `emit` contribute launch extras. The auth extension assumes an emulator when it turns the backend's
+   loopback host into `10.0.2.2`; a physical device needs `adb reverse` and a way to say so.
 7. **Pins.** moqserver's clients are pinned by commit (`apps/ios/project.yml`, `apps/android/gradle/libs.versions.toml`);
    move to version pins when moqserver tags a release.
-8. **Later.** CI for this repo (`swift test --parallel`, the example server's tests, `claude plugin validate`),
-   Firebase sign-in in the example, and React Native, Kotlin Multiplatform and Flutter apps under
+8. **Later.** Firebase sign-in in the example, and React Native, Kotlin Multiplatform and Flutter apps under
    `examples/apps/` with the same cases and ids.
 
 ## Conventions

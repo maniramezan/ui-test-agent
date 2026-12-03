@@ -53,6 +53,9 @@ case, also load `mocking-with-moqserver`.
 - Every tap states its outcome (`expect_id`, `expect_contains_text`, `expect_absent: true` for
   something that should close) or is followed by an assertion.
 - A dialog, alert or sheet: `wait_for` with `idle: true` before tapping inside it.
+- Pull to refresh: a coordinate `swipe` from (0.5, 0.3) to (0.5, 0.75) with `unit: normalized` and
+  `duration_ms` 800, then a step that observes the refresh (`moq.assert_request` with
+  `timeout_ms`). `swipe_in_direction` from the list or a row doesn't trigger a refresh.
 - iOS reports each alert button twice: pick with `"first": true`.
 - Mocked: put `moq.assert_session_reached` after the app's first request and before any other
   request check; end with `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests` and
@@ -132,6 +135,9 @@ case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`). A Kotlin 
 package folder and run it as `-e class <package>.<Name>`. With an older amoo, which writes no
 `package` line, write it to the root of `androidTest/kotlin/` and run it by its bare class name.
 Commit the generated file unedited; if it needs a change, change the flow and regenerate.
+`amoo generate test` refuses a step it can't compile, such as a coordinate `swipe` or `drag`
+("could not be compiled"). Never pass `--allow-incomplete`: keep the flow, report no generated
+test, and add a `tool` finding naming the step.
 
 Run the generated tests in parallel on several devices, never one:
 

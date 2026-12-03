@@ -19,6 +19,11 @@ Everything here lives in the app's own repo. The tools' repos stay generic.
    `testTagsAsResourceId = true`, set again inside each dialog and bottom sheet, which are separate
    windows. One id per element: an id on a container lands on its children, so combine the container
    into one element. Keep a catalog of ids in the repo so flows and reviews share one list.
+4. **Optional: record its traffic** for a bundle from a real run. Add the on-device network recorder
+   and turn it on only when the launch asks for a HAR file (`APITRACE_HAR_FILE`), with
+   `captureRequestBodies` and `captureResponseBodies` in its `install`: an entry without its body
+   can't be imported. Android also calls `APITraceHarFile.enableFromLaunchIntent(application)` in
+   `Application.onCreate`, and takes the no-op artifact for release builds.
 
 ## The per-app config
 
