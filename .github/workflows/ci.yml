@@ -9,9 +9,10 @@ on:
 permissions:
   contents: read
 
+# A pull request keeps only its newest run; every push to main gets a run of its own.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -20,6 +21,8 @@ jobs:
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       - name: Show the Swift toolchain
         run: swift --version
