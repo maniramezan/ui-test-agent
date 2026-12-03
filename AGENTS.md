@@ -592,8 +592,7 @@ In rough order. Each names where to start.
 5. **Recording path.** Works on both platforms with recorder 1.6.0 (piece 4 has what was checked). Left:
    no agent run has used it yet, and the fourth path, a bundle written from the app's code with
    `moq-author endpoint upsert`, is unexercised.
-6. **Android loose ends.** The Gradle wrapper is committed but was never run here (its download stalled; the
-   builds used an installed Gradle of the same version). Generated Kotlin tests add their launch keys through a
+6. **Android loose ends.** The Gradle wrapper (9.9.3) builds the app and its tests (checked 2026-12-02). Generated Kotlin tests add their launch keys through a
    lifecycle callback; drop that if amoo lets `emit` contribute launch extras. The auth extension assumes an
    emulator when it turns the backend's loopback host into `10.0.2.2`; a physical device needs `adb reverse`
    and a way to say so.
