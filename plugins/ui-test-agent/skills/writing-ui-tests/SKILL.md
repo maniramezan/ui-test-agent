@@ -73,7 +73,8 @@ which reports unknown keys, tools and arguments, refused values and undefined va
 every error; each is a run amoo would refuse or a step that would fail. A warning needs a reason to
 stay. For a
 tool's arguments, `amoo capabilities --tool <tool>`; for a `moq.*` or `auth.*` step, the
-`unknown-argument` finding lists them.
+`unknown-argument` finding lists them, and `invalid-argument` names a value the extension would
+refuse (a `headers` or `query` object where a list of items goes).
 
 ## 4. Make it pass, then prove it is stable
 

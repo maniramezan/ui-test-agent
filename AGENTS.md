@@ -242,6 +242,15 @@ Rules that follow from this:
        extension finds only when the step runs and amoo can't see. Checked against `StepCatalog` in
        `ExtensionKit`; a step that passes its catalog entry to `StepArguments` trips an assertion in
        tests when it reads an argument the catalog doesn't list.
+     - `invalid-argument`: a `moq.*` or `auth.*` argument has a value its extension would refuse (a
+       `headers` object where an array goes, `times: 0` on `select_variant`, an empty `email`). Each
+       step is parsed by the extension's own code (`MoqArgumentCheck`, `AuthArgumentCheck`): a moq step
+       runs against a stand-in server that refuses every call, so whatever parsing finds before the
+       first call is what a run would find on a server with the step's capabilities. Only the first
+       problem of a step is reported, as a run reports it. `${name}`s are filled from `vars` and any
+       `--var` given after `--`, as amoo fills them (always as text, so a `${flag}` inside `headers`
+       is the string `"true"`, which a run refuses too); a step with a `${name}` left is skipped.
+       Unknown names and a `since` naming no mark are left to the rules above.
      Add a rule when a mistake has cost a run; each one names what goes wrong, not a style.
    - `uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo
      <command>] [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with

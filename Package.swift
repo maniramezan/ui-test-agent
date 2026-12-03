@@ -60,6 +60,8 @@ let package = Package(
             name: "UitaKit",
             dependencies: [
                 "ExtensionKit",
+                "MoqBridge",
+                "AuthBridge",
                 "TelemetryKit",
                 .product(name: "SwiftCommons", package: "SwiftCommons"),
             ]

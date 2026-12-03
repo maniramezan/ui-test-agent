@@ -114,14 +114,56 @@ public struct Flow: Decodable, Sendable, Equatable {
         (extensions ?? []).contains(prefix) || steps.contains { $0.extensionPrefix == prefix }
     }
 
-    /// `text` with each `${name}` the flow's `vars` define filled in. Nil when a name is left
-    /// over, because its value only exists at run time.
+    /// `text` with each `${name}` filled in from the flow's `vars`, as amoo does it: left to right,
+    /// a variable's own value resolved in turn. Nil when a name isn't in `vars` (its value only
+    /// exists at run time) or a variable refers to itself.
     public func resolved(_ text: String) -> String? {
-        var result = text
-        for (name, value) in vars ?? [:] {
-            result = result.replacingOccurrences(of: "${\(name)}", with: value)
+        resolved(text, resolving: [])
+    }
+
+    private func resolved(_ text: String, resolving: [String]) -> String? {
+        var output = ""
+        var rest = Substring(text)
+        while let open = rest.range(of: "${") {
+            output += rest[..<open.lowerBound]
+            guard let close = rest[open.upperBound...].firstIndex(of: "}") else {
+                output += rest[open.lowerBound...]
+                return output
+            }
+            let name = String(rest[open.upperBound..<close])
+            guard let value = vars?[name], !resolving.contains(name),
+                let filled = resolved(value, resolving: resolving + [name])
+            else {
+                return nil
+            }
+            output += filled
+            rest = rest[rest.index(after: close)...]
         }
-        return result.contains("${") ? nil : result
+        return output + rest
+    }
+
+    /// The flow with `--var name=value` pairs from an amoo command line laid over its `vars`, as a
+    /// run lays them.
+    public func overriding(with arguments: [String]) -> Flow {
+        var copy = self
+        var index = arguments.startIndex
+        while index < arguments.endIndex {
+            let argument = arguments[index]
+            var pair: Substring?
+            if argument == "--var", arguments.index(after: index) < arguments.endIndex {
+                index = arguments.index(after: index)
+                pair = Substring(arguments[index])
+            } else if argument.hasPrefix("--var=") {
+                pair = argument.dropFirst("--var=".count)
+            }
+            if let pair, let equals = pair.firstIndex(of: "=") {
+                var vars = copy.vars ?? [:]
+                vars[String(pair[..<equals])] = String(pair[pair.index(after: equals)...])
+                copy.vars = vars
+            }
+            index = arguments.index(after: index)
+        }
+        return copy
     }
 
     /// Whether every `device_launch_app` step has `${name}` in its `environment`, and there is

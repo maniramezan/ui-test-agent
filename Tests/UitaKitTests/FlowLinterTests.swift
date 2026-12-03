@@ -176,6 +176,66 @@ struct FlowLinterTests {
         #expect(findings[2].message.contains("It takes email."))
     }
 
+    @Test("Extension argument values are parsed as a run parses them; run-time values and unknown marks are left alone")
+    func invalidArguments() async throws {
+        let json = """
+            {
+              "vars": {"n": "2"},
+              "steps": [
+                {"tool": "moq.mark", "arguments": {"name": "m"}},
+                {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "headers": {"name": "Authorization"}}},
+                {"tool": "moq.select_variant", "arguments": {"endpoint": "GET /v1/tasks", "variant": "ok", "times": "${n}"}},
+                {"tool": "moq.select_variant", "arguments": {"endpoint": "GET /v1/tasks", "variant": "ok", "times": "${later}"}},
+                {"tool": "moq.select_variant", "arguments": {"endpoint": "GET /v1/tasks", "variant": "ok", "times": 0}},
+                {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "since": "nope"}},
+                {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "since": "m", "bogus": 1}},
+                {"tool": "auth.disable_user", "arguments": {"email": ""}},
+                {"tool": "fill_field", "arguments": {"id": "a", "value": 3}}
+              ]
+            }
+            """
+        let findings = await ArgumentValueCheck.findings(try flow(json))
+        #expect(findings.map(\.step) == [2, 5, 8])
+        #expect(findings.allSatisfy { $0.rule == "invalid-argument" && $0.severity == .error })
+        #expect(findings.first?.message.contains("argument headers: must be an array") == true)
+    }
+
+    @Test("A --var given to lint replaces the vars default before values are checked")
+    func overriddenVars() async throws {
+        let json = #"{"vars": {"n": "", "who": ""}, "steps": [{"tool": "moq.select_variant", "arguments": {"endpoint": "GET /v1/tasks", "variant": "ok", "times": "${n}"}}, {"tool": "auth.disable_user", "arguments": {"email": "${who}"}}]}"#
+        #expect(await ArgumentValueCheck.findings(try flow(json)).count == 2)
+        let overridden = try flow(json).overriding(with: ["--var", "n=2", "--var=who=user@example.com"])
+        #expect(await ArgumentValueCheck.findings(overridden) == [])
+    }
+
+    @Test("Variables resolve as amoo resolves them: through other variables, the same every time")
+    func nestedVars() throws {
+        let nested = try flow(#"{"vars": {"a": "${b}-${c}", "b": "x", "c": "${b}y", "self": "${self}"}, "steps": []}"#)
+        for _ in 0..<20 {
+            #expect(nested.resolved("${a}!") == "x-xy!")
+        }
+        #expect(nested.resolved("${self}") == nil)
+        #expect(nested.resolved("${missing}") == nil)
+        #expect(nested.resolved("open ${a") == "open ${a")
+    }
+
+    @Test("Values inside arrays and objects are filled from vars, as strings; a left-over name skips only that step")
+    func varsInsideValues() async throws {
+        let json = """
+            {
+              "vars": {"scheme": "Bearer", "flag": true},
+              "steps": [
+                {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "headers": [{"name": "Authorization", "scheme": "${scheme}"}, {"name": "X", "present": "${flag}"}]}},
+                {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "headers": [{"name": "A", "present": "${later}"}], "query": {}}},
+                {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "bogus": "${later}", "query": {}}}
+              ]
+            }
+            """
+        let found = await ArgumentValueCheck.findings(try flow(json))
+        #expect(found.map(\.step) == [1, 3], "\(found.map(\.message))")
+        #expect(found.first?.message.contains("headers[1].present") == true)
+    }
+
     @Test("amoo flow check's findings become amoo-check findings, warnings kept as warnings")
     func amooCheck() async throws {
         let findings = try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "bad.amoo.json")

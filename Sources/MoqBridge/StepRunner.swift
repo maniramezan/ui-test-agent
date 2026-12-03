@@ -6,13 +6,13 @@ extension StepArguments {
         switch value("since") {
         case nil, .null:
             return nil
-        case .number(let value):
+        case .number(let value) where value.isFinite:
             return value
         case .string(let text):
             if let mark = marks[text] {
                 return mark
             }
-            if let seconds = Double(text) {
+            if let seconds = Double(text), seconds.isFinite {
                 return seconds
             }
             let known = marks.keys.sorted()

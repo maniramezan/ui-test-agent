@@ -102,7 +102,8 @@ struct Uita: AsyncParsableCommand {
             let linter = FlowLinter(endpoints: endpoints)
             var byFlow: [String: [Finding]] = [:]
             for path in flows {
-                byFlow[path] = linter.lint(try Flow.load(from: URL(filePath: path)))
+                let flow = try Flow.load(from: URL(filePath: path)).overriding(with: amooArguments)
+                byFlow[path] = FlowLinter.merged(linter.lint(flow), with: await ArgumentValueCheck.findings(flow))
             }
             let check = AmooFlowCheck(amoo: amoo)
             let checked = try await withThrowingTaskGroup(of: (String, [Finding]).self) { group in

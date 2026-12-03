@@ -476,10 +476,13 @@ public struct TestEmitter: Sendable {
         switch arguments.value("since") {
         case nil, .null:
             return nil
-        case .number(let value):
+        case .number(let value) where value.isFinite:
             return String(value)
         case .string(let text):
-            if Double(text) != nil {
+            if let seconds = Double(text) {
+                guard seconds.isFinite else {
+                    throw BridgeError.invalidArgument(name: "since", reason: "must be a mark name or a number")
+                }
                 return text
             }
             return markVariable(text)

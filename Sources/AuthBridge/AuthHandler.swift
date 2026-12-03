@@ -156,9 +156,7 @@ public struct AuthHandler: Sendable {
         guard let step = request.step else {
             throw ArgumentError(name: "step", reason: "missing from the request")
         }
-        var arguments = StepArguments(step.arguments ?? [:], accepted: StepCatalog.auth[step.tool])
-        let email = try arguments.string("email")
-        try arguments.finish()
+        let email = try AuthArgumentCheck.email(of: step.tool, in: step.arguments ?? [:])
         guard Self.steps.contains(step.tool) else {
             throw ArgumentError(name: "tool", reason: "auth.\(step.tool) is not a step of this build")
         }

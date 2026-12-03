@@ -109,9 +109,7 @@ public struct AuthEmitter: Sendable {
     }
 
     private func step(_ step: EmitRequest.Step, config: AuthConfig, kotlin: Bool) throws -> EmitReply {
-        var arguments = StepArguments(step.arguments ?? [:], accepted: StepCatalog.auth[step.tool])
-        let email = try arguments.string("email")
-        try arguments.finish()
+        let email = try AuthArgumentCheck.email(of: step.tool, in: step.arguments ?? [:])
         guard AuthHandler.steps.contains(step.tool) else {
             throw ArgumentError(name: "tool", reason: "auth.\(step.tool) is not a step of this build")
         }
