@@ -34,7 +34,7 @@ Working on a public example, not yet released. What exists:
 - `amoo-ext-moq`: lets `amoo flow` open an isolated moqserver session per run and drive it with `moq.*` steps (variants, marks, checks on what the app sent: headers, query, token claims).
 - `amoo-ext-auth`: `auth.*` steps that disable, delete or revoke accounts and put them back at flow end, on a Firebase Auth emulator or through the app backend's own test routes. With test routes it can also give each run its own data set on the backend, so real-backend runs go in parallel.
 - Both write the matching test code when amoo generates an XCUITest or a Compose/Espresso test from a flow.
-- `uita`: checks flows without a device (`uita lint`), runs one many times across devices, grouping the failures (`uita repeat`), and runs flows against an app launched with each of its planted faults to show which ones no flow catches (`uita faults`).
+- `uita`: checks flows without a device (`uita lint`), runs one many times across devices, grouping the failures (`uita repeat`), runs flows against an app launched with each of its planted faults to show which ones no flow catches (`uita faults`), and lists the mock variants no flow selects or checks (`uita coverage`).
 - The plugin: the `ui-test-agent` subagent and three skills.
 - `examples/`: a fictional tasks app for iOS and Android with its own backend, API spec and mock bundle, eight cases as flows, and the tests generated from them.
 

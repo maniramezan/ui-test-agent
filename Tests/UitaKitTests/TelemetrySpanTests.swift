@@ -86,6 +86,19 @@ struct TelemetrySpanTests {
         #expect(!(try record(span)).contains(Self.marker))
     }
 
+    @Test("coverage: the flow count only, never an endpoint or variant name")
+    func coverage() throws {
+        let endpoint = BundleEndpoint(
+            key: "GET /\(Self.marker)", variants: [.init(name: Self.marker)], declaredDefault: Self.marker)
+        let flow = try JSONDecoder().decode(
+            Flow.self,
+            from: Data(#"{"steps": [{"tool": "moq.select_variant", "arguments": {"endpoint": "GET /x", "variant": "y"}}]}"#.utf8))
+        var span = Span(service: .uita, command: Name("coverage"), start: Date())
+        UitaSpans.coverage(CoverageReport(flows: [flow], endpoints: [endpoint]), into: &span)
+        #expect(span.attributes == [.flowsCount: .int(1)])
+        #expect(!(try record(span)).contains(Self.marker))
+    }
+
     @Test("A tool's unreadable output is our defect; its link names neither the tool's path nor the command line")
     func unexpectedOutput() throws {
         var span = Span(service: .uita, command: Name("repeat"), start: Date())

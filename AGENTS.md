@@ -301,7 +301,22 @@ Rules that follow from this:
      unless every flow passed its baseline and every fault was caught; a usage mistake exits 64. The
      generated Android tests predate the `APP_FAULT` launch key; an empty value is no fault, so they behave
      the same.
-   - Not built yet: coverage, triage and the request renderer.
+   - `uita coverage <flow>… --bundle <bundle.moqproj> [--moq-author <command>] [--json]` lists the bundle's
+     endpoint and variant pairs no flow selects or checks, with no device. A pair is covered when a flow
+     selects it with `moq.select_variant` (by name or reference name, one-shot or not), or when it is the
+     endpoint's default and a `moq.assert_request` expects at least one request while no untimed
+     selection is in force for that endpoint; steps are walked in order, `reset_variant` clears a
+     selection and `activate_scenario` all of them. The default is the declared one, else the first
+     variant without a condition, as the server picks it. Variants the server serves on its own, by
+     `request_match` or `call_count`, are listed apart and left out of the count unless selected,
+     since coverage can't tell whether a run got them. Also lists endpoints no `moq.assert_request`
+     names, selections the bundle doesn't have, steps with an endpoint or variant only known at run
+     time, and `activate_scenario` steps, whose pairs aren't counted (`moq-author` can't list a
+     scenario's variants yet). GraphQL operations of one endpoint count as one endpoint. The bundle is
+     read with `moq-author endpoint list` and `endpoint get`; `${name}`s are filled from `vars`. Exits 0
+     whatever the coverage. On the example's mocked flows (both platforms): 8 of 40 pairs, two
+     request-matched variants, and 5 of 10 endpoints never checked.
+   - Not built yet: triage and the request renderer.
 7. **Telemetry and feedback** (`TelemetryKit`, used by all three tools). Anonymous, opt-in, about our tools
    only; it exists so we can see which commands, steps and failures matter and fix our own defects.
    - Off until `uita telemetry on` writes `{"schema": 1, "enabled": true}` to
@@ -354,6 +369,7 @@ swift test --filter "Telemetry|Leak"
 .build/debug/amoo-ext-moq config check --config examples/moq.json
 (cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita lint flows/ios/*.amoo.json \
   --bundle mocks/example.moqproj --amoo <amoo build>)
+(cd examples && ../.build/debug/uita coverage flows/*/*.moq.amoo.json --bundle mocks/example.moqproj)
 (cd examples && ../.build/debug/uita repeat flows/ios/swipe-delete.moq.amoo.json --failure-rate 0.2 \
   --runtime-id <id-1> --runtime-id <id-2> --output-dir <dir> -- --var moq_port=<port>)
 (cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita faults flows/ios/*.real.amoo.json --fault omit-cookie --fault ignore-filter \
@@ -552,11 +568,22 @@ In rough order. Each names where to start.
    row never triggered the list's `.refreshable` (0 of 12 runs, at 300 to 500 points over 0.6 to 2.5 seconds);
    the app's log showed no refresh. Not yet known whether the gesture or the app is at fault: try it by hand
    first, then on Android.
-4. **`uita`, the rest.** `uita coverage`: which endpoint and variant pairs of a bundle no flow selects or
-   checks. Triage: classify a failed run (environment, mock-data gap, flow timing, a capability that exists,
-   else needs a person) and render a request for a tool's owner from an allowlist of fields, with a test that
-   plants a marker in every other field and proves it never appears. Command names and the output directory
-   need the user's yes.
+4. **`uita triage`, the rest of `uita`.** Approved as `uita triage <run-dir>… [--json]`, stdout only, no
+   files. A first design was checked against the example's failed runs from `repeat`, `faults` and the
+   eval, and sent every planted-fault catch the wrong way: "the mock refused a request" read as a mock-data
+   gap (all 21 were `omit-cookie` catches) and "the same step passed in another run" read as flow timing
+   (every fault catch has a passing baseline). What the next design needs:
+   - Siblings only among `run-NNN` dirs of one `uita repeat` with identical steps. Under `faults/`, apply
+     only the environment rules and leave the verdict to `uita faults`.
+   - `mock-data` only for `unmatched > 0`.
+   - Classify on amoo's closed `result.code` before anything else (`invalid_argument`,
+     `no_credentials`, … go to lint or setup), and a blocking dialog before "inconclusive".
+   - Rename `flow-timing` to something like `intermittent` ("failed k of n at this step"), since the real
+     cases were amoo's swipe pacing. The class names need the user's yes.
+   - Requests for a tool's owner: closed `Token` lists for every field (a regex checks shape, not
+     membership), plus `code`, `failure_scope` and `amoo_commit`. Drop extension steps until the
+     bridge puts a closed error class in a failed reply's `result`.
+   - Exit 0 when triage ran, like `coverage`.
 5. **Recording path.** Works on both platforms with recorder 1.6.0 (piece 4 has what was checked). Left:
    no agent run has used it yet, and the fourth path, a bundle written from the app's code with
    `moq-author endpoint upsert`, is unexercised.

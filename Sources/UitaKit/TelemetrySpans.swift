@@ -24,6 +24,11 @@ public enum UitaSpans {
         span.attributes[.findingsWarnings] = .int(findings.count { $0.severity == .warning })
     }
 
+    /// Only the flow count: endpoint and variant names come from the user's bundle.
+    public static func coverage(_ report: CoverageReport, into span: inout Span) {
+        span.attributes[.flowsCount] = .int(report.flows)
+    }
+
     public static func repeated(_ summary: RepeatSummary, runtimes: Int, into span: inout Span) {
         span.attributes[.runsCount] = .int(summary.runs)
         span.attributes[.runsPassed] = .int(summary.passed)
