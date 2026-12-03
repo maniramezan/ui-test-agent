@@ -1,0 +1,90 @@
+{
+  "platform": "ios",
+  "terminate_app_at_end": true,
+  "dismiss_system_dialogs": true,
+  "vars": {
+    "app_id": "com.example.app",
+    "app_fault": "",
+    "moq_config": "moq.json",
+    "email": "user@example.com",
+    "password": "example-password"
+  },
+  "steps": [
+    {
+      "name": "Launch against the mock server, in this run's session",
+      "tool": "device_launch_app",
+      "arguments": { "app_id": "${app_id}", "environment": "APP_FAULT=${app_fault}" }
+    },
+    {
+      "name": "Sign-in screen is up",
+      "tool": "wait_for",
+      "arguments": { "id": "signIn.email", "timeout_ms": 10000 }
+    },
+    {
+      "name": "Enter email",
+      "tool": "fill_field",
+      "arguments": { "id": "signIn.email", "value": "${email}" }
+    },
+    {
+      "name": "Enter password",
+      "tool": "fill_field",
+      "arguments": { "id": "signIn.password", "value": "${password}" }
+    },
+    {
+      "name": "Sign in",
+      "tool": "tap_element",
+      "arguments": { "id": "signIn.submit", "expect_id": "tasks.count", "expect_timeout_ms": 10000 }
+    },
+    {
+      "name": "The app is talking to this run's session",
+      "tool": "moq.assert_session_reached",
+      "arguments": { "timeout_ms": 5000 }
+    },
+    {
+      "name": "The mocked tasks are listed",
+      "tool": "assert_visible",
+      "arguments": { "id": "tasks.count", "contains_text": "3 tasks" }
+    },
+    {
+      "name": "Mark before the pull",
+      "tool": "moq.mark",
+      "arguments": { "name": "before-pull" }
+    },
+    {
+      "name": "Pull the list down",
+      "tool": "swipe",
+      "arguments": { "from_x": "0.5", "from_y": "0.3", "to_x": "0.5", "to_y": "0.75", "duration_ms": "800", "unit": "normalized" }
+    },
+    {
+      "name": "The pull fetched the list with the bearer token",
+      "tool": "moq.assert_request",
+      "arguments": { "endpoint": "GET /v1/tasks", "times": 1, "headers": [{"name": "Authorization", "scheme": "Bearer"}], "since": "before-pull", "timeout_ms": 5000 }
+    },
+    {
+      "name": "The tasks are still listed",
+      "tool": "assert_visible",
+      "arguments": { "id": "tasks.count", "contains_text": "3 tasks" }
+    },
+    {
+      "name": "The pull asked for the list exactly once",
+      "tool": "moq.assert_request",
+      "arguments": { "endpoint": "GET /v1/tasks", "times": 1, "since": "before-pull" }
+    },
+    {
+      "name": "No request was refused",
+      "tool": "moq.assert_no_rejected_requests",
+      "arguments": {}
+    },
+    {
+      "name": "Every request matched an endpoint",
+      "tool": "moq.assert_no_unmatched_requests",
+      "arguments": {}
+    },
+    {
+      "name": "Every request carried the session",
+      "tool": "moq.assert_all_requests_carry_session",
+      "arguments": {}
+    },
+    { "tool": "screenshot", "name": "refreshed" }
+  ]
+}

@@ -464,6 +464,9 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   `auth.disable_user` mid-session), `load-failure` (moq: a one-shot 500, then Try Again) and `token-refresh`
   (moq: a one-shot 401, then one refresh; `body` checks what sign-in sent, and the two list calls must
   carry `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
+  `pull-to-refresh` (moq) has flows only, no generated test yet (What's next 3): after a mark, a coordinate
+  `swipe` pulls the list down, then one list request with a Bearer token, exactly one list request in all,
+  and no refused request. The first check waits for the request, so a retry has happened before the count.
 - iOS reports each button of a SwiftUI alert twice, with the same id. A tap on one names its pick
   (`"first": true`). A tap that should bring the alert up states its outcome as the alert's text
   (`expect_contains_text`), not as a button's id: the flow accepts two matches of an `expect_id`, but the
@@ -543,7 +546,7 @@ In rough order. Each names where to start.
    in each app's `LaunchSettings`) and every flow passes `${app_fault}`. On 2026-11-28 the real-backend
    flows caught 3 of 4 on both platforms, as by hand: `omit-cookie` (every flow, at sign-in),
    `ignore-filter` (filter) and `skip-delete-confirmation` (delete-all); `drop-authorization-on-refresh`
-   survives (item 3). iOS: 20 runs on two simulators in 216 s. Android: one emulator in 294 s, on a host
+   survives (the `pull-to-refresh` case, item 3, now catches it). iOS: 20 runs on two simulators in 216 s. Android: one emulator in 294 s, on a host
    at load 200 to 900, where a sign-in timeout in account-disabled counted as a catch by chance. On
    2026-12-01, on a quiet host (load 5 to 25; amoo `322a4a1`, then `f8bada8` with the same result), the
    mocked flows caught the same 3 of 4 on both platforms, at the same steps: `omit-cookie` at sign-in or
@@ -562,12 +565,14 @@ In rough order. Each names where to start.
    `cf56c7e` a run may leave AutoFill on, since amoo answers the Save Password sheet; with an older amoo,
    start the simulator with `amoo env up --disable-password-autofill`, or the run measures the sheet, not
    the faults.
-3. **Pull-to-refresh case.** `drop-authorization-on-refresh` is invisible in the UI (a retry hides it), so only
-   a mocked flow can catch it: mark, pull the list down, then `moq.assert_request` for exactly one
-   `GET /v1/tasks` with a Bearer token since the mark. On iOS, amoo's `swipe_in_direction` down on the first
-   row never triggered the list's `.refreshable` (0 of 12 runs, at 300 to 500 points over 0.6 to 2.5 seconds);
-   the app's log showed no refresh. Not yet known whether the gesture or the app is at fault: try it by hand
-   first, then on Android.
+3. **Pull-to-refresh generated tests.** The `pull-to-refresh` flows catch `drop-authorization-on-refresh`
+   on both platforms (2026-12-02, `uita faults`, at "The pull asked for the list exactly once"; 14 of 14
+   repeat runs passed on each platform), so every planted fault now has a flow that catches it. The pull
+   is a coordinate `swipe` from (0.5, 0.3) to (0.5, 0.75) in `normalized` units over 800 ms, which
+   refreshed 18 of 18 times across both platforms. `swipe_in_direction` from the list or its first row
+   refreshed 0 of 12 times, and `amoo generate test` refuses a coordinate swipe or drag, so the case has
+   no generated test. The gap went to amoo's owner as a general request on 2026-12-02. Once it lands,
+   switch the pull to the new gesture, regenerate both tests and re-run `uita faults`.
 4. **`uita triage`, the rest of `uita`.** Approved as `uita triage <run-dir>… [--json]`, stdout only, no
    files. A first design was checked against the example's failed runs from `repeat`, `faults` and the
    eval, and sent every planted-fault catch the wrong way: "the mock refused a request" read as a mock-data
