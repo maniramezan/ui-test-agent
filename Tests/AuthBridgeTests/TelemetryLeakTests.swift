@@ -108,7 +108,10 @@ struct AuthTelemetryLeakTests {
         ]
         var classes: Set<FailureClass> = []
         for (verb, request) in requests {
-            let call = AuthCall(handler: AuthHandler(environment: [:], transport: transport, makeSessionID: { marker }))
+            let call = AuthCall(
+                handler: AuthHandler(
+                    environment: [:], transport: transport, makeSessionID: { marker },
+                    holdsDirectory: FileManager.default.temporaryDirectory.appending(path: "holds-\(UUID().uuidString)")))
             let response = await call.respond(verb: verb, input: Data(request.utf8))
             try expectClean(response, "\(verb) \(request.prefix(60))")
             if let failureClass = response.span.failureClass {

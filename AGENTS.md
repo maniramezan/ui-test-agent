@@ -181,11 +181,29 @@ Rules that follow from this:
      that fails deletes the new account. Created accounts stay; they are the app's fixtures. Unknown keys in an
      account are refused, passwords need 6 characters (the emulator's minimum), and emails are unique ignoring
      case. Only a run that starts the auth extension creates them, so a flow that finds the config through
-     `moq_config` alone declares `"extensions": ["auth"]`, and generated tests create none. A flow that deletes or
-     disables a declared account can't share an emulator with parallel runs: another run's `flow_start` recreates
-     a deleted one, or fails on a disabled one. A run killed before `flow_end` leaves a disabled account that
-     fails every later start until it is deleted. The emulator lowercases an email at sign-up and looks one up
-     ignoring case.
+     `moq_config` alone declares `"extensions": ["auth"]`, and generated tests create none. The emulator
+     lowercases an email at sign-up and looks one up ignoring case.
+   - Account holds keep parallel runs on one emulator from undoing each other. Before a step changes an account,
+     the run takes a hold: a file under `${XDG_STATE_HOME:-~/.local/state}/uita/auth-holds/`, one per emulator,
+     project and email (loopback spellings of the host and the email's case don't matter), naming the run and
+     amoo's process by pid and start time (amoo is the parent of every verb; checked with a probe extension).
+     Holds are read and written under one lock on the directory, and written by rename, so a killed call leaves
+     no half-written hold. While another live run holds an account, `flow_start` neither recreates nor checks it
+     ("left 1 another run is changing"), rechecking for a hold whenever it finds one missing or different, and a
+     step on it fails saying another run changed it and where the holds are, also when it finds the account gone
+     and another run now holds it. A step refuses to change an account once its amoo process is gone, and one
+     whose change fails releases a hold it just took. A holds directory that can't be locked fails the call.
+     `flow_end` releases the run's holds after its restore, whether or not the restore
+     worked. A hold whose amoo process is gone, a zombie, or replaced by another process with its pid is
+     stale and cleared, so a killed run blocks no one once its amoo exits; its account is then whatever the run left, and
+     the next start recreates a deleted one or fails on a changed one.
+     Limits: holds cover runs on this Mac only, and only the flow side; a generated test that calls an app's
+     helper takes none. Flows that change the same account still can't run at once: the second fails at its
+     step, which includes `uita repeat` with several runtimes on one such flow, so give each its own account or
+     run it on one runtime. Checked on the emulator: a run deleted a declared account, a parallel start left it
+     alone, the other run's step on it failed, and after the first run's `flow_end` the account was back and no
+     hold remained; and a run that exited without `flow_end` blocked nothing: the next start cleared its hold
+     and recreated the account.
      Checked against firebase-tools 15.18.0: creation, an untouched match, four parallel starts on a fresh
      emulator (one created, all passed), and a changed password and disabled state refused.
    - `flow_end` puts back every account a step changed, as the run first found it: re-enables or re-disables it, or
