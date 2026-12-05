@@ -67,7 +67,7 @@ The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config th
 | `moq.activate_scenario {name}` | Select every variant a bundle scenario names, replacing all selections. |
 | `moq.mark {name}` | Remember "now", for `since` in later checks. |
 | `moq.assert_session_reached {timeout_ms?}` | The app is talking to this run's session. Put it before every other check: on an empty history they all pass. |
-| `moq.assert_request {endpoint, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?, timeout_ms?}` | What the app sent. `headers`: `{name}` plus one of `present`, `scheme`, `fingerprint_of`, `equals`. `query`: `{name}` plus one of `present`, `equals`, `fingerprint_of`. `body`, `distinct`, `increasing`: below. |
+| `moq.assert_request {endpoint?, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?, timeout_ms?}` | What the app sent; without `endpoint`, any request of the session. `headers`: `{name}` plus one of `present`, `scheme`, `fingerprint_of`, `equals`. `query`: `{name}` plus one of `present`, `equals`, `fingerprint_of`. `body`, `distinct`, `increasing`: below. |
 | `moq.assert_no_rejected_requests` | No request broke an auth, cookie or value rule. |
 | `moq.assert_no_unmatched_requests` | No request missed the bundle. |
 | `moq.assert_all_requests_carry_session` | No request left the session. |

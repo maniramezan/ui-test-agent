@@ -27,7 +27,7 @@ Everything here lives in the app's own repo. The tools' repos stay generic.
 
 ## The per-app config
 
-One JSON file (the example's `examples/moq.json` shows every field):
+One JSON file (the example's `examples/moq.json` shows the fields the example uses):
 
 - `server`: moqserver's port, admin host, readiness path, admin auth by environment variable name.
 - `platforms.ios|android`: `appHost` (the machine as the device reaches it: `127.0.0.1` on a
@@ -35,7 +35,11 @@ One JSON file (the example's `examples/moq.json` shows every field):
   `{{sessionId}}`.
 - `auth`: for account steps and backend sessions. `test-routes` calls the backend's own test routes
   on this machine; with `sessionHeader` each run gets its own data set. `firebase-emulator` acts on a
-  running Firebase Auth emulator.
+  running Firebase Auth emulator; its `accounts` (`email`, `password`, `claims`) are created at
+  `flow_start` when missing.
+- Optional, when generated tests go into a test target with its own base class: `generatedTests`
+  (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session) and
+  `auth.generatedTests` (a call to the app's own helper per `auth.*` step).
 
 Check it with `amoo-ext-moq config check --config <file>`.
 

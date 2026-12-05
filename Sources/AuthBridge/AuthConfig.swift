@@ -21,6 +21,42 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         }
     }
 
+    /// A test account the run makes sure exists before its first step (`firebase-emulator` only).
+    public struct DeclaredAccount: Codable, Sendable, Equatable {
+        public var email: String
+        public var password: String
+        /// Custom claims, set as the account's custom attributes.
+        public var claims: [String: JSONValue]?
+
+        private enum CodingKeys: String, CodingKey, CaseIterable {
+            case email
+            case password
+            case claims
+        }
+
+        public init(email: String, password: String, claims: [String: JSONValue]? = nil) {
+            self.email = email
+            self.password = password
+            self.claims = claims
+        }
+
+        /// Refuses keys it doesn't know, so a misspelt `claims` can't leave an account without them.
+        public init(from decoder: Decoder) throws {
+            let known = Set(CodingKeys.allCases.map(\.stringValue))
+            let all = try decoder.container(keyedBy: AnyKey.self)
+            if let unknown = all.allKeys.map(\.stringValue).sorted().first(where: { !known.contains($0) }) {
+                throw DecodingError.dataCorrupted(
+                    .init(
+                        codingPath: decoder.codingPath + [AnyKey(stringValue: unknown)],
+                        debugDescription: "Unknown key '\(unknown)'; expected email, password or claims"))
+            }
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            email = try container.decode(String.self, forKey: .email)
+            password = try container.decode(String.self, forKey: .password)
+            claims = try container.decodeIfPresent([String: JSONValue].self, forKey: .claims)
+        }
+    }
+
     public var provider: Provider
     /// `firebase-emulator`: `host:port` of the emulator as this Mac reaches it. Falls back to
     /// `FIREBASE_AUTH_EMULATOR_HOST`.
@@ -38,6 +74,12 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     /// `test-routes`: a route per step name (`disable_user`, …), plus `release`, called at flow
     /// end to drop the run's data set.
     public var routes: [String: Route]?
+    /// Per platform (`ios`, `android`), a call template per step for tests amoo generates: the
+    /// app's own helper, with the step's arguments as `{{name}}` placeholders. A step with a
+    /// template becomes that call; setup and teardown are unchanged.
+    public var generatedTests: [String: [String: String]]?
+    /// `firebase-emulator`: accounts flow_start creates when they are missing.
+    public var accounts: [DeclaredAccount]?
 
     public static let hostEnvironmentVariable = "FIREBASE_AUTH_EMULATOR_HOST"
     public static let releaseRoute = "release"
@@ -51,7 +93,9 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         baseURL: String? = nil,
         sessionHeader: String? = nil,
         launchEnvironment: [String: String]? = nil,
-        routes: [String: Route]? = nil
+        routes: [String: Route]? = nil,
+        generatedTests: [String: [String: String]]? = nil,
+        accounts: [DeclaredAccount]? = nil
     ) {
         self.provider = provider
         self.host = host
@@ -60,6 +104,8 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         self.sessionHeader = sessionHeader
         self.launchEnvironment = launchEnvironment
         self.routes = routes
+        self.generatedTests = generatedTests
+        self.accounts = accounts
     }
 
     private struct File: Decodable {
@@ -91,12 +137,74 @@ public struct AuthConfig: Codable, Sendable, Equatable {
 
     /// What is wrong with this section, or nil.
     var problem: String? {
+        let providerProblem: String?
         switch provider {
         case .firebaseEmulator:
-            return (projectId ?? "").isEmpty ? "auth.projectId is empty" : nil
+            providerProblem = (projectId ?? "").isEmpty ? "auth.projectId is empty" : nil
         case .testRoutes:
-            return testRoutesProblem
+            providerProblem = testRoutesProblem
         }
+        return providerProblem ?? generatedTestsProblem ?? accountsProblem
+    }
+
+    /// The arguments each step's template must use: all of them, so a template can't act on
+    /// another account than the step names.
+    static let templateArguments: Set<String> = ["email"]
+    static let platforms: Set<String> = ["ios", "android"]
+
+    private var generatedTestsProblem: String? {
+        for (platform, templates) in (generatedTests ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let prefix = "auth.generatedTests.\(platform)"
+            guard Self.platforms.contains(platform) else {
+                return "\(prefix) is not one of \(Self.platforms.sorted().joined(separator: ", "))"
+            }
+            for (step, template) in templates.sorted(by: { $0.key < $1.key }) {
+                guard AuthHandler.steps.contains(step) else {
+                    return "\(prefix).\(step) is not a step; use \(AuthHandler.steps.joined(separator: ", "))"
+                }
+                let trimmed = template.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty, !template.contains(where: \.isNewline) else {
+                    return "\(prefix).\(step) must be one non-empty line"
+                }
+                let used = Set(Self.placeholders(in: template, open: "{{", close: "}}"))
+                if let unknown = used.subtracting(Self.templateArguments).sorted().first {
+                    return "\(prefix).\(step) uses unknown placeholder {{\(unknown)}}; use \(Self.templateArguments.sorted().map { "{{\($0)}}" }.joined(separator: ", "))"
+                }
+                if let missing = Self.templateArguments.subtracting(used).sorted().first {
+                    return "\(prefix).\(step) must use {{\(missing)}}, or the call could act on another account than the step names"
+                }
+                for name in used {
+                    for quote in ["\"", "'"] where template.contains("\(quote){{\(name)}}") || template.contains("{{\(name)}}\(quote)") {
+                        return "\(prefix).\(step) quotes {{\(name)}}; leave the quotes out, the value is written as a string literal"
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    private var accountsProblem: String? {
+        guard let accounts, !accounts.isEmpty else {
+            return nil
+        }
+        guard provider == .firebaseEmulator else {
+            return "auth.accounts are only created on the firebase-emulator provider"
+        }
+        var seen: Set<String> = []
+        for (index, account) in accounts.enumerated() {
+            let prefix = "auth.accounts[\(index)]"
+            guard !account.email.trimmingCharacters(in: .whitespaces).isEmpty, account.email.contains("@") else {
+                return "\(prefix).email must be an email address"
+            }
+            guard seen.insert(account.email.lowercased()).inserted else {
+                return "\(prefix).email is declared twice"
+            }
+            // The emulator's own minimum; it answers WEAK_PASSWORD below it.
+            guard account.password.count >= 6 else {
+                return "\(prefix).password must have at least 6 characters"
+            }
+        }
+        return nil
     }
 
     private var testRoutesProblem: String? {
@@ -186,5 +294,19 @@ public struct AuthConfig: Codable, Sendable, Equatable {
             throw AuthError.notAnEmulator(host: host)
         }
         return host
+    }
+}
+
+/// A coding key for any name, to list the keys a JSON object holds.
+struct AnyKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+
+    init(stringValue: String) {
+        self.stringValue = stringValue
+    }
+
+    init?(intValue: Int) {
+        nil
     }
 }

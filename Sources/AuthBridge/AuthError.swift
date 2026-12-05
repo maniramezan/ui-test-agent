@@ -15,6 +15,8 @@ public enum AuthError: Error, Equatable, LocalizedError {
     case backendNotReachable(url: String)
     case noRoute(step: String)
     case backendRefused(step: String, status: Int)
+    case accountMismatch(email: String, fields: [String])
+    case accountNotCreated(email: String, reason: String)
 
     /// How to get the Firebase CLI, which contains the Auth emulator. It needs Node.js.
     public static let installCommand = "brew install firebase-cli (or: npm install -g firebase-tools)"
@@ -49,6 +51,10 @@ public enum AuthError: Error, Equatable, LocalizedError {
             status == 404
                 ? "The backend's \(step) route answered 404: no such account, or no such route"
                 : "The backend's \(step) route answered \(status)"
+        case .accountMismatch(let email, let fields):
+            "The auth emulator's account \(email) differs from its auth.accounts entry in \(fields.joined(separator: ", ")). Delete the account in the emulator, or restart the emulator, and the next run creates it as declared"
+        case .accountNotCreated(let email, let reason):
+            "Could not create the declared account \(email): \(reason)"
         }
     }
 }
@@ -69,6 +75,8 @@ extension AuthError: TelemetryClassified {
         case .backendNotReachable: Name("AuthError.backendNotReachable")
         case .noRoute: Name("AuthError.noRoute")
         case .backendRefused: Name("AuthError.backendRefused")
+        case .accountMismatch: Name("AuthError.accountMismatch")
+        case .accountNotCreated: Name("AuthError.accountNotCreated")
         }
     }
 
@@ -76,7 +84,8 @@ extension AuthError: TelemetryClassified {
         switch self {
         case .configNotGiven, .configUnreadable, .configInvalid, .hostNotGiven, .notAnEmulator, .noAccount, .noRoute:
             .usage
-        case .emulatorNotReachable, .emulatorRefused, .noRunState, .backendNotReachable, .backendRefused:
+        case .emulatorNotReachable, .emulatorRefused, .noRunState, .backendNotReachable, .backendRefused,
+            .accountMismatch, .accountNotCreated:
             .environment
         case .malformedResponse:
             .tool

@@ -44,6 +44,11 @@ struct AuthTelemetryLeakTests {
         let emulatorConfig = try configFile("""
             "auth": {"provider": "firebase-emulator", "host": "127.0.0.1:9099", "projectId": "demo-\(marker)"}
             """)
+        let accountsConfig = try configFile("""
+            "auth": {"provider": "firebase-emulator", "host": "127.0.0.1:9099", "projectId": "demo-\(marker)",
+            "accounts": [{"email": "\(marker)@example.com", "password": "pw-\(marker)", "claims": {"\(marker)": "\(marker)"}}],
+            "generatedTests": {"ios": {"disable_user": "\(marker)({{email}})"}}}
+            """)
         let backend = BackendState(
             baseURL: "http://127.0.0.1:8081", sessionHeader: "X-\(marker)", session: marker,
             routes: [
@@ -60,6 +65,8 @@ struct AuthTelemetryLeakTests {
         let email = "\(marker)@example.com"
         let body = #"{"\#(marker)": "\#(marker)"}"#
         let transport = StubTransport([
+            "GET /": [(200, body)],
+            "POST /identitytoolkit.googleapis.com/v1/projects/demo-\(marker)/accounts": [(400, #"{"error":{"message":"\#(marker)"}}"#)],
             "PUT /\(marker)/\(email)": [(500, body)],
             "DELETE /\(marker)/\(marker)": [(404, body)],
             "POST /identitytoolkit.googleapis.com/v1/projects/demo-\(marker)/accounts:lookup": [(200, body)],
@@ -89,6 +96,15 @@ struct AuthTelemetryLeakTests {
                 #"{"framework":"xcuitest","phase":"step","vars":{"auth_config":"\#(routesConfig.path)"},"step":{"tool":"disable_user","arguments":{"email":"\#(email)"}}}"#
             ),
             ("emit", #"{"framework":"\#(marker)","phase":"\#(marker)"}"#),
+            ("flow_start", #"{"protocol":1,"verb":"flow_start","run":\#(run),"vars":{"auth_config":"\#(accountsConfig.path)"}}"#),
+            (
+                "emit",
+                #"{"framework":"xcuitest","phase":"step","vars":{"auth_config":"\#(accountsConfig.path)"},"step":{"tool":"disable_user","arguments":{"email":"\#(email)"}}}"#
+            ),
+            (
+                "emit",
+                #"{"framework":"compose","phase":"step","vars":{"auth_config":"\#(accountsConfig.path)"},"step":{"tool":"disable_user","arguments":{"email":"\#(email)"}}}"#
+            ),
         ]
         var classes: Set<FailureClass> = []
         for (verb, request) in requests {

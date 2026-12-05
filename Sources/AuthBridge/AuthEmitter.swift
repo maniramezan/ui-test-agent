@@ -5,11 +5,13 @@ import SwiftCommons
 
 public typealias AuthEmitRequest = EmitRequest
 
-/// Answers amoo's `emit` verb for the `test-routes` provider: the code a generated test needs to
-/// run in a backend session of its own and to call the backend's test routes for `auth.*` steps.
+/// Answers amoo's `emit` verb: for the `test-routes` provider, the code a generated test needs to
+/// run in a backend session of its own and to call the backend's test routes for `auth.*` steps;
+/// for either provider, a step's call to the app's own helper when `auth.generatedTests` has a
+/// template for it.
 ///
 /// It writes Swift for XCUITest and Kotlin for Espresso and Compose. The `firebase-emulator`
-/// provider answers `ok: false`.
+/// provider writes nothing for setup and teardown and answers `ok: false` for an untemplated step.
 public struct AuthEmitter: Sendable {
     public static let supportedFrameworks: Set<String> = ["xcuitest", "espresso", "compose"]
 
@@ -41,6 +43,12 @@ public struct AuthEmitter: Sendable {
         let kotlin = request.isKotlin
         do {
             let config = try config(vars: request.vars ?? [:])
+            let platform = kotlin ? "android" : "ios"
+            if request.phase == "step", let step = request.step,
+                let template = config.generatedTests?[platform]?[step.tool]
+            {
+                return try Self.templated(step, template: template, kotlin: kotlin)
+            }
             guard config.provider == .testRoutes else {
                 // The emulator provider opens nothing per run, so a test needs no setup or
                 // teardown from it; only its steps have no generated form.
@@ -50,6 +58,9 @@ public struct AuthEmitter: Sendable {
                 }
                 return .unsupported(
                     "amoo-ext-auth generates test code for the test-routes provider only, not \(config.provider.rawValue)"
+                        + (request.step.map { AuthHandler.steps.contains($0.tool) } == true
+                            ? ". Add a call to your test harness's own helper as auth.generatedTests.\(platform).\(request.step?.tool ?? "") in the per-app config"
+                            : "")
                 )
             }
             let reply: EmitReply
@@ -112,6 +123,27 @@ public struct AuthEmitter: Sendable {
             return EmitReply()
         }
         return EmitReply(lines: ["_ = try? authCall(\(Self.literal(release.method)), \(Self.path(of: release, email: nil)))"])
+    }
+
+    /// The app's own helper call for a step, from the config's template: each placeholder becomes
+    /// the step's argument as a string literal of the test's language.
+    static func templated(_ step: EmitRequest.Step, template: String, kotlin: Bool) throws -> EmitReply {
+        let email = try AuthArgumentCheck.email(of: step.tool, in: step.arguments ?? [:])
+        let line = AuthConfig.render(
+            template, open: "{{", close: "}}", values: ["email": kotlin ? kotlinLiteral(email) : literal(email)])
+        guard !kotlin else {
+            return EmitReply(lines: [line])
+        }
+        // The template, not the rendered line: an argument's value never decides what the call needs.
+        let words = Set(template.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "_") }).map(String.init))
+        var requires: [String] = []
+        if words.contains("try") {
+            requires.append("throws")
+        }
+        if words.contains("await") {
+            requires.append("async")
+        }
+        return EmitReply(lines: [line], requires: requires.isEmpty ? nil : requires)
     }
 
     private func step(_ step: EmitRequest.Step, config: AuthConfig, kotlin: Bool) throws -> EmitReply {

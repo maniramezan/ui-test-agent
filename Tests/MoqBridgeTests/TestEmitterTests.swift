@@ -132,6 +132,17 @@ struct TestEmitterTests {
         ])
     }
 
+    @Test("assert_request without an endpoint leaves the endpoint out of the client's call")
+    func assertRequestAnyEndpoint() throws {
+        let arguments = #"{"times":0,"since":"signed-out","headers":[{"name":"Authorization","fingerprint_of":"tok"}]}"#
+        #expect(try step("assert_request", arguments).lines == [
+            #"_ = try moq().assertRequest(times: 0, headers: [.fingerprint("Authorization", of: "tok")], since: moqMarkSignedOut)"#
+        ])
+        #expect(try kotlinStep("assert_request", arguments).lines == [
+            #"moq().assertRequest(times = 0, headers = listOf(MoqHeaderExpectation.Fingerprint("Authorization", "tok")), since = moqMarkSignedOut)"#
+        ])
+    }
+
     @Test("A bad argument, an unknown step or another framework is refused with the reason")
     func refusals() throws {
         let typo = try step("mark", #"{"nmae":"x"}"#)

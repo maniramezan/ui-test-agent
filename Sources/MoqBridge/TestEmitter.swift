@@ -318,7 +318,7 @@ public struct TestEmitter: Sendable {
             return ["let \(markVariable(name)) = try \(client).mark()"]
 
         case "assert_request":
-            let endpoint = try arguments.string("endpoint")
+            let endpoint = try arguments.optionalString("endpoint")
             let times = try arguments.optionalInt("times", minimum: 0)
             let headers = try StepRunner.headerPredicates(arguments.array("headers")).map {
                 try expectation($0, kotlin: false, of: "headers")
@@ -334,7 +334,7 @@ public struct TestEmitter: Sendable {
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0)
             try arguments.finish()
             // The labels follow the order MoqClient.assertRequest declares them.
-            var parts = ["endpoint: \(literal(endpoint))"]
+            var parts = endpoint.map { ["endpoint: \(literal($0))"] } ?? []
             if let times {
                 parts.append("times: \(times)")
             }
@@ -442,7 +442,7 @@ public struct TestEmitter: Sendable {
             return EmitReply(lines: ["val \(markVariable(name)) = \(client).mark()"])
 
         case "assert_request":
-            let endpoint = try arguments.string("endpoint")
+            let endpoint = try arguments.optionalString("endpoint")
             let times = try arguments.optionalInt("times", minimum: 0)
             let headers = try StepRunner.headerPredicates(arguments.array("headers")).map {
                 try expectation($0, kotlin: true, of: "headers")
@@ -457,7 +457,8 @@ public struct TestEmitter: Sendable {
             let since = try kotlinSince(&arguments)
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0)
             try arguments.finish()
-            var parts = [kotlinLiteral(endpoint)]
+            // The endpoint is the client's first parameter; every other argument is named.
+            var parts = endpoint.map { [kotlinLiteral($0)] } ?? []
             var imports: [String] = []
             if let times {
                 parts.append("times = \(times)")

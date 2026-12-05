@@ -54,10 +54,11 @@ struct EmulatorClient {
         }
     }
 
-    private func accounts(_ action: String) throws -> URL {
+    /// The project's `accounts:<action>` route, or `accounts` itself (an admin sign-up) for nil.
+    private func accounts(_ action: String?) throws -> URL {
         try root.appending(path: "identitytoolkit.googleapis.com/v1/projects")
             .appending(path: projectId)
-            .appending(path: "accounts:\(action)")
+            .appending(path: action.map { "accounts:\($0)" } ?? "accounts")
     }
 
     func checkReachable() async throws {
@@ -91,6 +92,16 @@ struct EmulatorClient {
         try await post("delete", ["localId": .string(localId)])
     }
 
+    /// Creates an account with an email and password and returns its id. The emulator ignores
+    /// custom attributes here; set them with `update` afterwards.
+    func signUp(email: String, password: String) async throws -> String {
+        let body = try await post(nil, ["email": .string(email), "password": .string(password)])
+        guard case .string(let localId) = body["localId"] else {
+            throw AuthError.malformedResponse(action: "accounts")
+        }
+        return localId
+    }
+
     /// Recreates a deleted account with its original id and fields, then its password.
     func recreate(_ snapshot: AccountSnapshot) async throws {
         let body = try await post("batchCreate", ["users": .array([.object(snapshot.record)])])
@@ -104,15 +115,16 @@ struct EmulatorClient {
     }
 
     @discardableResult
-    private func post(_ action: String, _ fields: [String: JSONValue]) async throws -> [String: JSONValue] {
+    private func post(_ action: String?, _ fields: [String: JSONValue]) async throws -> [String: JSONValue] {
         let url = try accounts(action)
+        let action = action.map { "accounts:\($0)" } ?? "accounts"
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 10
         request.setValue("Bearer owner", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(JSONValue.object(fields))
-        Self.logger.debugPublic("POST accounts:\(action) project=\(projectId)")
+        Self.logger.debugPublic("POST \(action) project=\(projectId)")
         let (data, response) = try await transport.send(request)
         let body = try? JSONDecoder().decode(JSONValue.self, from: data)
         guard (200..<300).contains(response.statusCode) else {
@@ -122,13 +134,12 @@ struct EmulatorClient {
             {
                 reason = message
             }
-            throw AuthError.emulatorRefused(
-                action: "accounts:\(action)", status: response.statusCode, reason: reason)
+            throw AuthError.emulatorRefused(action: action, status: response.statusCode, reason: reason)
         }
         guard case .object(let object) = body else {
-            throw AuthError.malformedResponse(action: "accounts:\(action)")
+            throw AuthError.malformedResponse(action: action)
         }
-        Self.logger.debugPublic("accounts:\(action) answered \(response.statusCode)")
+        Self.logger.debugPublic("\(action) answered \(response.statusCode)")
         return object
     }
 }

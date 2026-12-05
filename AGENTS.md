@@ -107,8 +107,10 @@ Rules that follow from this:
      fail the step):
      - `select_variant {endpoint, variant, operation?, times?}`, where `times` makes a one-shot override.
      - `mark {name}` stores the server time in the run state.
-     - `assert_request {endpoint, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?,
-       timeout_ms?}`. Each `headers` item is
+     - `assert_request {endpoint?, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?,
+       timeout_ms?}`. Without `endpoint` it checks every request of the session, as `MoqClient.assertRequest`
+       with no endpoint does, rejected and unmatched ones included (moqserver's `docs/ADMIN_API.md`), e.g. no
+       request after a mark carried a token: `times: 0` with a `fingerprint_of` header. Each `headers` item is
        `{name}` plus exactly one of `present` (bool), `scheme`, `fingerprint_of` or `equals`, one-to-one with
        `MoqHeaderExpectation`. Each `query` item is `{name}` plus exactly one of `present` (bool), `equals` or
        `fingerprint_of`, one-to-one with `MoqQueryExpectation`; names are case-sensitive. `query` needs the
@@ -171,6 +173,21 @@ Rules that follow from this:
      `FIREBASE_AUTH_EMULATOR_HOST`; a Google host is refused, so these steps never touch a real project. The flow
      finds the config through the var `auth_config`, then `moq_config`, then `AMOO_EXT_AUTH_CONFIG`. `flow_start`
      fails if the emulator doesn't answer.
+   - Declared accounts (`firebase-emulator` only): `"accounts": [{"email", "password", "claims"?}]` in the auth
+     section. `flow_start` creates each missing one (admin sign-up, then `accounts:update` with the claims as
+     custom attributes; the emulator ignores claims at sign-up) and fails if one that exists differs in password,
+     claims or disabled state, naming the fields, never the values. Runs that start together may race to create
+     one: `EMAIL_EXISTS` counts as present, and the run waits up to 2 s for the winner's claims. A claims update
+     that fails deletes the new account. Created accounts stay; they are the app's fixtures. Unknown keys in an
+     account are refused, passwords need 6 characters (the emulator's minimum), and emails are unique ignoring
+     case. Only a run that starts the auth extension creates them, so a flow that finds the config through
+     `moq_config` alone declares `"extensions": ["auth"]`, and generated tests create none. A flow that deletes or
+     disables a declared account can't share an emulator with parallel runs: another run's `flow_start` recreates
+     a deleted one, or fails on a disabled one. A run killed before `flow_end` leaves a disabled account that
+     fails every later start until it is deleted. The emulator lowercases an email at sign-up and looks one up
+     ignoring case.
+     Checked against firebase-tools 15.18.0: creation, an untouched match, four parallel starts on a fresh
+     emulator (one created, all passed), and a changed password and disabled state refused.
    - `flow_end` puts back every account a step changed, as the run first found it: re-enables or re-disables it, or
      recreates a deleted one with its id, fields and password (the emulator keeps the password readable in its
      fake hash). A revocation can't be undone; the next run signs in fresh.
@@ -202,8 +219,16 @@ Rules that follow from this:
        `auth_config` and `moq_config`, then `AMOO_EXT_AUTH_CONFIG`. In Kotlin the launch keys reach the app the
        way the moq extension's do, and `baseURL`'s loopback host becomes `10.0.2.2`, the development machine
        as an Android emulator reaches it. The `firebase-emulator` provider writes nothing for setup and
-       teardown, and answers `ok: false` for its steps. An app keeps their equivalent in its own emulator
-       helper until amoo can bind a step to it.
+       teardown, and answers `ok: false` for a step without a template.
+     - A step can call the app's own test helper instead, with either provider: `"generatedTests": {"ios":
+       {"delete_user": "try deleteTestAccount(email: {{email}})"}, "android": {"delete_user":
+       "deleteTestAccount(email = {{email}})"}}` in the auth section. The template must use every argument the
+       step takes (today `{{email}}`), unquoted: it is written as a string literal of the language (Kotlin
+       escapes `$`). Swift steps require `throws` when the line has `try`, and `async` when it has `await`.
+       Only templated steps change; setup, teardown and other steps stay as the provider writes them. Platforms
+       other than `ios` and `android`, unknown steps and placeholders, and multi-line templates are refused when
+       the config loads, so a bad template fails `flow_start` too. A binding of extension steps in amoo itself
+       is requested, not built.
 3. **Per-app config**, a JSON file kept in the app's repo (`examples/moq.json` shows the format): how to start or
    attach moqserver, admin auth by reference, launch-env keys for base URL and session, sign-in profile, id catalog
    and test target locations. Today it holds the server (port, admin host, readiness path, admin auth by env var

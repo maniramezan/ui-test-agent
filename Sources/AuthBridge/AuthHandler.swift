@@ -49,19 +49,22 @@ public struct AuthHandler: Sendable {
     private let currentDirectory: URL
     private let now: @Sendable () -> Date
     private let makeSessionID: @Sendable () -> String
+    private let accountSettleTimeout: Duration
 
     public init(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         transport: any HTTPTransport = URLSessionTransport(),
         currentDirectory: URL = URL(filePath: FileManager.default.currentDirectoryPath),
         now: @escaping @Sendable () -> Date = { Date() },
-        makeSessionID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
+        makeSessionID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
+        accountSettleTimeout: Duration = .seconds(2)
     ) {
         self.environment = environment
         self.transport = transport
         self.currentDirectory = currentDirectory
         self.now = now
         self.makeSessionID = makeSessionID
+        self.accountSettleTimeout = accountSettleTimeout
     }
 
     public func handle(_ request: AuthRequest) async throws -> AuthReply {
@@ -115,15 +118,106 @@ public struct AuthHandler: Sendable {
         case .firebaseEmulator:
             let host = try config.resolvedHost(environment: environment)
             let projectId = config.projectId ?? ""
-            try await client(host: host, projectId: projectId).checkReachable()
+            let client = client(host: host, projectId: projectId)
+            try await client.checkReachable()
+            let declared = config.accounts ?? []
+            let created = try await ensureAccounts(declared, client: client)
             return AuthReply(
                 ok: true,
-                message: "Auth emulator at \(host), project \(projectId)",
+                message: "Auth emulator at \(host), project \(projectId)"
+                    + (declared.isEmpty ? "" : "; created \(created) of \(declared.count) declared account(s)"),
                 state: AuthState(configPath: configURL.path, host: host, projectId: projectId)
             )
         case .testRoutes:
             return try await backendFlowStart(config, configPath: configURL.path)
         }
+    }
+
+    /// Makes sure every declared account exists as declared, and returns how many it created.
+    /// One that exists is left as it is, but must match: a different password, other claims or a
+    /// disabled account would otherwise show up later as an unexplained sign-in failure. Runs
+    /// that start together may race to create one; the loser waits for the winner's claims.
+    private func ensureAccounts(_ accounts: [AuthConfig.DeclaredAccount], client: EmulatorClient) async throws -> Int {
+        var created = 0
+        for account in accounts {
+            if try await client.lookup(email: account.email) == nil {
+                do {
+                    let localId = try await client.signUp(email: account.email, password: account.password)
+                    if let claims = account.claims, !claims.isEmpty {
+                        do {
+                            try await client.update(localId: localId, ["customAttributes": .string(try Self.json(claims))])
+                        } catch {
+                            Self.logger.error("Could not set declared claims", error: error, context: "action=update")
+                            try? await client.delete(localId: localId)
+                            throw AuthError.accountNotCreated(email: account.email, reason: error.localizedDescription)
+                        }
+                    }
+                    created += 1
+                    Self.logger.infoPublic("Created a declared account")
+                    continue
+                } catch AuthError.emulatorRefused(_, _, let reason?) where reason.hasPrefix("EMAIL_EXISTS") {
+                    Self.logger.infoPublic("A declared account was created by another run")
+                } catch let error as AuthError {
+                    switch error {
+                    case .accountNotCreated, .malformedResponse:
+                        throw error
+                    default:
+                        throw AuthError.accountNotCreated(email: account.email, reason: error.localizedDescription)
+                    }
+                }
+            }
+            try await awaitMatch(account, client: client)
+        }
+        return created
+    }
+
+    /// Waits up to `accountSettleTimeout` for an account to match its declaration, since a run that
+    /// just created it sets its claims a moment later.
+    private func awaitMatch(_ account: AuthConfig.DeclaredAccount, client: EmulatorClient) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + accountSettleTimeout
+        while true {
+            let fields = Self.mismatches(try await client.lookup(email: account.email), account)
+            if fields.isEmpty {
+                return
+            }
+            let remaining = deadline - clock.now
+            guard remaining > .zero else {
+                throw AuthError.accountMismatch(email: account.email, fields: fields)
+            }
+            try await Task.sleep(for: min(.milliseconds(100), remaining))
+        }
+    }
+
+    /// The fields in which an emulator account differs from its declaration; values are never
+    /// named, only fields.
+    static func mismatches(_ snapshot: AccountSnapshot?, _ account: AuthConfig.DeclaredAccount) -> [String] {
+        guard let snapshot else {
+            return ["existence"]
+        }
+        var fields: [String] = []
+        if snapshot.password != account.password {
+            fields.append("password")
+        }
+        var current: [String: JSONValue] = [:]
+        if case .string(let text) = snapshot.record["customAttributes"], !text.isEmpty,
+            case .object(let object)? = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        {
+            current = object
+        }
+        if current != (account.claims ?? [:]) {
+            fields.append("claims")
+        }
+        if snapshot.disabled {
+            fields.append("disabled")
+        }
+        return fields
+    }
+
+    static func json(_ object: [String: JSONValue]) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return String(decoding: try encoder.encode(JSONValue.object(object)), as: UTF8.self)
     }
 
     /// `test-routes`: checks the backend answers and, when the config names a session header,

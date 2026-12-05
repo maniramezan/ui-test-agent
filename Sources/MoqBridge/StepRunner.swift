@@ -123,7 +123,9 @@ struct StepRunner {
             )
 
         case "assert_request":
-            let endpoint = try arguments.string("endpoint")
+            // Without an endpoint the check covers every request of the session, as the
+            // clients' assertRequest does.
+            let endpoint = try arguments.optionalString("endpoint")
             let times = try arguments.optionalInt("times", minimum: 0)
             let headers = try Self.headerPredicates(arguments.array("headers"))
             let parameters = try Self.queryPredicates(arguments.array("query"))
@@ -146,7 +148,8 @@ struct StepRunner {
             if !increasing.isEmpty {
                 try require("request-query-increasing", for: tool)
             }
-            var query: [String: JSONValue] = ["endpoint": .string(endpoint)]
+            var query: [String: JSONValue] = [:]
+            query["endpoint"] = endpoint.map(JSONValue.string)
             query["since"] = since.map(JSONValue.number)
             query["headers"] = headers.isEmpty ? nil : .array(headers)
             query["query"] = parameters.isEmpty ? nil : .array(parameters)

@@ -125,6 +125,21 @@ struct RequestCheckTests {
         #expect(sent.first?.body == (try object(#"{"endpoint":"GET /v1/me"}"#)))
     }
 
+    @Test("assert_request without an endpoint checks every request of the session, as the client does")
+    func assertRequestAnyEndpoint() async throws {
+        let (reply, sent) = try await run(
+            "assert_request",
+            arguments: #"{"times":0,"since":"signed-out","headers":[{"name":"Authorization","fingerprint_of":"tok"}]}"#,
+            state: Self.state(marks: ["signed-out": 100]),
+            replies: ["POST /_admin/requests/query": [.status(200, body: Self.passing)]])
+        #expect(reply.ok == true)
+        #expect(
+            sent.first?.body
+                == (try object(#"{"times":0,"since":100,"headers":[{"name":"Authorization","fingerprintOf":"tok"}]}"#)))
+        let (empty, _) = try await run("assert_request", arguments: #"{"endpoint":""}"#, replies: [:])
+        #expect(empty.ok == false)
+    }
+
     @Test("A failing check fails the step with the server's message and keeps the verdict")
     func assertRequestFails() async throws {
         let (reply, _) = try await run(
