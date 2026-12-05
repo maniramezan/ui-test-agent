@@ -42,6 +42,12 @@ public struct AuthEmitter: Sendable {
         do {
             let config = try config(vars: request.vars ?? [:])
             guard config.provider == .testRoutes else {
+                // The emulator provider opens nothing per run, so a test needs no setup or
+                // teardown from it; only its steps have no generated form.
+                if request.phase == "setup" || request.phase == "teardown" {
+                    Self.logger.infoPublic("Handled \(context) with no code for \(config.provider.rawValue)")
+                    return EmitReply()
+                }
                 return .unsupported(
                     "amoo-ext-auth generates test code for the test-routes provider only, not \(config.provider.rawValue)"
                 )

@@ -162,6 +162,9 @@ struct Config: ParsableCommand {
         func run() throws {
             let loaded = try AppConfig.load(from: URL(filePath: config))
             print("\(loaded.app): OK (\(loaded.platforms.keys.sorted().joined(separator: ", ")))")
+            for platform in Platform.allCases where loaded.platforms[platform.rawValue] != nil {
+                print("  \(platform.rawValue) generated tests: \(loaded.generatedTestsMode(for: platform))")
+            }
         }
     }
 }

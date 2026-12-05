@@ -34,53 +34,129 @@ public struct TestEmitter: Sendable {
             return .unsupported("amoo-ext-moq does not generate \(request.framework) code")
         }
         let kotlin = request.isKotlin
+        let platform: Platform = kotlin ? .android : .ios
+        var session = AppConfig.GeneratedTests.SessionOwner.test
         do {
             let reply: EmitReply
             switch request.phase {
             case "setup":
-                reply = try kotlin ? kotlinSetup(vars: request.vars ?? [:]) : swiftSetup(vars: request.vars ?? [:])
+                let config = try config(vars: request.vars ?? [:])
+                let generated = config.generatedTests?[platform.rawValue]
+                if generated?.session == .harness {
+                    session = .harness
+                    try Self.requireHarnessLaunch(request, platform: platform)
+                    // The steps name the client's expectation and key types by leading dot.
+                    reply = kotlin ? EmitReply() : EmitReply(imports: ["MoqTestSupport"])
+                } else if generated == nil, !kotlin, request.harnessLaunchesApp {
+                    reply = .unsupported(Self.unstatedOwnerMessage)
+                } else {
+                    reply = try kotlin ? kotlinSetup(config) : swiftSetup(config)
+                }
             case "teardown":
-                reply =
-                    kotlin
-                    ? EmitReply(lines: [
-                        "ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(moqLaunchCallback)",
-                        "moqSession?.closeSession()",
-                    ])
-                    : EmitReply(lines: ["try moqSession?.closeSession()"], requires: ["throws"])
+                let generated = try Self.generatedTests(optionalConfig(vars: request.vars ?? [:]), request, platform)
+                if generated?.session == .harness {
+                    session = .harness
+                    try Self.requireHarnessLaunch(request, platform: platform)
+                    reply = EmitReply()
+                } else {
+                    reply =
+                        kotlin
+                        ? EmitReply(lines: [
+                            "ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(moqLaunchCallback)",
+                            "moqSession?.closeSession()",
+                        ])
+                        : EmitReply(lines: ["try moqSession?.closeSession()"], requires: ["throws"])
+                }
             case "step":
                 guard let step = request.step else {
                     throw BridgeError.invalidArgument(name: "step", reason: "missing from the request")
                 }
+                var client = Self.defaultClient
+                if let generated = try Self.generatedTests(optionalConfig(vars: request.vars ?? [:]), request, platform),
+                    generated.session == .harness, let receiver = generated.clientReceiver
+                {
+                    // Checked again here: amoo's --allow-incomplete drops a refused setup without a trace.
+                    session = .harness
+                    try Self.requireHarnessLaunch(request, platform: platform)
+                    client = receiver
+                }
                 let arguments = StepArguments(step.arguments ?? [:], accepted: StepCatalog.moq[step.tool])
                 reply =
                     kotlin
-                    ? try Self.kotlinStep(tool: step.tool, arguments: arguments)
-                    : EmitReply(lines: try Self.lines(tool: step.tool, arguments: arguments), requires: ["throws"])
+                    ? try Self.kotlinStep(tool: step.tool, arguments: arguments, client: client)
+                    : EmitReply(
+                        lines: try Self.lines(tool: step.tool, arguments: arguments, client: client),
+                        requires: ["throws"])
             default:
                 reply = .unsupported("Unknown emit phase \(request.phase)")
             }
-            Self.logger.infoPublic("Handled \(context) ok=\(reply.ok ?? true)")
+            Self.logger.infoPublic("Handled \(context) ok=\(reply.ok ?? true) session=\(session.rawValue)")
             return reply
         } catch {
-            Self.logger.error("Emit failed", error: error, context: context)
+            Self.logger.error("Emit failed", error: error, context: "\(context) session=\(session.rawValue)")
             return .unsupported(error.localizedDescription)
         }
+    }
+
+    /// The accessor the generated test's own setup declares.
+    static let defaultClient = "moq()"
+
+    static let unstatedOwnerMessage =
+        "the test context says the harness launches the app, so the launch keys this setup sets can't be placed reliably before that launch. Set generatedTests.ios.session in the per-app config to \"harness\" (the harness opens the moqserver session and gives the app its keys) or to \"test\" (to keep this setup anyway)"
+
+    /// The config's entry for `platform`, after the same check setup makes: an XCUITest whose
+    /// harness launches the app must say who owns the session. Checked in every phase, since
+    /// amoo's `--allow-incomplete` drops a refused setup without a trace.
+    private static func generatedTests(
+        _ config: AppConfig?, _ request: EmitRequest, _ platform: Platform
+    ) throws -> AppConfig.GeneratedTests? {
+        let generated = config?.generatedTests?[platform.rawValue]
+        if config != nil, generated == nil, !request.isKotlin, request.harnessLaunchesApp {
+            throw BridgeError.invalidArgument(name: "generatedTests.ios.session", reason: unstatedOwnerMessage)
+        }
+        return generated
+    }
+
+    /// Harness mode leaves the launch keys to the harness, so the harness must be what launches
+    /// the app; otherwise the app would start without its session.
+    private static func requireHarnessLaunch(_ request: EmitRequest, platform: Platform) throws {
+        guard !request.harnessLaunchesApp else {
+            return
+        }
+        let needs =
+            switch request.framework {
+            case "xcuitest": "a test context with harnessLaunchesApp: true"
+            case "compose": "a test context with a launchWrapper"
+            default: "a framework whose generated test the harness launches (amoo's Espresso tests launch the app themselves)"
+            }
+        throw BridgeError.invalidArgument(
+            name: "generatedTests.\(platform.rawValue).session",
+            reason: "\"harness\" leaves the launch keys to the app's harness, so it needs \(needs)"
+        )
     }
 
     // MARK: Config
 
     /// The per-app config, found as `flow_start` finds it: the flow variable, then the environment.
     private func config(vars: [String: String]) throws -> AppConfig {
-        guard
-            let rawPath = vars[ExtensionHandler.configVariable]
-                ?? environment[ExtensionHandler.configEnvironmentVariable],
-            !rawPath.isEmpty
-        else {
+        guard let config = try optionalConfig(vars: vars) else {
             throw BridgeError.invalidArgument(
                 name: ExtensionHandler.configVariable,
                 reason:
                     "set the flow variable, or \(ExtensionHandler.configEnvironmentVariable) when generating, so the test can give the app its launch keys"
             )
+        }
+        return config
+    }
+
+    /// The per-app config when a path is given; nil when none is. A path that doesn't load fails.
+    private func optionalConfig(vars: [String: String]) throws -> AppConfig? {
+        guard
+            let rawPath = vars[ExtensionHandler.configVariable]
+                ?? environment[ExtensionHandler.configEnvironmentVariable],
+            !rawPath.isEmpty
+        else {
+            return nil
         }
         let configURL =
             rawPath.hasPrefix("/")
@@ -93,8 +169,7 @@ public struct TestEmitter: Sendable {
 
     /// Opens one session per test and hands the app the config's launch keys, as `flow_start`
     /// does for a flow run.
-    private func swiftSetup(vars: [String: String]) throws -> EmitReply {
-        let config = try config(vars: vars)
+    private func swiftSetup(_ config: AppConfig) throws -> EmitReply {
         let platform = try config.platformConfig(for: .ios)
 
         let auth: String
@@ -146,8 +221,7 @@ public struct TestEmitter: Sendable {
     /// so the per-test values are added by a lifecycle callback just before the activity's
     /// `onCreate` reads them. Instrumented tests run in the app's process, which is what lets the
     /// callback reach the activity. The test reaches the admin API on the host the app uses.
-    private func kotlinSetup(vars: [String: String]) throws -> EmitReply {
-        let config = try config(vars: vars)
+    private func kotlinSetup(_ config: AppConfig) throws -> EmitReply {
         let platform = try config.platformConfig(for: .android)
         let host = Self.kotlinEscaped(platform.appHost)
 
@@ -212,13 +286,13 @@ public struct TestEmitter: Sendable {
 
     // MARK: Swift steps
 
-    static func lines(tool: String, arguments: StepArguments) throws -> [String] {
+    static func lines(tool: String, arguments: StepArguments, client: String = defaultClient) throws -> [String] {
         var arguments = arguments
         switch tool {
         case "activate_scenario":
             let name = try arguments.string("name")
             try arguments.finish()
-            return ["try moq().activateScenario(\(literal(name)))"]
+            return ["try \(client).activateScenario(\(literal(name)))"]
 
         case "select_variant":
             let endpoint = try EndpointRef(
@@ -226,7 +300,7 @@ public struct TestEmitter: Sendable {
             let variant = try arguments.string("variant")
             let times = try arguments.optionalInt("times", minimum: 1)
             try arguments.finish()
-            var call = "try moq().selectVariant(\(literal(variant)), \(route(endpoint))"
+            var call = "try \(client).selectVariant(\(literal(variant)), \(route(endpoint))"
             if let times {
                 call += ", times: \(times)"
             }
@@ -236,12 +310,12 @@ public struct TestEmitter: Sendable {
             let endpoint = try EndpointRef(
                 arguments.string("endpoint"), operation: arguments.optionalString("operation"))
             try arguments.finish()
-            return ["try moq().resetVariant(\(route(endpoint)))"]
+            return ["try \(client).resetVariant(\(route(endpoint)))"]
 
         case "mark":
             let name = try arguments.string("name")
             try arguments.finish()
-            return ["let \(markVariable(name)) = try moq().mark()"]
+            return ["let \(markVariable(name)) = try \(client).mark()"]
 
         case "assert_request":
             let endpoint = try arguments.string("endpoint")
@@ -288,12 +362,12 @@ public struct TestEmitter: Sendable {
             if let timeout, timeout > 0 {
                 parts.append("timeout: \(seconds(timeout))")
             }
-            return ["_ = try moq().assertRequest(\(parts.joined(separator: ", ")))"]
+            return ["_ = try \(client).assertRequest(\(parts.joined(separator: ", ")))"]
 
         case "assert_no_rejected_requests":
             let since = try since(&arguments)
             try arguments.finish()
-            return ["try moq().assertNoRejectedRequests(\(since.map { "since: \($0)" } ?? ""))"]
+            return ["try \(client).assertNoRejectedRequests(\(since.map { "since: \($0)" } ?? ""))"]
 
         case "assert_all_requests_carry_session":
             let claims = try arguments.stringMap("claims")
@@ -310,18 +384,18 @@ public struct TestEmitter: Sendable {
             if let since {
                 parts.append("since: \(since)")
             }
-            return ["_ = try moq().assertAllRequestsCarrySession(\(parts.joined(separator: ", ")))"]
+            return ["_ = try \(client).assertAllRequestsCarrySession(\(parts.joined(separator: ", ")))"]
 
         case "assert_session_reached":
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0) ?? 0
             try arguments.finish()
             // With no endpoint and no count, the client's check passes once any request has
             // reached the session.
-            return ["_ = try moq().assertRequest(\(timeout > 0 ? "timeout: \(seconds(timeout))" : ""))"]
+            return ["_ = try \(client).assertRequest(\(timeout > 0 ? "timeout: \(seconds(timeout))" : ""))"]
 
         case "assert_no_unmatched_requests":
             try arguments.finish()
-            return ["try moq().assertNoUnmatchedRequests()"]
+            return ["try \(client).assertNoUnmatchedRequests()"]
 
         default:
             throw BridgeError.invalidArgument(name: "tool", reason: "moq.\(tool) is not a step of this build")
@@ -336,13 +410,13 @@ public struct TestEmitter: Sendable {
     static let requestKeyImport = "com.moqserver.testsupport.MoqRequestKey"
 
     /// The Kotlin client's call for one step, with the imports its expectations need.
-    static func kotlinStep(tool: String, arguments: StepArguments) throws -> EmitReply {
+    static func kotlinStep(tool: String, arguments: StepArguments, client: String = defaultClient) throws -> EmitReply {
         var arguments = arguments
         switch tool {
         case "activate_scenario":
             let name = try arguments.string("name")
             try arguments.finish()
-            return EmitReply(lines: ["moq().activateScenario(\(kotlinLiteral(name)))"])
+            return EmitReply(lines: ["\(client).activateScenario(\(kotlinLiteral(name)))"])
 
         case "select_variant":
             let endpoint = try EndpointRef(
@@ -350,7 +424,7 @@ public struct TestEmitter: Sendable {
             let variant = try arguments.string("variant")
             let times = try arguments.optionalInt("times", minimum: 1)
             try arguments.finish()
-            var call = "moq().selectVariant(\(kotlinLiteral(variant)), \(kotlinRoute(endpoint))"
+            var call = "\(client).selectVariant(\(kotlinLiteral(variant)), \(kotlinRoute(endpoint))"
             if let times {
                 call += ", times = \(times)"
             }
@@ -360,12 +434,12 @@ public struct TestEmitter: Sendable {
             let endpoint = try EndpointRef(
                 arguments.string("endpoint"), operation: arguments.optionalString("operation"))
             try arguments.finish()
-            return EmitReply(lines: ["moq().resetVariant(\(kotlinRoute(endpoint)))"])
+            return EmitReply(lines: ["\(client).resetVariant(\(kotlinRoute(endpoint)))"])
 
         case "mark":
             let name = try arguments.string("name")
             try arguments.finish()
-            return EmitReply(lines: ["val \(markVariable(name)) = moq().mark()"])
+            return EmitReply(lines: ["val \(markVariable(name)) = \(client).mark()"])
 
         case "assert_request":
             let endpoint = try arguments.string("endpoint")
@@ -423,12 +497,12 @@ public struct TestEmitter: Sendable {
             }
             return EmitReply(
                 imports: imports.isEmpty ? nil : imports,
-                lines: ["moq().assertRequest(\(parts.joined(separator: ", ")))"])
+                lines: ["\(client).assertRequest(\(parts.joined(separator: ", ")))"])
 
         case "assert_no_rejected_requests":
             let since = try kotlinSince(&arguments)
             try arguments.finish()
-            return EmitReply(lines: ["moq().assertNoRejectedRequests(\(since.map { "since = \($0)" } ?? ""))"])
+            return EmitReply(lines: ["\(client).assertNoRejectedRequests(\(since.map { "since = \($0)" } ?? ""))"])
 
         case "assert_all_requests_carry_session":
             let claims = try arguments.stringMap("claims")
@@ -445,16 +519,16 @@ public struct TestEmitter: Sendable {
             if let since {
                 parts.append("since = \(since)")
             }
-            return EmitReply(lines: ["moq().assertAllRequestsCarrySession(\(parts.joined(separator: ", ")))"])
+            return EmitReply(lines: ["\(client).assertAllRequestsCarrySession(\(parts.joined(separator: ", ")))"])
 
         case "assert_session_reached":
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0) ?? 0
             try arguments.finish()
-            return EmitReply(lines: ["moq().assertRequest(\(timeout > 0 ? "timeoutMillis = \(timeout)" : ""))"])
+            return EmitReply(lines: ["\(client).assertRequest(\(timeout > 0 ? "timeoutMillis = \(timeout)" : ""))"])
 
         case "assert_no_unmatched_requests":
             try arguments.finish()
-            return EmitReply(lines: ["moq().assertNoUnmatchedRequests()"])
+            return EmitReply(lines: ["\(client).assertNoUnmatchedRequests()"])
 
         default:
             throw BridgeError.invalidArgument(name: "tool", reason: "moq.\(tool) is not a step of this build")

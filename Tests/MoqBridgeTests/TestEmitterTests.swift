@@ -5,7 +5,7 @@ import Testing
 
 @Suite("TestEmitter")
 struct TestEmitterTests {
-    private func configFile(adminAuth: String = #"{"kind":"none"}"#) throws -> URL {
+    private func configFile(adminAuth: String = #"{"kind":"none"}"#, generatedTests: String? = nil) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "moq-\(UUID().uuidString).json")
         let json = """
             {"app":"sample","server":{"port":8080,"adminHost":"127.0.0.1","readinessPath":"/_admin/endpoints",
@@ -13,7 +13,7 @@ struct TestEmitterTests {
             "platforms":{"ios":{"appHost":"127.0.0.1","requireSession":true,"launchEnvironment":
             {"APP_MOCK_BASE_URL":"{{baseURL}}/api","APP_MOCK_SESSION":"{{sessionId}}","APP_FIXED":"say \\"hi\\""}},
             "android":{"appHost":"10.0.2.2","requireSession":true,"launchEnvironment":
-            {"APP_MOCK_BASE_URL":"{{baseURL}}/api","APP_MOCK_SESSION":"{{sessionId}}"}}}}
+            {"APP_MOCK_BASE_URL":"{{baseURL}}/api","APP_MOCK_SESSION":"{{sessionId}}"}}}\(generatedTests.map { ",\"generatedTests\":\($0)" } ?? "")}
             """
         try Data(json.utf8).write(to: url)
         return url
@@ -220,5 +220,106 @@ struct TestEmitterTests {
         #expect(try step("activate_scenario", #"{"name":"a\"b\\(c)"}"#).lines == [
             #"try moq().activateScenario("a\"b\\(c)")"#
         ])
+    }
+
+    // MARK: Harness-owned session
+
+    private static let harness = #"{"ios":{"session":"harness","client":"mockServer"},"android":{"session":"harness","client":"mockServer"}}"#
+    private static let iosContext: JSONValue = .object(["harnessLaunchesApp": .bool(true)])
+    private static let composeContext: JSONValue = .object(["launchWrapper": .string("launchApp")])
+
+    private func emit(
+        _ url: URL, framework: String, phase: String, context: JSONValue?, tool: String? = nil, arguments: String = "{}"
+    ) throws -> EmitReply {
+        let step = try tool.map {
+            EmitRequest.Step(
+                tool: $0, arguments: try JSONDecoder().decode([String: JSONValue].self, from: Data(arguments.utf8)))
+        }
+        return try TestEmitter(environment: [:]).handle(
+            EmitRequest(framework: framework, phase: phase, testContext: context, vars: ["moq_config": url.path], step: step))
+    }
+
+    @Test("With a harness-owned session, setup and teardown write nothing and steps call the harness's client")
+    func harnessSession() throws {
+        let url = try configFile(generatedTests: Self.harness)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let setup = try emit(url, framework: "xcuitest", phase: "setup", context: Self.iosContext)
+        #expect(setup == EmitReply(imports: ["MoqTestSupport"]))
+        #expect(try emit(url, framework: "xcuitest", phase: "teardown", context: Self.iosContext) == EmitReply())
+        #expect(
+            try emit(url, framework: "xcuitest", phase: "step", context: Self.iosContext, tool: "mark", arguments: #"{"name":"relaunch"}"#)
+                .lines == ["let moqMarkRelaunch = try mockServer.mark()"])
+        #expect(
+            try emit(url, framework: "xcuitest", phase: "step", context: Self.iosContext, tool: "assert_request",
+                     arguments: #"{"endpoint":"GET /v1/tasks","times":1,"since":"relaunch"}"#)
+                .lines == [#"_ = try mockServer.assertRequest(endpoint: "GET /v1/tasks", times: 1, since: moqMarkRelaunch)"#])
+
+        #expect(try emit(url, framework: "compose", phase: "setup", context: Self.composeContext) == EmitReply())
+        #expect(try emit(url, framework: "compose", phase: "teardown", context: Self.composeContext) == EmitReply())
+        #expect(
+            try emit(url, framework: "compose", phase: "step", context: Self.composeContext, tool: "select_variant",
+                     arguments: #"{"endpoint":"GET /v1/tasks","variant":"unauthorized","times":1}"#)
+                .lines == [#"mockServer.selectVariant("unauthorized", "GET", "/v1/tasks", times = 1)"#])
+    }
+
+    @Test("A client expression that isn't a plain chain is put in parentheses")
+    func harnessClientReceiver() {
+        #expect(AppConfig.GeneratedTests(session: .harness, client: "self.mockServer").clientReceiver == "self.mockServer")
+        #expect(AppConfig.GeneratedTests(session: .harness, client: "MoqHarness.shared().client").clientReceiver == "MoqHarness.shared().client")
+        #expect(AppConfig.GeneratedTests(session: .harness, client: "mockServer!").clientReceiver == "(mockServer!)")
+        #expect(AppConfig.GeneratedTests(session: .harness, client: "a ?? b").clientReceiver == "(a ?? b)")
+    }
+
+    @Test("Harness mode needs a harness that launches the app, in every phase")
+    func harnessWithoutHarnessLaunch() throws {
+        let url = try configFile(generatedTests: Self.harness)
+        defer { try? FileManager.default.removeItem(at: url) }
+        for (framework, context) in [("xcuitest", nil), ("xcuitest", JSONValue.object([:])), ("compose", nil), ("espresso", Self.composeContext)] {
+            for phase in ["setup", "teardown", "step"] {
+                let reply = try emit(
+                    url, framework: framework, phase: phase, context: context,
+                    tool: phase == "step" ? "assert_no_unmatched_requests" : nil)
+                #expect(reply.ok == false, "\(framework) \(phase)")
+                #expect(reply.message?.contains("generatedTests.") == true)
+            }
+        }
+    }
+
+    @Test("A test context whose harness launches the app needs the iOS session owner stated")
+    func harnessLaunchWithoutMode() throws {
+        let url = try configFile()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let refused = try emit(url, framework: "xcuitest", phase: "setup", context: Self.iosContext)
+        #expect(refused.ok == false)
+        #expect(refused.message?.contains("generatedTests.ios.session") == true)
+
+        for phase in ["teardown", "step"] {
+            let reply = try emit(
+                url, framework: "xcuitest", phase: phase, context: Self.iosContext,
+                tool: phase == "step" ? "assert_no_unmatched_requests" : nil)
+            #expect(reply.ok == false, "\(phase)")
+        }
+
+        let stated = try configFile(generatedTests: #"{"ios":{"session":"test"}}"#)
+        defer { try? FileManager.default.removeItem(at: stated) }
+        let kept = try emit(stated, framework: "xcuitest", phase: "setup", context: Self.iosContext)
+        let plain = try emit(stated, framework: "xcuitest", phase: "setup", context: nil)
+        #expect(kept.ok == nil)
+        #expect(kept == plain)
+        #expect(kept.lines?.contains("let moqClient = try MoqClient(baseURL: moqAdminURL).createSession()") == true)
+
+        // A lifecycle callback reaches whatever launches the activity, so Compose keeps working.
+        let compose = try emit(url, framework: "compose", phase: "setup", context: Self.composeContext)
+        #expect(compose.ok == nil)
+    }
+
+    @Test("A step's config path that doesn't load fails the step")
+    func stepWithBrokenConfig() throws {
+        let reply = try TestEmitter(environment: [:]).handle(
+            EmitRequest(
+                framework: "xcuitest", phase: "step", vars: ["moq_config": "/nonexistent/moq.json"],
+                step: .init(tool: "assert_no_unmatched_requests")))
+        #expect(reply.ok == false)
     }
 }

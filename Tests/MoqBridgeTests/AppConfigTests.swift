@@ -83,4 +83,31 @@ struct LaunchTemplateTests {
             try LaunchTemplate.render("{{port}}", values: [:])
         }
     }
+
+    @Test("generatedTests: harness needs one client line without try, test takes none, unknown keys fail")
+    func generatedTests() throws {
+        var config = Fixtures.config()
+        config.generatedTests = ["android": .init(session: .harness, client: "mockServer")]
+        #expect(config.problems().isEmpty)
+        #expect(config.generatedTestsMode(for: .android) == "session owned by the harness, client mockServer")
+        #expect(config.generatedTestsMode(for: .ios) == "session owned by the generated test (default)")
+
+        config.generatedTests = ["android": .init(session: .harness)]
+        #expect(config.problems() == [#"generatedTests.android.client is required with session "harness""#])
+        config.generatedTests = ["android": .init(session: .harness, client: "try mockServer()")]
+        #expect(config.problems().first?.contains("must not start with try") == true)
+        config.generatedTests = ["android": .init(session: .test, client: "mockServer")]
+        #expect(config.problems() == [#"generatedTests.android.client is only for session "harness""#])
+        config.generatedTests = ["android": .init(session: .harness, client: "mockServer?")]
+        #expect(config.problems().first?.contains("must not end with ?") == true)
+        var androidOnly = config
+        androidOnly.platforms = androidOnly.platforms.filter { $0.key == "android" }
+        androidOnly.generatedTests = ["ios": .init(session: .test)]
+        #expect(androidOnly.problems() == ["generatedTests.ios has no platforms.ios entry"])
+        config.generatedTests = ["web": .init(session: .test)]
+        #expect(config.problems().first?.hasPrefix("generatedTests.web is not one of") == true)
+
+        let typo = Data(#"{"sesion":"harness","client":"mockServer"}"#.utf8)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(AppConfig.GeneratedTests.self, from: typo) }
+    }
 }

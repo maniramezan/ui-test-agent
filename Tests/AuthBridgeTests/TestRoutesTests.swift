@@ -284,10 +284,21 @@ struct AuthEmitterTests {
         #expect(noRoute.message?.contains("no revoke_tokens route") == true)
         let other = emitter.handle(EmitRequest(framework: "flutter", phase: "setup"))
         #expect(other.ok == false)
-        let firebase = try self.emitter(#""auth": {"provider": "firebase-emulator", "projectId": "demo-example"}"#)
-            .handle(EmitRequest(framework: "xcuitest", phase: "setup"))
+        let firebaseEmitter = try self.emitter(#""auth": {"provider": "firebase-emulator", "projectId": "demo-example"}"#)
+        let firebase = firebaseEmitter.handle(
+            EmitRequest(
+                framework: "xcuitest", phase: "step",
+                step: .init(tool: "disable_user", arguments: ["email": .string("user@example.com")])))
         #expect(firebase.ok == false)
         #expect(firebase.message?.contains("test-routes provider only") == true)
+        // The emulator provider opens nothing per run, so setup and teardown write nothing.
+        for phase in ["setup", "teardown"] {
+            for framework in ["xcuitest", "compose"] {
+                let reply = firebaseEmitter.handle(EmitRequest(framework: framework, phase: phase))
+                #expect(reply.ok == nil)
+                #expect(reply.lines == nil && reply.members == nil && reply.imports == nil)
+            }
+        }
         let noConfig = AuthEmitter(environment: [:]).handle(EmitRequest(framework: "xcuitest", phase: "setup"))
         #expect(noConfig.ok == false)
         #expect(noConfig.message?.contains(AuthHandler.configEnvironmentVariable) == true)

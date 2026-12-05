@@ -23,6 +23,26 @@ public struct EmitRequest: Decodable, Sendable {
         framework == "espresso" || framework == "compose"
     }
 
+    /// Whether the app's test context says its harness, not amoo's generated code, launches the
+    /// app: `harnessLaunchesApp` for XCUITest, a `launchWrapper` for Compose. amoo's Espresso
+    /// emitter always launches the app itself, so it never counts there.
+    public var harnessLaunchesApp: Bool {
+        guard case .object(let context) = testContext else {
+            return false
+        }
+        switch framework {
+        case "xcuitest":
+            return context["harnessLaunchesApp"] == .bool(true)
+        case "compose":
+            if case .string(let wrapper) = context["launchWrapper"] {
+                return !wrapper.trimmingCharacters(in: .whitespaces).isEmpty
+            }
+            return false
+        default:
+            return false
+        }
+    }
+
     public var platform: String?
     /// `setup`, `teardown` or `step`.
     public var phase: String

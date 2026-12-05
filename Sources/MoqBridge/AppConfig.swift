@@ -80,9 +80,90 @@ public struct AppConfig: Codable, Sendable, Equatable {
         public var launchEnvironment: [String: String]
     }
 
+    /// How tests that amoo generates for one platform reach their moqserver session.
+    public struct GeneratedTests: Codable, Sendable, Equatable {
+        /// Who opens and closes the session in a generated test.
+        public enum SessionOwner: String, Codable, Sendable {
+            /// The generated test opens one session per test, gives the app its launch keys and
+            /// closes the session in teardown.
+            case test
+            /// The app's own test harness does all of that, and the generated steps call the
+            /// client `client` names.
+            case harness
+        }
+
+        public var session: SessionOwner
+        /// A Swift or Kotlin expression for the harness's blocking `MoqClient`, scoped to the
+        /// test's session. Required with `harness`, refused with `test`.
+        public var client: String?
+
+        private enum CodingKeys: String, CodingKey, CaseIterable {
+            case session
+            case client
+        }
+
+        public init(session: SessionOwner, client: String? = nil) {
+            self.session = session
+            self.client = client
+        }
+
+        /// Refuses keys it doesn't know, so a misspelt key can't fall back to the test mode.
+        public init(from decoder: Decoder) throws {
+            let known = Set(CodingKeys.allCases.map(\.stringValue))
+            let all = try decoder.container(keyedBy: AnyKey.self)
+            if let unknown = all.allKeys.map(\.stringValue).sorted().first(where: { !known.contains($0) }) {
+                throw DecodingError.dataCorrupted(
+                    .init(
+                        codingPath: decoder.codingPath + [AnyKey(stringValue: unknown)],
+                        debugDescription: "Unknown key '\(unknown)'; expected session or client"))
+            }
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            session = try container.decode(SessionOwner.self, forKey: .session)
+            client = try container.decodeIfPresent(String.self, forKey: .client)
+        }
+
+        /// The client expression as it can precede `.method(…)`: kept as written when it is a
+        /// plain name, member or call chain, else in parentheses so the call binds to all of it.
+        public var clientReceiver: String? {
+            guard let client = client?.trimmingCharacters(in: .whitespaces) else {
+                return nil
+            }
+            let chain = /[A-Za-z_][A-Za-z0-9_]*(\(\))?(\.[A-Za-z_][A-Za-z0-9_]*(\(\))?)*/
+            return client.wholeMatch(of: chain) != nil ? client : "(\(client))"
+        }
+
+        func problems(platform: String) -> [String] {
+            let prefix = "generatedTests.\(platform)"
+            switch session {
+            case .test:
+                return client == nil ? [] : ["\(prefix).client is only for session \"harness\""]
+            case .harness:
+                guard let client = client?.trimmingCharacters(in: .whitespaces), !client.isEmpty else {
+                    return ["\(prefix).client is required with session \"harness\""]
+                }
+                if client.contains(where: \.isNewline) {
+                    return ["\(prefix).client must be one line"]
+                }
+                let first = client.split(whereSeparator: { $0.isWhitespace || $0 == "!" || $0 == "?" }).first ?? ""
+                if first == "try" || first == "await" {
+                    return [
+                        "\(prefix).client must not start with \(first): it names the harness's blocking MoqClient, and the generated steps add any try they need"
+                    ]
+                }
+                if client.hasSuffix("?") {
+                    return ["\(prefix).client must not end with ?: it must name a MoqClient, not an optional one"]
+                }
+                return []
+            }
+        }
+    }
+
     public var app: String
     public var server: Server
     public var platforms: [String: PlatformConfig]
+    /// Per platform (`ios`, `android`), who owns the session in tests amoo generates. Absent:
+    /// the generated test owns it.
+    public var generatedTests: [String: GeneratedTests]?
 
     public static func load(from url: URL) throws -> AppConfig {
         let data: Data
@@ -143,7 +224,30 @@ public struct AppConfig: Codable, Sendable, Equatable {
                 )
             }
         }
+        for (key, generated) in (generatedTests ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard Platform(rawValue: key) != nil else {
+                problems.append("generatedTests.\(key) is not one of \(Platform.allCases.map(\.rawValue))")
+                continue
+            }
+            if platforms[key] == nil {
+                problems.append("generatedTests.\(key) has no platforms.\(key) entry")
+            }
+            problems += generated.problems(platform: key)
+        }
         return problems
+    }
+
+    /// Who owns the session in tests generated for `platform`, and how they describe it.
+    public func generatedTestsMode(for platform: Platform) -> String {
+        guard let generated = generatedTests?[platform.rawValue] else {
+            return "session owned by the generated test (default)"
+        }
+        switch generated.session {
+        case .test:
+            return "session owned by the generated test"
+        case .harness:
+            return "session owned by the harness, client \(generated.client?.trimmingCharacters(in: .whitespaces) ?? "")"
+        }
     }
 
     public func platformConfig(for platform: Platform) throws -> PlatformConfig {
@@ -151,5 +255,19 @@ public struct AppConfig: Codable, Sendable, Equatable {
             throw BridgeError.platformNotConfigured(platform: platform.rawValue, app: app)
         }
         return config
+    }
+}
+
+/// A coding key for any name, to list the keys a JSON object holds.
+struct AnyKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+
+    init(stringValue: String) {
+        self.stringValue = stringValue
+    }
+
+    init?(intValue: Int) {
+        nil
     }
 }

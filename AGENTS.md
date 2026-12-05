@@ -62,6 +62,30 @@ Rules that follow from this:
      per-test launch keys are added by an `ActivityLifecycleCallback` at `Stage.PRE_ON_CREATE`, just before
      the activity's `onCreate` reads its intent. That works because instrumented tests run in the app's
      process. Kotlin needs no `requires`: the client's calls block, and a JUnit test can't suspend.
+   - An app whose own test harness opens the session sets `"generatedTests": {"ios": {"session": "harness",
+     "client": "mockServer"}, "android": {…}}` in its per-app config. Setup and teardown then write nothing
+     but `import MoqTestSupport` (Swift), and every step calls the client expression instead of `moq()`.
+     The client must be the harness's blocking `MoqClient` for this test's session. An expression that isn't a
+     plain name, member or call chain is put in parentheses, and one that starts with `try` or `await` is
+     refused. The harness then owns the rest: the launch keys, `MOQ_PORT` and admin auth, one session per test
+     (or `times` counts and parallel runs break), and stopping the app before the session closes.
+     - It needs the harness to launch the app: a test context with `harnessLaunchesApp` (XCUITest) or a
+       `launchWrapper` (Compose). Every phase refuses it otherwise, steps included, since amoo's
+       `--allow-incomplete` drops a refused setup silently. Espresso always refuses it, because amoo's Views
+       test launches the app itself.
+     - A flow step that came before the launch (a one-shot `select_variant`) runs after the harness has
+       launched the app: inside `launchApp { }`, or after `super.setUp()`.
+     - Without a `generatedTests.ios` entry, an XCUITest context with `harnessLaunchesApp` is refused at
+       setup, because launch keys set there may come after the harness's launch. `"session": "test"` keeps
+       the old setup anyway. Compose has no such check: the lifecycle callback should reach a wrapper's launch
+       too (not run yet), but a harness that also opens a session then has two.
+     - `amoo-ext-moq config check` prints each platform's mode. An entry refuses unknown keys, a platform
+       missing from `platforms`, and a client ending in `?`. A misspelt `generatedTests` key itself is
+       ignored like any other unknown top-level key, which leaves the test mode on. macOS XCUITest uses the
+       `ios` entry, as its setup uses the `ios` platform.
+     - Every phase repeats the setup's check for a missing iOS entry, for the same `--allow-incomplete` reason.
+     Checked with amoo `d0ecef0`: `generate test` from the `token-refresh` flows with a base class
+     (`harnessOwnsApp`), on both platforms. Not compiled against a real harness yet.
    - moqserver's request assertions are frozen (server `6b6c130`, clients `5b2ecf7`): `POST /_admin/requests/query`,
      `POST /_admin/requests/mark`, and `times` on the variant route. Specs: its `docs/ADMIN_API.md` ("Request
      queries"), `server/MoqTestSupport/README.md` and `clients/kotlin/README.md`.
@@ -177,12 +201,15 @@ Rules that follow from this:
        neither a JUnit test nor amoo's Kotlin setup can suspend. The config is found through the flow variables
        `auth_config` and `moq_config`, then `AMOO_EXT_AUTH_CONFIG`. In Kotlin the launch keys reach the app the
        way the moq extension's do, and `baseURL`'s loopback host becomes `10.0.2.2`, the development machine
-       as an Android emulator reaches it. The `firebase-emulator` provider answers `ok: false`.
+       as an Android emulator reaches it. The `firebase-emulator` provider writes nothing for setup and
+       teardown, and answers `ok: false` for its steps. An app keeps their equivalent in its own emulator
+       helper until amoo can bind a step to it.
 3. **Per-app config**, a JSON file kept in the app's repo (`examples/moq.json` shows the format): how to start or
    attach moqserver, admin auth by reference, launch-env keys for base URL and session, sign-in profile, id catalog
    and test target locations. Today it holds the server (port, admin host, readiness path, admin auth by env var
    name) and per-platform launch keys; values may use `{{baseURL}}` (built from the platform's `appHost`, e.g.
-   `10.0.2.2` on an Android emulator) and `{{sessionId}}`. Add the other fields with the steps that use them.
+   `10.0.2.2` on an Android emulator) and `{{sessionId}}`. `generatedTests` (piece 1) says who owns the session
+   in generated tests. Add the other fields with the steps that use them.
 4. **The agent and lean skills**, packaged as a plugin. Discovery once; anything repeatable becomes an amoo flow that
    runs on the CLI at no model cost.
    - The plugin is `plugins/ui-test-agent/` (version `0.1.0`), listed by `.claude-plugin/marketplace.json` at the
