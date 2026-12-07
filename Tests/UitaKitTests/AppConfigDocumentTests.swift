@@ -97,6 +97,43 @@ struct AppConfigDocumentTests {
         #expect(AppConfigDocument.problems(at: url) == [])
     }
 
+    @Test("A step that changes a shared emulator account is an error; one on the run's own account passes")
+    func sharedAccountChanged() throws {
+        let url = try write(
+            #"{"auth": {"provider": "firebase-emulator", "projectId": "p", "runAccounts": [{"name": "deleted", "password": "secret123"}]}}"#)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let flow = try JSONDecoder().decode(
+            Flow.self,
+            from: Data(
+                #"""
+                {"vars": {"auth_config": "\#(url.path)"}, "steps": [
+                  {"tool": "auth.delete_user", "arguments": {"email": "${deleted_email}"}},
+                  {"tool": "auth.disable_user", "arguments": {"email": "user@example.com"}}]}
+                """#.utf8))
+        let findings = FlowLinter().lint(flow).filter { $0.rule == "shared-account-changed" }
+        #expect(findings.map(\.step) == [2])
+        #expect(findings.first?.message.contains("${deleted_email}") == true)
+    }
+
+    @Test("On a backend, only a config without a sessionHeader makes account changes shared")
+    func sharedBackend() throws {
+        let routes = #""provider": "test-routes", "baseURL": "http://127.0.0.1:8081", "routes": {"disable_user": {"method": "PUT", "path": "/a/{email}"}}"#
+        let withSessions = try write(#"{"auth": {\#(routes), "sessionHeader": "X-Test-Session"}}"#)
+        let shared = try write(#"{"auth": {\#(routes)}}"#)
+        defer {
+            try? FileManager.default.removeItem(at: withSessions)
+            try? FileManager.default.removeItem(at: shared)
+        }
+        for (url, expected) in [(withSessions, 0), (shared, 1)] {
+            let flow = try JSONDecoder().decode(
+                Flow.self,
+                from: Data(
+                    #"{"vars": {"auth_config": "\#(url.path)"}, "steps": [{"tool": "auth.disable_user", "arguments": {"email": "a@example.com"}}]}"#
+                        .utf8))
+            #expect(FlowLinter().lint(flow).filter { $0.rule == "shared-account-changed" }.count == expected)
+        }
+    }
+
     @Test("lint reports config-invalid once for a file both variables name")
     func lintRule() throws {
         let example = try String(contentsOf: Self.root.appending(path: "examples/moq.json"), encoding: .utf8)

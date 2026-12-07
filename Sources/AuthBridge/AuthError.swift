@@ -56,9 +56,9 @@ public enum AuthError: Error, Equatable, LocalizedError {
         case .accountMismatch(let email, let fields):
             "The auth emulator's account \(email) differs from its auth.accounts entry in \(fields.joined(separator: ", ")). Delete the account in the emulator, or restart the emulator, and the next run creates it as declared"
         case .accountNotCreated(let email, let reason):
-            "Could not create the declared account \(email): \(reason)"
+            "Could not create the account \(email): \(reason)"
         case .accountHeld(let email, let holds):
-            "Another run on this Mac changed \(email) and hasn't put it back yet. Give each flow that deletes or disables an account an account of its own, or run those flows one at a time. Holds are files in \(holds); one whose amoo run has ended is cleared on its own"
+            "Another run on this Mac changed \(email) and hasn't put it back yet. Have the flow act on an account each run creates for itself (auth.runAccounts), or run it one at a time. Holds are files in \(holds); one whose amoo run has ended is cleared on its own"
         case .holdNotTaken(let reason):
             "Could not record that this run changes the account: \(reason)"
         }

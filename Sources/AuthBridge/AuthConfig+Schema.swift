@@ -41,6 +41,12 @@ extension AuthConfig: ConfigSchemaDescribed {
                     ConfigSchema.Property(
                         key.rawValue,
                         .array(DeclaredAccount.configSchema, "firebase-emulator: accounts flow_start creates when they are missing."))
+                case .runAccounts:
+                    ConfigSchema.Property(
+                        key.rawValue,
+                        .array(
+                            RunAccount.configSchema,
+                            "firebase-emulator: accounts each run creates for itself, for steps that change or delete an account."))
                 }
             },
             "Where the flow's account steps act (amoo-ext-auth).")
@@ -75,6 +81,27 @@ extension AuthConfig.Route: ConfigSchemaDescribed {
                 }
             },
             "One backend route.")
+    }
+}
+
+extension AuthConfig.RunAccount: ConfigSchemaDescribed {
+    public static var configSchema: ConfigSchema {
+        .object(
+            CodingKeys.allCases.map { key in
+                switch key {
+                case .name:
+                    ConfigSchema.Property(
+                        key.rawValue,
+                        .string("Lowercase letters, digits and _; the flow gets <name>_email and <name>_password."),
+                        required: true)
+                case .password:
+                    ConfigSchema.Property(key.rawValue, .string("At least 6 characters, the emulator's minimum."), required: true)
+                case .claims:
+                    ConfigSchema.Property(
+                        key.rawValue, .map(.any("A claim value."), "Custom claims, set as the account's custom attributes."))
+                }
+            },
+            "An account each run creates for itself at flow start, with a fresh email.")
     }
 }
 

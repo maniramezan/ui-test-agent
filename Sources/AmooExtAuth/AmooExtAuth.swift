@@ -12,8 +12,10 @@ struct AmooExtAuth: AsyncParsableCommand {
             amoo runs describe, flow_start, step and flow_end for auth.* flow steps, with one JSON \
             request on stdin and one JSON reply on stdout (amoo's flow-extension protocol 1). \
             Steps: \(AuthHandler.steps.map { "auth.\($0)" }.joined(separator: ", ")), each taking {email}. \
-            flow_end puts every changed account back. Providers: the Firebase Auth emulator, whose \
-            declared auth.accounts flow_start creates when missing, or the app backend's own test \
+            flow_end puts back every shared account a step changed. Providers: the Firebase Auth \
+            emulator, whose declared auth.accounts flow_start creates when missing and whose \
+            auth.runAccounts it creates afresh for each run (as the flow variables <name>_email and \
+            <name>_password; nothing deletes them), or the app backend's own test \
             routes (test-routes), which can also give each run a session of its own on the backend. \
             emit writes XCUITest, Espresso and Compose code for test-routes, and a step's call to the \
             app's own helper wherever auth.generatedTests has a template for it. Anonymous \

@@ -115,6 +115,36 @@
           "description" : "test-routes: a route per step name, plus release.",
           "type" : "object"
         },
+        "runAccounts" : {
+          "description" : "firebase-emulator: accounts each run creates for itself, for steps that change or delete an account.",
+          "items" : {
+            "additionalProperties" : false,
+            "description" : "An account each run creates for itself at flow start, with a fresh email.",
+            "properties" : {
+              "claims" : {
+                "additionalProperties" : {
+                  "description" : "A claim value."
+                },
+                "description" : "Custom claims, set as the account's custom attributes.",
+                "type" : "object"
+              },
+              "name" : {
+                "description" : "Lowercase letters, digits and _; the flow gets <name>_email and <name>_password.",
+                "type" : "string"
+              },
+              "password" : {
+                "description" : "At least 6 characters, the emulator's minimum.",
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "name",
+              "password"
+            ],
+            "type" : "object"
+          },
+          "type" : "array"
+        },
         "sessionHeader" : {
           "description" : "test-routes: the header that names a run's own data set on the backend.",
           "type" : "string"

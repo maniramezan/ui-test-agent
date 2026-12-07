@@ -1,3 +1,4 @@
+import AuthBridge
 import ExtensionKit
 import Foundation
 import OSLog
@@ -65,6 +66,7 @@ public struct FlowLinter: Sendable {
         findings += sessionReached(flow)
         findings += extensionsStarted(flow)
         findings += configFiles(flow)
+        findings += sharedAccounts(flow)
         findings += marks(flow)
         findings += endpointKeys(flow)
         findings += unknownArguments(flow)
@@ -175,6 +177,51 @@ public struct FlowLinter: Sendable {
             }
         }
         return findings
+    }
+
+    /// A step that changes an account another run can also use makes parallel runs of the flow,
+    /// `uita repeat` on several runtimes included, fail or undo each other. On the emulator each
+    /// run creates its own (`runAccounts`); a backend keeps runs apart with a `sessionHeader`.
+    private func sharedAccounts(_ flow: Flow) -> [Finding] {
+        let changing = flow.steps.enumerated().filter { $0.element.extensionPrefix == "auth" }
+        guard !changing.isEmpty, let config = authConfig(flow) else {
+            return []
+        }
+        switch config.provider {
+        case .testRoutes:
+            guard config.sessionHeader == nil else {
+                return []
+            }
+            return changing.map {
+                Finding(
+                    rule: "shared-account-changed", severity: .error, step: $0.offset + 1,
+                    message: "auth.\($0.element.localTool) changes an account in data every run shares: the config's auth section has no sessionHeader, so parallel runs of this flow collide. Give the backend one data set per run.")
+            }
+        case .firebaseEmulator:
+            let own = Set((config.runAccounts ?? []).map { "${\($0.emailVariable)}" })
+            return changing.compactMap { item in
+                guard case .string(let email) = item.element.arguments?["email"], !own.contains(email) else {
+                    return nil
+                }
+                let names = own.sorted().joined(separator: ", ")
+                return Finding(
+                    rule: "shared-account-changed", severity: .error, step: item.offset + 1,
+                    message: "auth.\(item.element.localTool) changes \(email), which other runs can use too, so parallel runs of this flow collide. Act on an account the run creates for itself: add it to auth.runAccounts and pass its email variable"
+                        + (names.isEmpty ? "." : " (\(names))."))
+            }
+        }
+    }
+
+    /// The auth section the extension would read: `auth_config`, else `moq_config`.
+    private func authConfig(_ flow: Flow) -> AuthConfig? {
+        for name in ["auth_config", "moq_config"] {
+            guard let raw = flow.vars?[name], let path = flow.resolved(raw) else {
+                continue
+            }
+            let full = path.hasPrefix("/") ? path : workingDirectory.appending(path: path).standardizedFileURL.path
+            return try? AuthConfig.load(from: URL(filePath: full))
+        }
+        return nil
     }
 
     /// A `since` that names no earlier mark fails at run time, after the device work is done.

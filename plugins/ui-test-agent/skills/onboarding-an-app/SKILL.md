@@ -89,7 +89,9 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
 - `auth`: for account steps and backend sessions. `test-routes` calls the backend's own test routes
   on this machine; with `sessionHeader` each run gets its own data set. `firebase-emulator` acts on a
   running Firebase Auth emulator; its `accounts` (`email`, `password`, `claims`) are created at
-  `flow_start` when missing.
+  `flow_start` when missing, for signing in. An account a flow changes or deletes goes in
+  `runAccounts` (`name`, `password`, `claims`): each run creates its own and the flow gets
+  `${<name>_email}` and `${<name>_password}`. Nothing deletes them; restart the emulator to clear them.
 - Optional, when generated tests go into a test target with its own base class: `generatedTests`
   (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session) and
   `auth.generatedTests` (a call to the app's own helper per `auth.*` step).

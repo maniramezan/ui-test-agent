@@ -62,6 +62,38 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         }
     }
 
+    /// An account each run creates for itself at flow start (`firebase-emulator` only), so a flow
+    /// that changes or deletes an account never shares one with a parallel run. The flow gets its
+    /// email and password as the variables `<name>_email` and `<name>_password`. Nothing deletes
+    /// it afterwards; clearing the emulator is up to whoever runs it.
+    public struct RunAccount: Codable, Sendable, Equatable {
+        public var name: String
+        public var password: String
+        /// Custom claims, set as the account's custom attributes.
+        public var claims: [String: JSONValue]?
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case name
+            case password
+            case claims
+        }
+
+        public init(name: String, password: String, claims: [String: JSONValue]? = nil) {
+            self.name = name
+            self.password = password
+            self.claims = claims
+        }
+
+        public var emailVariable: String { "\(name)_email" }
+        public var passwordVariable: String { "\(name)_password" }
+
+        /// A fresh address per run, on a domain reserved for tests. The emulator lowercases it.
+        func email(run: String) -> String {
+            let suffix = run.lowercased().filter { ($0.isLetter || $0.isNumber) && $0.isASCII }
+            return "\(name.replacingOccurrences(of: "_", with: "-"))-\(suffix)@\(AuthConfig.runAccountDomain)"
+        }
+    }
+
     public var provider: Provider
     /// `firebase-emulator`: `host:port` of the emulator as this Mac reaches it. Falls back to
     /// `FIREBASE_AUTH_EMULATOR_HOST`.
@@ -85,6 +117,8 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     public var generatedTests: [String: [String: String]]?
     /// `firebase-emulator`: accounts flow_start creates when they are missing.
     public var accounts: [DeclaredAccount]?
+    /// `firebase-emulator`: accounts each run creates for itself.
+    public var runAccounts: [RunAccount]?
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case provider
@@ -96,8 +130,11 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         case routes
         case generatedTests
         case accounts
+        case runAccounts
     }
 
+    /// Where per-run accounts get their addresses: `.test` is reserved, so none can be real.
+    public static let runAccountDomain = "example.test"
     public static let hostEnvironmentVariable = "FIREBASE_AUTH_EMULATOR_HOST"
     public static let releaseRoute = "release"
     static let methods: Set<String> = ["GET", "POST", "PUT", "PATCH", "DELETE"]
@@ -112,7 +149,8 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         launchEnvironment: [String: String]? = nil,
         routes: [String: Route]? = nil,
         generatedTests: [String: [String: String]]? = nil,
-        accounts: [DeclaredAccount]? = nil
+        accounts: [DeclaredAccount]? = nil,
+        runAccounts: [RunAccount]? = nil
     ) {
         self.provider = provider
         self.host = host
@@ -123,6 +161,7 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         self.routes = routes
         self.generatedTests = generatedTests
         self.accounts = accounts
+        self.runAccounts = runAccounts
     }
 
     private struct File: Decodable {
@@ -166,7 +205,7 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         case .testRoutes:
             providerProblem = testRoutesProblem
         }
-        return providerProblem ?? generatedTestsProblem ?? accountsProblem
+        return providerProblem ?? generatedTestsProblem ?? accountsProblem ?? runAccountsProblem
     }
 
     /// The arguments each step's template must use: all of them, so a template can't act on
@@ -222,6 +261,33 @@ public struct AuthConfig: Codable, Sendable, Equatable {
                 return "\(prefix).email is declared twice"
             }
             // The emulator's own minimum; it answers WEAK_PASSWORD below it.
+            guard account.password.count >= 6 else {
+                return "\(prefix).password must have at least 6 characters"
+            }
+        }
+        return nil
+    }
+
+    private var runAccountsProblem: String? {
+        guard let runAccounts, !runAccounts.isEmpty else {
+            return nil
+        }
+        guard provider == .firebaseEmulator else {
+            return "auth.runAccounts are only created on the firebase-emulator provider"
+        }
+        var seen: Set<String> = []
+        for (index, account) in runAccounts.enumerated() {
+            let prefix = "auth.runAccounts[\(index)]"
+            guard account.name.wholeMatch(of: /[a-z][a-z0-9_]*/) != nil else {
+                return "\(prefix).name must be lowercase letters, digits and _, starting with a letter: it names the variables \(account.emailVariable) and \(account.passwordVariable)"
+            }
+            // The run id adds 33 characters, and an email's local part holds 64.
+            guard account.name.count <= 30 else {
+                return "\(prefix).name must have at most 30 characters"
+            }
+            guard seen.insert(account.name).inserted else {
+                return "\(prefix).name is declared twice"
+            }
             guard account.password.count >= 6 else {
                 return "\(prefix).password must have at least 6 characters"
             }

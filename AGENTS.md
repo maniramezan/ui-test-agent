@@ -186,7 +186,22 @@ Rules that follow from this:
      case. Only a run that starts the auth extension creates them, so a flow that finds the config through
      `moq_config` alone declares `"extensions": ["auth"]`, and generated tests create none. The emulator
      lowercases an email at sign-up and looks one up ignoring case.
-   - Account holds keep parallel runs on one emulator from undoing each other. Before a step changes an account,
+   - Per-run accounts (`firebase-emulator` only): `"runAccounts": [{"name", "password", "claims"?}]` in the auth
+     section. Every run that starts the auth extension creates each entry, used or not, with a fresh email:
+     `<name>-<run id>@example.test`, `_` in the name written as `-` and the run id's letters and digits only (`.test`
+     is reserved, so none is real). It sets the claims and returns `<name>_email` and `<name>_password` as flow variables (amoo's
+     reply `vars`). A flow that changes or deletes an account acts on `${<name>_email}`, so parallel runs, `uita
+     repeat` on several runtimes included, never share one. Steps on a run's own account take no hold and record
+     nothing to restore, and nothing deletes the account afterwards: clearing the emulator (a restart) is up to
+     whoever runs it, by the user's decision. A name is lowercase letters, digits and `_`, at most 30 characters. The
+     variables replace flow variables of the same name, so pick names no flow uses for anything else; a flow that
+     uses them declares them empty in `vars` (`"deleted_email": ""`), which keeps amoo's `flow check` quiet. A creation that fails
+     fails `flow_start` with the email. Checked through amoo on the emulator: four parallel runs of one flow that
+     disables then deletes `${deleted_email}` each got their own account and passed. A generated test doesn't get
+     these variables, and amoo refuses to generate from a flow that uses one without a value, so such a flow has
+     no generated test until amoo binds flow variables to expressions (requested).
+   - Account holds keep parallel runs on one emulator from undoing each other on a shared account (lint refuses a
+     step that changes one, so holds catch only a flow that skipped lint). Before a step changes a shared account,
      the run takes a hold: a file under `${XDG_STATE_HOME:-~/.local/state}/uita/auth-holds/`, one per emulator,
      project and email (loopback spellings of the host and the email's case don't matter), naming the run and
      amoo's process by pid and start time (amoo is the parent of every verb; checked with a probe extension).
@@ -329,6 +344,9 @@ Rules that follow from this:
      - `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`
        entry starts that extension.
      - `config-missing`: a config variable's path doesn't exist.
+     - `shared-account-changed`: an `auth.*` step changes an account other runs can use: on the emulator, any
+       `email` but a `runAccounts` entry's `${<name>_email}`; on a backend, any step when the auth section has
+       no `sessionHeader`. Parallel runs of such a flow collide.
      - `config-invalid`: the config has an unknown key, or a problem either extension would refuse at start.
        Both sections are checked, whichever extensions the flow uses; a file both variables name is checked
        once.

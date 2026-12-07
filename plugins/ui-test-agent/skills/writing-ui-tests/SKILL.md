@@ -40,6 +40,12 @@ case, also load `mocking-with-moqserver`.
   Mocked: set `moq_config` in `vars`, and `moq_port` on the command line (`--var moq_port=<port>`).
   A flow's top level takes only amoo's own keys (`platform`, `vars`, `extensions`, `steps`,
   `terminate_app_at_end`, `dismiss_system_dialogs`, …); amoo refuses any other key.
+- An `auth.*` step (disable, enable, delete, revoke) acts only on an account no other run uses: on
+  the emulator, `${<name>_email}` of a `runAccounts` entry in the auth config, signed in with
+  `${<name>_password}`; on a backend, one whose config has a `sessionHeader`. `uita lint` refuses
+  anything else (`shared-account-changed`): `uita repeat` runs copies of the flow at once. Declare
+  the variables empty in `vars` (`"deleted_email": ""`, `"deleted_password": ""`); the run fills them.
+  Such a flow gets no generated test yet: report that as a `tool` finding, never a fixture value.
 - Sign-in: a test account that exists only in a backend on this machine or in the mock bundle (seed
   data, fixtures) goes in `vars` (`email`, `password`) and is typed with `fill_field`, so the flow and
   its generated test run unattended. An account on any shared or real system never goes in a flow:
