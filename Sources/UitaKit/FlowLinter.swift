@@ -60,7 +60,44 @@ public struct FlowLinter: Sendable {
         self.fileExists = fileExists
     }
 
+    /// Every finding for one flow file: uita's rules, run on the steps a run takes (with each
+    /// `call` expanded by amoo), and amoo's own check.
+    /// - Parameters:
+    ///   - amoo: `amoo flow check`'s answer for the same file and `--var` arguments.
+    ///   - path: the flow's file, which called flows are relative to.
+    public func findings(for flow: Flow, at path: String, amoo: AmooFlowCheck.Result) async -> [Finding] {
+        var target = flow
+        if !flow.callSteps.isEmpty {
+            guard let expanded = amoo.expanding(flow, at: path) else {
+                return Self.merged(lint(flow), with: amoo.findings)
+            }
+            target = expanded
+        }
+        let values = await ArgumentValueCheck.findings(target.withoutVariables(runTimeVariables(target)))
+        return Self.merged(Self.merged(lint(target), with: values), with: amoo.findings)
+    }
+
+    /// Variables that get their value only when the run starts: the email and password the auth
+    /// extension returns for each of the config's `runAccounts`. A flow declares them empty in
+    /// `vars` to keep amoo's flow check quiet, so that empty value says nothing about the run.
+    public func runTimeVariables(_ flow: Flow) -> Set<String> {
+        guard let config = authConfig(flow) else {
+            return []
+        }
+        return Set((config.runAccounts ?? []).flatMap { [$0.emailVariable, $0.passwordVariable] })
+    }
+
     public func lint(_ flow: Flow) -> [Finding] {
+        // The rules below need every step the run takes; on a caller's steps alone they would be
+        // wrong both ways.
+        if let first = flow.callSteps.first {
+            Self.logger.infoPublic("Skipped a flow with call steps amoo didn't expand")
+            return [
+                Finding(
+                    rule: "call-not-expanded", severity: .warning, step: first,
+                    message: "uita's own rules didn't check this flow: " + AmooFlowCheck.notExpanded("it"))
+            ]
+        }
         var findings: [Finding] = []
         findings += appLifetime(flow)
         findings += sessionReached(flow)

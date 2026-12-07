@@ -162,7 +162,13 @@ public struct FaultRunner: Sendable {
         let faults = try Self.validated(faults: faults)
         var seen: Set<String> = []
         let flows = flows.filter { seen.insert($0).inserted }
-        let (names, platform) = try Self.check(flows: flows, variable: variable)
+        let expander = AmooFlowCheck(runner: runner, amoo: amoo)
+        var loaded: [String: Flow] = [:]
+        for path in flows {
+            loaded[path] = try await expander.load(
+                flowAt: path, extraArguments: Flow.variableArguments(extraArguments))
+        }
+        let (names, platform) = try Self.check(flows: flows, variable: variable, loaded: loaded)
         let runtimes = try await Runtime.resolve(runtimes, runner: runner, amoo: amoo)
         if let platform, let other = runtimes.first(where: { $0.platform != nil && $0.platform != platform }) {
             throw UitaError.invalidOption(
@@ -248,7 +254,11 @@ public struct FaultRunner: Sendable {
     /// Loads every flow before any run, so a mistake costs no device time.
     /// - Returns: each flow's directory name (its folder and file name, without `.amoo.json`),
     ///   and the flows' platform when they name one.
-    static func check(flows: [String], variable: String) throws -> (names: [String: String], platform: String?) {
+    /// - Parameter loaded: flows already read, by path, with their calls expanded; any other path
+    ///   is read from its file.
+    static func check(
+        flows: [String], variable: String, loaded: [String: Flow] = [:]
+    ) throws -> (names: [String: String], platform: String?) {
         guard !flows.isEmpty else {
             throw UitaError.invalidOption(name: "flows", reason: "give at least one")
         }
@@ -256,7 +266,7 @@ public struct FaultRunner: Sendable {
         var names: [String: String] = [:]
         var taken: Set<String> = []
         for path in flows {
-            let flow = try Flow.load(from: URL(filePath: path))
+            let flow = try loaded[path] ?? Flow.load(from: URL(filePath: path))
             guard flow.launchesWith(variable: variable) else {
                 throw UitaError.invalidOption(
                     name: "flows",

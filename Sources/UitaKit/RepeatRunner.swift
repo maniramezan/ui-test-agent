@@ -208,7 +208,10 @@ public struct RepeatRunner: Sendable {
         guard runs > 0 else {
             throw UitaError.invalidOption(name: "runs", reason: "must be at least 1")
         }
-        if expectSystemDialog, !(try Flow.load(from: URL(filePath: flow)).answersSystemDialogs) {
+        if expectSystemDialog,
+            !(try await AmooFlowCheck(runner: runner, amoo: amoo)
+                .load(flowAt: flow, extraArguments: Flow.variableArguments(extraArguments)).answersSystemDialogs)
+        {
             Self.logger.infoPublic("Refused a flow that never answers system dialogs")
             throw UitaError.invalidOption(
                 name: "expect-system-dialog",

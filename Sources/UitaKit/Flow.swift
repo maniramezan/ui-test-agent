@@ -142,6 +142,24 @@ public struct Flow: Decodable, Sendable, Equatable {
         return output + rest
     }
 
+    /// Only the `--var name=value` pairs of an amoo command line, for a command such as `flow
+    /// check` that takes no device or runtime arguments.
+    public static func variableArguments(_ arguments: [String]) -> [String] {
+        var kept: [String] = []
+        var index = arguments.startIndex
+        while index < arguments.endIndex {
+            let argument = arguments[index]
+            if argument == "--var", arguments.index(after: index) < arguments.endIndex {
+                index = arguments.index(after: index)
+                kept += ["--var", arguments[index]]
+            } else if argument.hasPrefix("--var=") {
+                kept.append(argument)
+            }
+            index = arguments.index(after: index)
+        }
+        return kept
+    }
+
     /// The flow with `--var name=value` pairs from an amoo command line laid over its `vars`, as a
     /// run lays them.
     public func overriding(with arguments: [String]) -> Flow {
@@ -163,6 +181,28 @@ public struct Flow: Decodable, Sendable, Equatable {
             }
             index = arguments.index(after: index)
         }
+        return copy
+    }
+
+    /// The 1-based numbers of amoo's `call` steps (amoo `64f59c7`), which amoo replaces with the
+    /// called flow's steps when it loads this one.
+    public var callSteps: [Int] {
+        steps.indices.filter { steps[$0].tool == "call" }.map { $0 + 1 }
+    }
+
+    /// The flow with `names` taken out of its `vars`, so a `${name}` among them counts as known
+    /// only at run time.
+    public func withoutVariables(_ names: Set<String>) -> Flow {
+        var copy = self
+        copy.vars = vars?.filter { !names.contains($0.key) }
+        return copy
+    }
+
+    /// The flow with other steps, such as amoo's expansion of its calls; its top-level settings
+    /// and `vars` stay.
+    public func replacingSteps(with steps: [Step]) -> Flow {
+        var copy = self
+        copy.steps = steps
         return copy
     }
 

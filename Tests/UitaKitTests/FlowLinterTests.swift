@@ -37,6 +37,116 @@ struct FlowLinterTests {
         }
         """
 
+    static let caller = """
+        {
+          "platform": "ios",
+          "vars": {"moq_config": "moq.json"},
+          "steps": [
+            {"tool": "call", "arguments": {"flow": "lib/sign-in.amoo.json"}},
+            {"tool": "moq.assert_request", "arguments": {"endpoint": "GET /v1/tasks", "since": "signed-in"}}
+          ]
+        }
+        """
+
+    @Test("A flow with a call step amoo didn't expand gets one warning instead of rules that can't see the called steps")
+    func unexpandedCall() async throws {
+        let findings = await FlowLinter(endpoints: Self.endpoints, workingDirectory: URL(filePath: "/work"))
+            .findings(for: try flow(Self.caller), at: "/work/caller.amoo.json", amoo: .init(findings: []))
+        #expect(findings.map(\.rule) == ["call-not-expanded"])
+        #expect(findings.first?.severity == .warning)
+        #expect(findings.first?.step == 1)
+    }
+
+    @Test("uita's rules run on the steps amoo expanded, numbered as amoo numbers them")
+    func expandedCall() async throws {
+        let expanded: [Flow.Step] = [
+            .init(tool: "device_launch_app", arguments: ["app_id": .string("com.example.app")]),
+            .init(tool: "moq.assert_session_reached", arguments: [:]),
+            .init(tool: "moq.mark", arguments: ["name": .string("signed-in")]),
+            .init(tool: "moq.assert_request", arguments: ["endpoint": .string("GET /v1/tasks"), "since": .string("signed-in")]),
+            .init(tool: "moq.assert_request", arguments: ["endpoint": .string("GET /v1/nowhere")]),
+        ]
+        let linter = FlowLinter(
+            endpoints: Self.endpoints, workingDirectory: URL(filePath: "/work"), fileExists: { $0 == "/work/moq.json" })
+        let findings = await linter.findings(
+            for: try flow(Self.caller), at: "/work/caller.amoo.json",
+            amoo: .init(findings: [Finding(rule: "amoo-check", severity: .warning, step: 2, message: "m")], expandedSteps: expanded))
+        #expect(findings.map(\.rule).sorted() == ["amoo-check", "terminate-app-at-end", "unknown-endpoint"])
+        #expect(findings.first { $0.rule == "unknown-endpoint" }?.step == 5)
+    }
+
+    @Test("amoo's expanded steps are read from flow check")
+    func readsExpanded() async throws {
+        let result = try await AmooFlowCheck(runner: FlowCheckStub()).check(flowAt: "caller.amoo.json")
+        #expect(result.expandedSteps?.map(\.tool) == ["device_launch_app", "moq.assert_session_reached"])
+        #expect(result.expandedSteps?.last?.name == "Signed in")
+        #expect(try await AmooFlowCheck(runner: FlowCheckStub()).check(flowAt: "good.amoo.json").expandedSteps == nil)
+    }
+
+    @Test("A run account's variables, declared empty in vars, are known only at run time")
+    func runAccountVariables() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "lint-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(
+            #"{"auth": {"provider": "firebase-emulator", "projectId": "demo-example", "runAccounts": [{"name": "own", "password": "secret123"}]}}"#
+                .utf8
+        ).write(to: folder.appending(path: "auth.json"))
+        let flow = try flow(
+            """
+            {
+              "platform": "ios",
+              "vars": {"auth_config": "auth.json", "own_email": "", "own_password": "", "blank": ""},
+              "steps": [
+                {"tool": "auth.delete_user", "arguments": {"email": "${own_email}"}},
+                {"tool": "auth.disable_user", "arguments": {"email": "${blank}"}}
+              ]
+            }
+            """)
+        let linter = FlowLinter(workingDirectory: folder)
+        #expect(linter.runTimeVariables(flow) == ["own_email", "own_password"])
+        let findings = await linter.findings(for: flow, at: folder.appending(path: "f.amoo.json").path, amoo: .init(findings: []))
+        #expect(findings.filter { $0.rule == "invalid-argument" }.map(\.step) == [2])
+    }
+
+    @Test("load reads a flow without calls itself, expands one with calls, and stops when amoo can't expand it")
+    func load() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "load-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appending(path: "lib"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func write(_ name: String, _ json: String) throws -> String {
+            let url = folder.appending(path: name)
+            try Data(json.utf8).write(to: url)
+            return url.path
+        }
+        _ = try write("lib/sign-in.amoo.json", #"{"platform": "ios", "extensions": ["moq"], "steps": []}"#)
+        let plain = try write("plain.amoo.json", #"{"platform": "ios", "steps": [{"tool": "wait_for", "arguments": {"id": "a"}}]}"#)
+        let caller = try write(
+            "caller.amoo.json",
+            #"{"platform": "ios", "extensions": ["auth"], "steps": [{"tool": "call", "arguments": {"flow": "lib/sign-in.amoo.json"}}]}"#)
+        let broken = try write(
+            "broken.amoo.json", #"{"platform": "ios", "steps": [{"tool": "call", "arguments": {"flow": "lib/missing.amoo.json"}}]}"#)
+        let check = AmooFlowCheck(runner: FlowCheckStub())
+        #expect(try await check.load(flowAt: plain).steps.map(\.tool) == ["wait_for"])
+        let expanded = try await check.load(flowAt: caller)
+        #expect(expanded.steps.map(\.tool) == ["device_launch_app", "moq.assert_session_reached"])
+        #expect(expanded.extensions == ["auth", "moq"])
+        do {
+            _ = try await check.load(flowAt: broken)
+            Issue.record("expected a call amoo can't expand to stop the command")
+        } catch UitaError.toolFailed(_, let reason) {
+            #expect(reason.contains("no expanded flow"))
+            #expect(reason.contains("(invalid_call)"))
+        }
+    }
+
+    @Test("Only --var pairs go to flow check")
+    func variableArguments() {
+        #expect(
+            Flow.variableArguments(["--device", "d", "--var", "a=1", "--port", "9", "--var=b=2", "--var"])
+                == ["--var", "a=1", "--var=b=2"])
+    }
+
     @Test("A flow that follows the rules has no findings")
     func clean() throws {
         #expect(try lint(Self.good) == [])
@@ -310,6 +420,12 @@ private struct FlowCheckStub: CommandRunner {
             return CommandResult(status: 1, output: Data(report.utf8))
         case "good.amoo.json":
             return CommandResult(status: 0, output: Data(#"{"ok": true, "flow": "good.amoo.json", "findings": []}"#.utf8))
+        case "broken.amoo.json":
+            let report = #"{"ok": false, "flow": "broken.amoo.json", "findings": [{"severity": "error", "code": "invalid_call", "step": 1, "message": "Called flow not found."}]}"#
+            return CommandResult(status: 1, output: Data(report.utf8))
+        case "caller.amoo.json":
+            let report = #"{"ok": true, "flow": "caller.amoo.json", "findings": [], "expanded": {"platform": "ios", "vars": {}, "groups": [{"index": 0, "name": "sign-in", "path": "sign-in", "flow": "lib/sign-in.amoo.json", "with": {}, "defaults": {}}], "steps": [{"step": 1, "tool": "device_launch_app", "arguments": {"app_id": "com.example.app"}, "group": "sign-in", "groups": [0]}, {"step": 2, "name": "Signed in", "tool": "moq.assert_session_reached", "arguments": {"timeout_ms": 5000}}]}}"#
+            return CommandResult(status: 0, output: Data(report.utf8))
         case "garbled":
             return CommandResult(status: 0, output: Data("not json".utf8))
         case "missing-amoo":

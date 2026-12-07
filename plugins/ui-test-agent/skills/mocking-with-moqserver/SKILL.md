@@ -93,7 +93,7 @@ A claim key needs the claim under the `jwt-claims` add-on's `trace_claims`.
 Prefer checking the request over checking the screen when the bug would be invisible: a dropped
 header that a retry papers over, or a filter the app shows but doesn't send.
 
-`uita coverage <flows> --bundle <bundle>` lists the variants no flow selects and the endpoints no
+`uita coverage <flows> --bundle <bundle> --amoo <amoo>` lists the variants no flow selects and the endpoints no
 `moq.assert_request` checks. Read it before adding a variant, and before claiming a state is covered.
 It doesn't judge variants the server picks by request match or call count, nor what a scenario
 selects: check those with `moq.assert_request` on the request that should get them.

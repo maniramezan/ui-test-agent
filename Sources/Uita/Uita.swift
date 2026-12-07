@@ -100,24 +100,26 @@ struct Uita: AsyncParsableCommand {
             }
             let (flows, amooArguments) = Uita.split(flows, commandLine: CommandLine.arguments)
             let linter = FlowLinter(endpoints: endpoints)
-            var byFlow: [String: [Finding]] = [:]
+            var loaded: [String: Flow] = [:]
             for path in flows {
-                let flow = try Flow.load(from: URL(filePath: path)).overriding(with: amooArguments)
-                byFlow[path] = FlowLinter.merged(linter.lint(flow), with: await ArgumentValueCheck.findings(flow))
+                loaded[path] = try Flow.load(from: URL(filePath: path)).overriding(with: amooArguments)
             }
             let check = AmooFlowCheck(amoo: amoo)
-            let checked = try await withThrowingTaskGroup(of: (String, [Finding]).self) { group in
+            let checked = try await withThrowingTaskGroup(of: (String, AmooFlowCheck.Result).self) { group in
                 for path in Set(flows) {
-                    group.addTask { (path, try await check.findings(forFlowAt: path, extraArguments: amooArguments)) }
+                    group.addTask { (path, try await check.check(flowAt: path, extraArguments: amooArguments)) }
                 }
-                var checked: [String: [Finding]] = [:]
-                for try await (path, findings) in group {
-                    checked[path] = findings
+                var checked: [String: AmooFlowCheck.Result] = [:]
+                for try await (path, result) in group {
+                    checked[path] = result
                 }
                 return checked
             }
-            for (path, findings) in checked {
-                byFlow[path] = FlowLinter.merged(byFlow[path] ?? [], with: findings)
+            var byFlow: [String: [Finding]] = [:]
+            for (path, flow) in loaded {
+                if let result = checked[path] {
+                    byFlow[path] = await linter.findings(for: flow, at: path, amoo: result)
+                }
             }
             if json {
                 let encoder = JSONEncoder()

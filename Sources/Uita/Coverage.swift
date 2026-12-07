@@ -14,7 +14,8 @@ extension Uita {
                 request while no other variant is selected for it. Variants the server serves on \
                 its own (a request match, a call count) are listed apart, as are endpoints no flow \
                 checks and variants a flow selects that the bundle doesn't have. Pairs a scenario \
-                selects aren't counted. Reads the bundle with moq-author; needs no device. Exits 0 \
+                selects aren't counted. A flow with a call step is read as amoo expands it \
+                (amoo flow check). Reads the bundle with moq-author; needs no device. Exits 0 \
                 whatever the coverage; a tool or usage failure exits non-zero.
                 """
         )
@@ -28,6 +29,9 @@ extension Uita {
         @Option(name: .long, help: "The moq-author command that reads the bundle.")
         var moqAuthor = "moq-author"
 
+        @Option(name: .long, help: "The amoo command that expands a flow's call steps.")
+        var amoo = "amoo"
+
         @Flag(name: .long, help: "Print the report as JSON.")
         var json = false
 
@@ -36,7 +40,11 @@ extension Uita {
         }
 
         private func report(into span: inout Span) async throws {
-            let loaded = try flows.map { try Flow.load(from: URL(filePath: $0)) }
+            let check = AmooFlowCheck(amoo: amoo)
+            var loaded: [Flow] = []
+            for path in flows {
+                loaded.append(try await check.load(flowAt: path))
+            }
             let endpoints = try await BundleVariants(moqAuthor: moqAuthor).endpoints(ofBundleAt: bundle)
             let report = CoverageReport(flows: loaded, endpoints: endpoints)
             if json {

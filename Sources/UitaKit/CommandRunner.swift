@@ -146,13 +146,98 @@ public struct AmooFlowCheck: Sendable {
             let message: String
         }
 
+        /// The flow as a run sees it, every `call` replaced by the called flow's steps (amoo
+        /// `4a86f2f`). A called flow's own variables are already filled in, so its steps resolve
+        /// in the top-level flow's scope. Missing from an older amoo, and when a call can't be expanded.
+        struct Expanded: Decodable {
+            struct Group: Decodable {
+                /// The called flow, relative to the top-level flow's directory.
+                let flow: String
+            }
+
+            let steps: [Flow.Step]
+            let groups: [Group]?
+        }
+
         let findings: [Item]
+        let expanded: Expanded?
+    }
+
+    /// What `amoo flow check` said about a flow.
+    public struct Result: Sendable, Equatable {
+        /// amoo's findings, as lint findings of the rule `amoo-check`.
+        public var findings: [Finding]
+        /// The flow's steps with every `call` expanded, numbered as `findings` number them; nil
+        /// when amoo gave none.
+        public var expandedSteps: [Flow.Step]?
+        /// The called flows, relative to the top-level flow's directory, in amoo's group order.
+        public var calledFlows: [String]
+
+        public init(findings: [Finding], expandedSteps: [Flow.Step]? = nil, calledFlows: [String] = []) {
+            self.findings = findings
+            self.expandedSteps = expandedSteps
+            self.calledFlows = calledFlows
+        }
+
+        /// `flow` as a run sees it: amoo's expanded steps, and the `extensions` each called flow
+        /// declares added to its own, as amoo adds them (amoo prints steps, not extensions). Nil
+        /// when amoo gave no expansion.
+        /// - Parameter path: the top-level flow's file, which called flows are relative to.
+        public func expanding(_ flow: Flow, at path: String) -> Flow? {
+            guard let expandedSteps else {
+                return nil
+            }
+            var expanded = flow.replacingSteps(with: expandedSteps)
+            let directory = URL(filePath: path).standardizedFileURL.deletingLastPathComponent()
+            var extensions = flow.extensions ?? []
+            for called in calledFlows {
+                let url = called.hasPrefix("/") ? URL(filePath: called) : directory.appending(path: called)
+                for name in (try? Flow.load(from: url))?.extensions ?? [] where !extensions.contains(name) {
+                    extensions.append(name)
+                }
+            }
+            expanded.extensions = extensions.isEmpty ? flow.extensions : extensions
+            return expanded
+        }
+
+        /// amoo's reason a call couldn't be expanded, when it gave one.
+        var expansionProblem: String? {
+            findings.first { $0.severity == .error && $0.message.hasSuffix("(invalid_call)") }?.message
+        }
     }
 
     /// amoo's findings for the flow at `path`, as lint findings of the rule `amoo-check`.
+    public func findings(forFlowAt path: String, extraArguments: [String] = []) async throws -> [Finding] {
+        try await check(flowAt: path, extraArguments: extraArguments).findings
+    }
+
+    /// The flow at `path` as a run sees it: its own top-level settings and `vars`, with the steps
+    /// of every called flow in place of its `call` steps. A flow without a `call` step is read
+    /// without asking amoo.
+    /// - Throws: when the flow has a `call` step and amoo gives no expanded flow.
+    public func load(flowAt path: String, extraArguments: [String] = []) async throws -> Flow {
+        let flow = try Flow.load(from: URL(filePath: path)).overriding(with: extraArguments)
+        guard !flow.callSteps.isEmpty else {
+            return flow
+        }
+        let result = try await check(flowAt: path, extraArguments: extraArguments)
+        guard let expanded = result.expanding(flow, at: path) else {
+            let reason = Self.notExpanded(path) + (result.expansionProblem.map { ": \($0)" } ?? "")
+            let error = UitaError.toolFailed(tool: amoo, reason: reason)
+            Self.logger.error("amoo gave no expanded flow", error: error, context: "action=load")
+            throw error
+        }
+        return expanded
+    }
+
+    static func notExpanded(_ path: String) -> String {
+        "\(path) calls another flow, and amoo's flow check gave no expanded flow: an amoo before 4a86f2f, or a call it can't expand (run amoo flow check on the flow)"
+    }
+
+    /// amoo's findings for the flow at `path` and the flow's expanded steps.
     /// - Parameter extraArguments: passed on after the flow, e.g. `--var name=value` for a variable
     ///   the run gives only on its command line.
-    public func findings(forFlowAt path: String, extraArguments: [String] = []) async throws -> [Finding] {
+    public func check(flowAt path: String, extraArguments: [String] = []) async throws -> Result {
         Self.logger.debugPublic("Checking a flow with amoo extraArguments=\(extraArguments.count)")
         let result = try await runner.run(
             amoo, ["flow", "check", URL(filePath: path).standardizedFileURL.path, "--json"] + extraArguments,
@@ -176,11 +261,15 @@ public struct AmooFlowCheck: Sendable {
             Self.logger.error("amoo flow check printed no report", error: error, context: "status=\(result.status)")
             throw error
         }
-        Self.logger.infoPublic("amoo flow check findings=\(report.findings.count)")
-        return report.findings.map { item in
+        Self.logger.infoPublic(
+            "amoo flow check findings=\(report.findings.count) expanded=\(report.expanded != nil)")
+        let findings = report.findings.map { item in
             Finding(
                 rule: Self.rule, severity: item.severity == "warning" ? .warning : .error, step: item.step,
                 message: "\(item.message) (\(item.code))")
         }
+        return Result(
+            findings: findings, expandedSteps: report.expanded?.steps,
+            calledFlows: report.expanded?.groups?.map(\.flow) ?? [])
     }
 }

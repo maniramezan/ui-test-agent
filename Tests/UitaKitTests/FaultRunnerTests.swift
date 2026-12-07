@@ -199,6 +199,18 @@ struct FaultRunnerTests {
         await option("flows") { _ = try await runner.run(flows: [ios, android], faults: ["a"], runtimes: [], outputDirectory: output) }
         await option("flows") { _ = try await runner.run(flows: [unwired], faults: ["a"], runtimes: [], outputDirectory: output) }
         await option("flows") { _ = try await runner.run(flows: [elsewhere], faults: ["a"], runtimes: [], outputDirectory: output) }
+        let caller = try write(
+            "ios/d.amoo.json", steps: #"{"tool": "call", "arguments": {"flow": "lib/launch.amoo.json"}}"#, in: folder)
+        let wired = Flow.Step(tool: "device_launch_app", arguments: ["environment": .string("APP_FAULT=${app_fault}")])
+        let bare = Flow.Step(tool: "device_launch_app", arguments: ["app_id": .string("com.example.app")])
+        let read = try Flow.load(from: URL(filePath: caller))
+        #expect(throws: UitaError.self) { try FaultRunner.check(flows: [caller], variable: "app_fault") }
+        _ = try FaultRunner.check(
+            flows: [caller], variable: "app_fault", loaded: [caller: read.replacingSteps(with: [wired])])
+        #expect(throws: UitaError.self) {
+            try FaultRunner.check(
+                flows: [caller], variable: "app_fault", loaded: [caller: read.replacingSteps(with: [wired, bare])])
+        }
         await option("flows") { _ = try await runner.run(flows: [], faults: ["a"], runtimes: [], outputDirectory: output) }
         await option("runtime-id") {
             _ = try await runner.run(flows: [ios], faults: ["a"], runtimes: ["runtime-c"], outputDirectory: output)

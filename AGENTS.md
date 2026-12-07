@@ -357,6 +357,17 @@ Rules that follow from this:
        `--var` given after `--`, as amoo fills them (always as text, so a `${flag}` inside `headers`
        is the string `"true"`, which a run refuses too); a step with a `${name}` left is skipped.
        Unknown names and a `since` naming no mark are left to the rules above.
+     - A flow with amoo `call` steps (amoo `64f59c7`) is checked as a run sees it: every rule reads the
+       `expanded` steps `amoo flow check --json` prints (amoo `4a86f2f`), where a called flow's own
+       variables are already filled in, and step numbers are amoo's flat ones. A called flow's
+       `extensions` count too, as amoo adds them to the run; uita reads them from the called files
+       amoo lists, since `expanded` has no `extensions`. `coverage` (which takes
+       `--amoo` for this), `faults` and `repeat --expect-system-dialog` read flows the same way; a flow
+       without a call step is read without asking amoo. When amoo gives no expanded flow (an older amoo,
+       or a call it can't expand), lint skips uita's own rules for that flow with one
+       `call-not-expanded` warning, and the other commands stop.
+     - The `<name>_email` and `<name>_password` of each `runAccounts` entry count as known only at run
+       time, so `invalid-argument` skips a step that uses one, though the flow declares them empty.
      Add a rule when a mistake has cost a run; each one names what goes wrong, not a style.
    - `uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo <command>]
      [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with `amoo flow`, one
@@ -392,8 +403,8 @@ Rules that follow from this:
      unless every flow passed its baseline and every fault was caught; a usage mistake exits 64. The
      generated Android tests predate the `APP_FAULT` launch key; an empty value is no fault, so they behave
      the same.
-   - `uita coverage <flow>… --bundle <bundle.moqproj> [--moq-author <command>] [--json]` lists the bundle's
-     endpoint and variant pairs no flow selects or checks, with no device. A pair is covered when a flow
+   - `uita coverage <flow>… --bundle <bundle.moqproj> [--moq-author <command>] [--amoo <command>] [--json]`
+     lists the bundle's endpoint and variant pairs no flow selects or checks, with no device. A pair is covered when a flow
      selects it with `moq.select_variant` (by name or reference name, one-shot or not), or when it is the
      endpoint's default and a `moq.assert_request` expects at least one request while no untimed
      selection is in force for that endpoint; steps are walked in order, `reset_variant` clears a
@@ -480,7 +491,8 @@ amoo 0.5.0, the current Homebrew release, has the extension steps but predates f
 on: answering the Save Password sheet (`cf56c7e`), the Android swipe pace (`9e7c870`), parallel `env up`
 (`f3b3077`) and the Kotlin `package` line (`59aa5b1`). Until a newer release, build amoo from source and
 pass the same build to every uita command with `--amoo <path>`, `uita lint` included: it runs that
-amoo's `flow check` (`7978ba4`), and tools gain arguments between versions.
+amoo's `flow check` (`7978ba4`), and tools gain arguments between versions. A flow with a `call` step
+needs amoo `4a86f2f` or later for uita to read it; `coverage` takes `--amoo` too.
 
 In an amoo flow, point amoo at the local build and give the flow `moq_config` and `moq_port` vars:
 
