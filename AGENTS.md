@@ -365,7 +365,11 @@ Rules that follow from this:
        `--amoo` for this), `faults` and `repeat --expect-system-dialog` read flows the same way; a flow
        without a call step is read without asking amoo. When amoo gives no expanded flow (an older amoo,
        or a call it can't expand), lint skips uita's own rules for that flow with one
-       `call-not-expanded` warning, and the other commands stop.
+       `call-not-expanded` warning, and the other commands stop. amoo masks values in what it prints
+       (amoo `6f53d77`): every `--var` value and every secret-named variable's value becomes
+       `<redacted>` wherever its text appears. So uita takes the flow's own steps from its file, asks
+       for the expansion without `--var`, and treats a value that still holds `<redacted>` as known
+       only at run time.
      - The `<name>_email` and `<name>_password` of each `runAccounts` entry count as known only at run
        time, so `invalid-argument` skips a step that uses one, though the flow declares them empty.
      Add a rule when a mistake has cost a run; each one names what goes wrong, not a style.

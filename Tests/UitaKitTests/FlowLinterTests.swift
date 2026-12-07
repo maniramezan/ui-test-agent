@@ -143,11 +143,33 @@ struct FlowLinterTests {
         }
     }
 
-    @Test("Only --var pairs go to flow check")
-    func variableArguments() {
-        #expect(
-            Flow.variableArguments(["--device", "d", "--var", "a=1", "--port", "9", "--var=b=2", "--var"])
-                == ["--var", "a=1", "--var=b=2"])
+    @Test("The flow's own steps are taken as written, and a value amoo masked counts as known only at run time")
+    func masked() async throws {
+        let own = try flow(
+            """
+            {
+              "platform": "ios",
+              "steps": [
+                {"tool": "wait_for", "arguments": {"label": "ios 1 Done"}},
+                {"tool": "call", "arguments": {"flow": "lib/child.amoo.json"}},
+                {"tool": "moq.select_variant", "arguments": {"endpoint": "GET /v1/tasks", "variant": "ok", "times": "1"}}
+              ]
+            }
+            """)
+        let expanded: [Flow.Step] = [
+            .init(tool: "wait_for", arguments: ["label": .string("ios <redacted> Done")]),
+            .init(tool: "moq.select_variant", arguments: ["endpoint": .string("GET /v1/tasks"), "variant": .string("ok"), "times": .string("<redacted>")]),
+            .init(tool: "moq.select_variant", arguments: ["endpoint": .string("GET /v1/tasks"), "variant": .string("ok"), "times": .string("<redacted>")]),
+        ]
+        let result = AmooFlowCheck.Result(findings: [], expandedSteps: expanded, fromCall: [false, true, false])
+        let read = try #require(result.expanding(own, at: "/work/top.amoo.json"))
+        #expect(read.steps[0].arguments?["label"] == .string("ios 1 Done"))
+        #expect(read.steps[1].arguments?["times"] == .string("<redacted>"))
+        #expect(read.steps[2].arguments?["times"] == .string("1"))
+        #expect(read.resolved("ios <redacted> Done") == nil)
+        #expect(await ArgumentValueCheck.findings(read).isEmpty)
+        let misaligned = AmooFlowCheck.Result(findings: [], expandedSteps: expanded, fromCall: [true, true, true])
+        #expect(misaligned.expanding(own, at: "/work/top.amoo.json")?.steps == expanded)
     }
 
     @Test("A flow that follows the rules has no findings")

@@ -117,7 +117,12 @@ struct Uita: AsyncParsableCommand {
             }
             var byFlow: [String: [Finding]] = [:]
             for (path, flow) in loaded {
-                if let result = checked[path] {
+                if var result = checked[path] {
+                    // amoo masks --var values wherever their text appears in the steps it prints, so
+                    // a flow with calls is expanded again without them.
+                    if !flow.callSteps.isEmpty, !amooArguments.isEmpty {
+                        result = result.withExpansion(of: try await check.check(flowAt: path))
+                    }
                     byFlow[path] = await linter.findings(for: flow, at: path, amoo: result)
                 }
             }

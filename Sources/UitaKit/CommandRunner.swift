@@ -155,7 +155,19 @@ public struct AmooFlowCheck: Sendable {
                 let flow: String
             }
 
-            let steps: [Flow.Step]
+            /// A step as amoo prints it; `group` is set on a step a called flow brought in.
+            struct Step: Decodable {
+                let step: Flow.Step
+                let group: String?
+
+                init(from decoder: any Decoder) throws {
+                    step = try Flow.Step(from: decoder)
+                    enum Keys: String, CodingKey { case group }
+                    group = try decoder.container(keyedBy: Keys.self).decodeIfPresent(String.self, forKey: .group)
+                }
+            }
+
+            let steps: [Step]
             let groups: [Group]?
             /// Every extension the run starts (amoo `28e54ad`): declared by the flow or a called
             /// flow, or used by a step.
@@ -177,15 +189,25 @@ public struct AmooFlowCheck: Sendable {
         public var calledFlows: [String]
         /// The extensions the run starts, as amoo lists them; nil from an amoo before `28e54ad`.
         public var expandedExtensions: [String]?
+        /// For each of `expandedSteps`, whether a called flow brought it in.
+        public var fromCall: [Bool]
 
         public init(
             findings: [Finding], expandedSteps: [Flow.Step]? = nil, calledFlows: [String] = [],
-            expandedExtensions: [String]? = nil
+            expandedExtensions: [String]? = nil, fromCall: [Bool]? = nil
         ) {
             self.findings = findings
             self.expandedSteps = expandedSteps
             self.calledFlows = calledFlows
             self.expandedExtensions = expandedExtensions
+            self.fromCall = fromCall ?? Array(repeating: false, count: expandedSteps?.count ?? 0)
+        }
+
+        /// These findings with `other`'s expansion, e.g. one amoo printed without `--var`.
+        public func withExpansion(of other: Result) -> Result {
+            Result(
+                findings: findings, expandedSteps: other.expandedSteps, calledFlows: other.calledFlows,
+                expandedExtensions: other.expandedExtensions, fromCall: other.fromCall)
         }
 
         /// `flow` as a run sees it: amoo's expanded steps and the extensions the run starts. An
@@ -197,7 +219,7 @@ public struct AmooFlowCheck: Sendable {
             guard let expandedSteps else {
                 return nil
             }
-            var expanded = flow.replacingSteps(with: expandedSteps)
+            var expanded = flow.replacingSteps(with: Self.merged(expandedSteps, fromCall: fromCall, into: flow))
             if let expandedExtensions {
                 expanded.extensions = expandedExtensions.isEmpty ? flow.extensions : expandedExtensions
                 return expanded
@@ -214,6 +236,21 @@ public struct AmooFlowCheck: Sendable {
             return expanded
         }
 
+        /// amoo masks values in what it prints (amoo `6f53d77`): a `--var` value or a secret-named
+        /// variable's value becomes `<redacted>` wherever its text appears. The flow's own steps are
+        /// taken as written, so only the steps a call brought in come from amoo; amoo keeps the
+        /// order, so the flow's steps line up with the expanded ones a call didn't bring in.
+        static func merged(_ expanded: [Flow.Step], fromCall: [Bool], into flow: Flow) -> [Flow.Step] {
+            let own = flow.steps.filter { $0.tool != "call" }
+            guard fromCall.count == expanded.count, fromCall.filter({ !$0 }).count == own.count else {
+                return expanded
+            }
+            var next = own.makeIterator()
+            return zip(expanded, fromCall).map { step, called in
+                called ? step : next.next() ?? step
+            }
+        }
+
         /// amoo's reason a call couldn't be expanded, when it gave one.
         var expansionProblem: String? {
             findings.first { $0.severity == .error && $0.message.hasSuffix("(invalid_call)") }?.message
@@ -228,13 +265,15 @@ public struct AmooFlowCheck: Sendable {
     /// The flow at `path` as a run sees it: its own top-level settings and `vars`, with the steps
     /// of every called flow in place of its `call` steps. A flow without a `call` step is read
     /// without asking amoo.
+    /// - Parameter extraArguments: amoo arguments whose `--var` pairs are laid over the flow's
+    ///   `vars`. They never go to amoo, which would mask their values in the steps it prints.
     /// - Throws: when the flow has a `call` step and amoo gives no expanded flow.
     public func load(flowAt path: String, extraArguments: [String] = []) async throws -> Flow {
         let flow = try Flow.load(from: URL(filePath: path)).overriding(with: extraArguments)
         guard !flow.callSteps.isEmpty else {
             return flow
         }
-        let result = try await check(flowAt: path, extraArguments: extraArguments)
+        let result = try await check(flowAt: path)
         guard let expanded = result.expanding(flow, at: path) else {
             let reason = Self.notExpanded(path) + (result.expansionProblem.map { ": \($0)" } ?? "")
             let error = UitaError.toolFailed(tool: amoo, reason: reason)
@@ -283,8 +322,9 @@ public struct AmooFlowCheck: Sendable {
                 message: "\(item.message) (\(item.code))")
         }
         return Result(
-            findings: findings, expandedSteps: report.expanded?.steps,
+            findings: findings, expandedSteps: report.expanded?.steps.map(\.step),
             calledFlows: report.expanded?.groups?.map(\.flow) ?? [],
-            expandedExtensions: report.expanded?.extensions)
+            expandedExtensions: report.expanded?.extensions,
+            fromCall: report.expanded?.steps.map { $0.group != nil })
     }
 }

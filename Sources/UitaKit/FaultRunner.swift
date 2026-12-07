@@ -166,7 +166,7 @@ public struct FaultRunner: Sendable {
         var loaded: [String: Flow] = [:]
         for path in flows {
             loaded[path] = try await expander.load(
-                flowAt: path, extraArguments: Flow.variableArguments(extraArguments))
+                flowAt: path, extraArguments: extraArguments)
         }
         let (names, platform) = try Self.check(flows: flows, variable: variable, loaded: loaded)
         let runtimes = try await Runtime.resolve(runtimes, runner: runner, amoo: amoo)

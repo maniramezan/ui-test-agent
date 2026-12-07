@@ -117,9 +117,16 @@ public struct Flow: Decodable, Sendable, Equatable {
     /// `text` with each `${name}` filled in from the flow's `vars`, as amoo does it: left to right,
     /// a variable's own value resolved in turn. Nil when a name isn't in `vars` (its value only
     /// exists at run time) or a variable refers to itself.
+    /// Text amoo masked (amoo `6f53d77`) is known only at run time too.
     public func resolved(_ text: String) -> String? {
-        resolved(text, resolving: [])
+        guard !text.contains(Self.redacted) else {
+            return nil
+        }
+        return resolved(text, resolving: [])
     }
+
+    /// What amoo prints in place of a masked value.
+    static let redacted = "<redacted>"
 
     private func resolved(_ text: String, resolving: [String]) -> String? {
         var output = ""
@@ -140,24 +147,6 @@ public struct Flow: Decodable, Sendable, Equatable {
             rest = rest[rest.index(after: close)...]
         }
         return output + rest
-    }
-
-    /// Only the `--var name=value` pairs of an amoo command line, for a command such as `flow
-    /// check` that takes no device or runtime arguments.
-    public static func variableArguments(_ arguments: [String]) -> [String] {
-        var kept: [String] = []
-        var index = arguments.startIndex
-        while index < arguments.endIndex {
-            let argument = arguments[index]
-            if argument == "--var", arguments.index(after: index) < arguments.endIndex {
-                index = arguments.index(after: index)
-                kept += ["--var", arguments[index]]
-            } else if argument.hasPrefix("--var=") {
-                kept.append(argument)
-            }
-            index = arguments.index(after: index)
-        }
-        return kept
     }
 
     /// The flow with `--var name=value` pairs from an amoo command line laid over its `vars`, as a
