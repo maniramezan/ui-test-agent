@@ -25,7 +25,10 @@ Rules that follow from this:
 - **This repo is public and generic.** Never put an app's name, its config, mock data, flows, findings, local paths
   or the names of agent sessions here, in code, docs, tests, examples or commit messages. App-specific material lives
   in the app's own repo. Examples and tests use the fictional app in `examples/`.
-- App teams bring their gaps in amoo or moqserver here, or go straight to the owning tool.
+- App teams bring their gaps in amoo or moqserver here, or go straight to the owning tool. A gap comes as one
+  self-contained item with its evidence level (`plugins/ui-test-agent/skills/writing-ui-tests/reporting-a-tool-gap.md`);
+  this repo answers each with a verdict and the owner it went to. The user approves each batch sent to a tool's
+  owner; a correction to an item already approved goes without asking.
 
 ## Planned pieces
 
@@ -80,9 +83,9 @@ Rules that follow from this:
        the old setup anyway. Compose has no such check: the lifecycle callback should reach a wrapper's launch
        too (not run yet), but a harness that also opens a session then has two.
      - `amoo-ext-moq config check` prints each platform's mode. An entry refuses unknown keys, a platform
-       missing from `platforms`, and a client ending in `?`. A misspelt `generatedTests` key itself is
-       ignored like any other unknown top-level key, which leaves the test mode on. macOS XCUITest uses the
-       `ios` entry, as its setup uses the `ios` platform.
+       missing from `platforms`, and a client ending in `?`. A misspelt `generatedTests` key itself is refused
+       like any other unknown key (piece 3). macOS XCUITest uses the `ios` entry, as its setup uses the `ios`
+       platform.
      - Every phase repeats the setup's check for a missing iOS entry, for the same `--allow-incomplete` reason.
      Checked with amoo `d0ecef0`: `generate test` from the `token-refresh` flows with a base class
      (`harnessOwnsApp`), on both platforms. Not compiled against a real harness yet.
@@ -253,6 +256,18 @@ Rules that follow from this:
    name) and per-platform launch keys; values may use `{{baseURL}}` (built from the platform's `appHost`, e.g.
    `10.0.2.2` on an Android emulator) and `{{sessionId}}`. `generatedTests` (piece 1) says who owns the session
    in generated tests. Add the other fields with the steps that use them.
+   - Unknown keys are refused when a config loads, at any depth: `amoo-ext-moq` checks the top level and its
+     sections, `amoo-ext-auth` the top level and `auth`, so a misspelt key can't leave a default in force. Each
+     type describes its keys in `ConfigSchema` (`ExtensionKit`) through an exhaustive switch over its
+     `CodingKeys`, so a key without a description doesn't compile. `$schema` is allowed at the top.
+   - `uita config schema` prints the JSON Schema those descriptions make; it is checked in as
+     `schemas/app-config.schema.json`, and a test fails until the file is regenerated after a change. An app
+     points `$schema` at it by commit
+     (`https://raw.githubusercontent.com/maniramezan/ui-test-agent/<commit>/schemas/app-config.schema.json`)
+     until releases are tagged. It covers keys and types; the extensions' own checks stay in Swift.
+   - Facts only the agent reads (lifecycle reasons, the product's account states, run commands, boundaries) stay
+     as prose in the app's own AGENTS.md, and tool pins in the app's pin file: an app-profile file was proposed
+     and declined, since most of it repeated amoo's context or this config and no tool would read the rest.
 4. **The agent and lean skills**, packaged as a plugin. Discovery once; anything repeatable becomes an amoo flow that
    runs on the CLI at no model cost.
    - The plugin is `plugins/ui-test-agent/` (version `0.1.0`), listed by `.claude-plugin/marketplace.json` at the
@@ -261,9 +276,13 @@ Rules that follow from this:
      platform and a backend, and returns only a JSON report: the flow, the generated test, bundle changes,
      lint and repeat counts, the generated test's result per device, and findings. It writes flows, generated
      tests and the mock bundle, never app source.
-   - `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run in parallel.
+   - `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run in parallel →
+     count the hand edits a reviewer would ask for, by category. `reporting-a-tool-gap.md` beside it is the item
+     format for a gap sent on to a tool's owner, with evidence levels and retractions.
      `skills/mocking-with-moqserver`: a bundle from a spec, a recording or code, variants, and the `moq.*`
-     checks. `skills/onboarding-an-app`: what an app and its repo need before the first flow.
+     checks. `skills/onboarding-an-app`: what an app and its repo need before the first flow, the questions only a person
+     can settle (asked after reading the code, each answer kept in the one file its reader uses), and the
+     platform facts a harness must state (XCUITest out of process, Android instrumentation inside it).
    - Keep the skills to what a run needs and what was verified on the example; when a rule here changes (a
      step's arguments, a tool's flag), change the skill in the same commit.
    - The eval (piece 5) ran on 2026-12-02; "What's next" 1 has how and what it found.
@@ -310,6 +329,9 @@ Rules that follow from this:
      - `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`
        entry starts that extension.
      - `config-missing`: a config variable's path doesn't exist.
+     - `config-invalid`: the config has an unknown key, or a problem either extension would refuse at start.
+       Both sections are checked, whichever extensions the flow uses; a file both variables name is checked
+       once.
      - `undefined-mark`: `since` names no earlier `moq.mark`.
      - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
        `moq-author endpoint list`; the message gives the closest key.
@@ -436,6 +458,7 @@ swift test --filter SessionLifecycleTests
 swift test --filter AuthHandlerTests
 swift test --filter "Telemetry|Leak"
 .build/debug/amoo-ext-moq config check --config examples/moq.json
+.build/debug/uita config schema > schemas/app-config.schema.json
 (cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita lint flows/ios/*.amoo.json \
   --bundle mocks/example.moqproj --amoo <amoo build>)
 (cd examples && ../.build/debug/uita coverage flows/*/*.moq.amoo.json --bundle mocks/example.moqproj)

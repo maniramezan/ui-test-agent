@@ -46,8 +46,10 @@ backends, sign-in, steps, expected results), `app_repo`, `platform`, `backend` (
   "lint": { "errors": 0, "warnings": 0 },
   "repeat": { "runs": 14, "passed": 14 },
   "generated_test_run": { "devices": 3, "passed": 3 },
+  "hand_edits": { "selectors": 0, "waits": 0, "timeouts": 0, "names": 0, "setup": 0, "isolation": 0, "lint": 0 },
   "findings": [
-    { "kind": "app | flow | mock-data | tool | environment", "summary": "…", "evidence": "<path>" }
+    { "kind": "app | flow | mock-data | tool | environment", "summary": "…", "evidence": "<path>",
+      "evidence_level": "for a tool finding: reproduced-clean | reproduced-modified | observed-once | inferred" }
   ],
   "blocked_by": null
 }
@@ -57,4 +59,6 @@ backends, sign-in, steps, expected results), `app_repo`, `platform`, `backend` (
 passed on every device it ran on. When `amoo generate test` can't compile a step of a flow that
 passes, the status is `blocked`, `generated_test` and `generated_test_run` are `null`, and
 `blocked_by` names the step. Say `failed` with the grouped failures from `uita repeat`
-otherwise. Never report a count you did not read from a tool's output.
+otherwise. Never report a count you did not read from a tool's output. `hand_edits` counts what the app's
+reviewers would change in the generated file (`writing-ui-tests`, step 5); `null` when there is no
+generated test.

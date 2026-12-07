@@ -156,8 +156,20 @@ above, before the command, never as a build setting after it), `-e MOQ_PORT` to 
 On Android, name each device; a bare `connectedAndroidTest` also runs on emulators that belong to
 someone else.
 
+Then review the generated file as the app's reviewers would, against a hand-written test of the
+same screens: count the edits they would ask for, by category (`selectors`, `waits`, `timeouts`,
+`names`, `setup`, `isolation`, `lint`). Don't make them. Each is either a missing binding in amoo's
+test context or the per-app config (fix it there and regenerate) or a gap in a tool (a finding).
+The count is the measure of how well generation fits the app.
+
 ## 6. Report
 
 Say what was written, the lint result, the repeat counts, the generated test's result per device,
-and each finding with its evidence path. A flow that passed once is not done; neither is a generated
-test that compiled but did not run.
+the hand-edit count, and each finding with its evidence path. A flow that passed once is not done;
+neither is a generated test that compiled but did not run.
+
+A finding about a tool says how far it was checked: `reproduced-clean` (twice, from checked-in
+inputs and a fresh output directory), `reproduced-modified` (an input was edited to probe; list the
+edit), `observed-once` or `inferred`. Read tool versions from the tools, never from memory. A
+finding that turns out wrong is withdrawn by a retraction that names it, not corrected silently.
+`reporting-a-tool-gap.md` next to this skill has the full form for a gap sent on to a tool's owner.

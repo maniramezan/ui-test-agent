@@ -7,6 +7,59 @@ description: Prepare an iOS or Android app's repo for flow-based UI tests with a
 
 Everything here lives in the app's own repo. The tools' repos stay generic.
 
+## Discover, then confirm
+
+Read the app's UI test harness, its id catalog and its launch code first. Ask a person only what
+the code can't settle, and show what you found for a yes or no; never ask what a grep answers. Ask
+for the reason behind a constraint ("tests are synchronous because…"): it tells you what else is
+unsafe. Each answer goes into one file, the one its reader uses, and nowhere else:
+
+| Answer | File |
+| --- | --- |
+| Base class, who owns and launches the app, imports, selector, wait, assertion and timeout bindings, helpers, relaunch helper | amoo's test context (`amoo.md` fences; `amoo generate test --help`) |
+| Server, launch keys per platform, auth provider and accounts, who opens the mock session in generated tests | the per-app config |
+| Everything else below | the app's own docs, next to its UI tests |
+
+Keep one source per reader: a second copy of a context goes stale and an agent will read it.
+
+What to settle, because each one changes the generated code or whether a run can pass:
+
+- **Harness.** Which base class mocked tests extend on each platform and what it does before the
+  test body. Whether it owns the app object and launches it, and when. Which helpers a generated
+  test may call (signatures, which throw). What teardown already checks. Whether tests are
+  synchronous, async or main-actor isolated, and why.
+- **Lifecycle.** What a relaunch is on each platform (see Platform facts), what state survives
+  between tests and what resets it, how launch keys reach the app, and whether any key makes the
+  app restart its process.
+- **Selectors.** Where the id catalog is and whether a typed accessor exists per platform; how
+  keyed ids (rows) are formed; which elements have no id and what the approved fallback is; which
+  timeouts are named constants.
+- **Accounts.** The product's account states and what the user sees on each change, so a case uses
+  a state the product has. The identity provider and whether its SDK calls it directly. How the app
+  decides a session is over. Which test accounts exist, which a test may change, and how parallel
+  runs keep apart. Whether credentials exist only on this machine (they go in flow `vars` and the
+  config's `accounts`) or are shared (an amoo credential profile). How a native test signs in.
+- **Mocks.** Where the bundle is and how fixtures are made; which serve flags the suite needs;
+  which third-party SDKs call live services in a mocked run and must never be driven (purchases,
+  paid APIs).
+- **Runs.** The exact build and single-test commands per platform, who starts the local services
+  and on which ports, and where tool versions are pinned.
+- **Boundaries.** What the agent may edit, what must never leave the repo, and who approves
+  requests to tool owners.
+
+## Platform facts
+
+- **iOS (XCUITest).** The test runs in its own runner process and drives the app from there. A
+  relaunch is a new app process; launch environment set before `launch()` reaches it. Generated XCUITest code configures
+  the app on the main actor, so a base class calls the generated `makeApplication()` on the main
+  thread.
+- **Android (instrumentation).** The test runs inside the app's own process, and a generated test
+  never stops that process, so a relaunch keeps it and its in-memory state. The instrumentation
+  lives in that process too: an app that restarts its own process (for a launch key, say) ends the
+  test run. Generated Kotlin tests add their launch keys through
+  an `ActivityLifecycleCallback` before the Activity's `onCreate` reads its intent; a harness with
+  its own callback for the same keys must say so.
+
 ## What the app must do
 
 1. **Read where its backend is at launch.** iOS: launch environment. Android: string extras on the
@@ -41,7 +94,12 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
   (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session) and
   `auth.generatedTests` (a call to the app's own helper per `auth.*` step).
 
-Check it with `amoo-ext-moq config check --config <file>`.
+Check it with `amoo-ext-moq config check --config <file>`, which also prints each platform's
+generated-tests mode, and with `uita lint` on a flow that names it (rule `config-invalid`, both
+sections at once).
+Unknown keys are refused, so a misspelt key fails instead of leaving a default. For an editor, set
+`"$schema"` to ui-test-agent's `schemas/app-config.schema.json` at a pinned commit (`uita config
+schema` prints the same).
 
 ## Small screenshots
 

@@ -153,6 +153,7 @@ public struct FlowLinter: Sendable {
 
     private func configFiles(_ flow: Flow) -> [Finding] {
         var findings: [Finding] = []
+        var checked: Set<String> = []
         for name in ["moq_config", "auth_config"] {
             guard let raw = flow.vars?[name], let path = flow.resolved(raw) else {
                 continue
@@ -163,6 +164,14 @@ public struct FlowLinter: Sendable {
                     Finding(
                         rule: "config-missing", severity: .error,
                         message: "\(name) is \(path), which doesn't exist under \(workingDirectory.path). Relative paths resolve against the directory amoo runs in."))
+                continue
+            }
+            guard checked.insert(full).inserted else {
+                continue
+            }
+            // Both sections at once: each extension checks only its own when it starts.
+            findings += AppConfigDocument.problems(at: URL(filePath: full)).map {
+                Finding(rule: "config-invalid", severity: .error, message: "\(name) \(path): \($0)")
             }
         }
         return findings

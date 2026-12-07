@@ -3,7 +3,7 @@ import Foundation
 
 /// The `auth` section of the per-app config: where the flow's account steps act.
 public struct AuthConfig: Codable, Sendable, Equatable {
-    public enum Provider: String, Codable, Sendable {
+    public enum Provider: String, Codable, Sendable, CaseIterable {
         /// The Firebase Auth emulator's admin routes.
         case firebaseEmulator = "firebase-emulator"
         /// Test-support routes of the app's own backend.
@@ -14,6 +14,11 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     public struct Route: Codable, Sendable, Equatable {
         public var method: String
         public var path: String
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case method
+            case path
+        }
 
         public init(method: String, path: String) {
             self.method = method
@@ -28,7 +33,7 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         /// Custom claims, set as the account's custom attributes.
         public var claims: [String: JSONValue]?
 
-        private enum CodingKeys: String, CodingKey, CaseIterable {
+        enum CodingKeys: String, CodingKey, CaseIterable {
             case email
             case password
             case claims
@@ -81,6 +86,18 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     /// `firebase-emulator`: accounts flow_start creates when they are missing.
     public var accounts: [DeclaredAccount]?
 
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case provider
+        case host
+        case projectId
+        case baseURL
+        case sessionHeader
+        case launchEnvironment
+        case routes
+        case generatedTests
+        case accounts
+    }
+
     public static let hostEnvironmentVariable = "FIREBASE_AUTH_EMULATOR_HOST"
     public static let releaseRoute = "release"
     static let methods: Set<String> = ["GET", "POST", "PUT", "PATCH", "DELETE"]
@@ -119,6 +136,11 @@ public struct AuthConfig: Codable, Sendable, Equatable {
             data = try Data(contentsOf: url)
         } catch {
             throw AuthError.configUnreadable(path: url.path, reason: error.localizedDescription)
+        }
+        // A misspelt key would otherwise be ignored and leave its default in force.
+        let unknown = unknownKeys(in: data)
+        guard unknown.isEmpty else {
+            throw AuthError.configInvalid(path: url.path, problem: unknown.joined(separator: "; "))
         }
         let file: File
         do {

@@ -1,0 +1,286 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties" : false,
+  "description" : "One app's per-app config for ui-test-agent's extensions. amoo-ext-moq needs app, server and platforms; amoo-ext-auth needs auth.",
+  "properties" : {
+    "$schema" : {
+      "description" : "The JSON Schema this file follows, for editors.",
+      "type" : "string"
+    },
+    "app" : {
+      "description" : "The app's name, for messages.",
+      "type" : "string"
+    },
+    "auth" : {
+      "additionalProperties" : false,
+      "description" : "Where the flow's account steps act (amoo-ext-auth).",
+      "properties" : {
+        "accounts" : {
+          "description" : "firebase-emulator: accounts flow_start creates when they are missing.",
+          "items" : {
+            "additionalProperties" : false,
+            "description" : "A test account the run makes sure exists before its first step.",
+            "properties" : {
+              "claims" : {
+                "additionalProperties" : {
+                  "description" : "A claim value."
+                },
+                "description" : "Custom claims, set as the account's custom attributes.",
+                "type" : "object"
+              },
+              "email" : {
+                "description" : "The account's email.",
+                "type" : "string"
+              },
+              "password" : {
+                "description" : "At least 6 characters, the emulator's minimum.",
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "email",
+              "password"
+            ],
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "baseURL" : {
+          "description" : "test-routes: the backend as this Mac reaches it; loopback only.",
+          "type" : "string"
+        },
+        "generatedTests" : {
+          "additionalProperties" : {
+            "additionalProperties" : {
+              "description" : "A one-line call to the app's helper; uses every argument as {{name}}.",
+              "type" : "string"
+            },
+            "description" : "A template per step name.",
+            "type" : "object"
+          },
+          "description" : "Per platform (ios, android): the app's own helper per auth step in tests amoo generates.",
+          "type" : "object"
+        },
+        "host" : {
+          "description" : "firebase-emulator: host:port of the emulator; falls back to FIREBASE_AUTH_EMULATOR_HOST.",
+          "type" : "string"
+        },
+        "launchEnvironment" : {
+          "additionalProperties" : {
+            "description" : "A launch value; may use {{sessionId}} and {{baseURL}}.",
+            "type" : "string"
+          },
+          "description" : "test-routes: launch keys for the app.",
+          "type" : "object"
+        },
+        "projectId" : {
+          "description" : "firebase-emulator: the emulator project.",
+          "type" : "string"
+        },
+        "provider" : {
+          "description" : "Where account steps act.",
+          "enum" : [
+            "firebase-emulator",
+            "test-routes"
+          ],
+          "type" : "string"
+        },
+        "routes" : {
+          "additionalProperties" : {
+            "additionalProperties" : false,
+            "description" : "One backend route.",
+            "properties" : {
+              "method" : {
+                "description" : "The HTTP method.",
+                "enum" : [
+                  "DELETE",
+                  "GET",
+                  "PATCH",
+                  "POST",
+                  "PUT"
+                ],
+                "type" : "string"
+              },
+              "path" : {
+                "description" : "The path; may hold {email} and {session}.",
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "method",
+              "path"
+            ],
+            "type" : "object"
+          },
+          "description" : "test-routes: a route per step name, plus release.",
+          "type" : "object"
+        },
+        "sessionHeader" : {
+          "description" : "test-routes: the header that names a run's own data set on the backend.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "provider"
+      ],
+      "type" : "object"
+    },
+    "generatedTests" : {
+      "additionalProperties" : {
+        "additionalProperties" : false,
+        "description" : "Who owns the moqserver session in tests amoo generates for one platform.",
+        "properties" : {
+          "client" : {
+            "description" : "With harness: a Swift or Kotlin expression for the harness's blocking MoqClient for this test's session.",
+            "type" : "string"
+          },
+          "session" : {
+            "description" : "Who opens and closes the session in a generated test.",
+            "enum" : [
+              "test",
+              "harness"
+            ],
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "session"
+        ],
+        "type" : "object"
+      },
+      "description" : "Per platform (ios, android): who owns the moqserver session in tests amoo generates. Absent: the generated test owns it.",
+      "type" : "object"
+    },
+    "platforms" : {
+      "additionalProperties" : {
+        "additionalProperties" : false,
+        "description" : "How the app on one platform reaches moqserver.",
+        "properties" : {
+          "appHost" : {
+            "description" : "The host the app reaches moqserver at (10.0.2.2 from an Android emulator).",
+            "type" : "string"
+          },
+          "launchEnvironment" : {
+            "additionalProperties" : {
+              "description" : "A launch value; may use {{baseURL}} and {{sessionId}}.",
+              "type" : "string"
+            },
+            "description" : "Launch keys and values.",
+            "type" : "object"
+          },
+          "requireSession" : {
+            "description" : "Whether this platform's runs serve with --require-session.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "appHost",
+          "launchEnvironment",
+          "requireSession"
+        ],
+        "type" : "object"
+      },
+      "description" : "Per platform (ios, android): how the app reaches moqserver.",
+      "type" : "object"
+    },
+    "server" : {
+      "additionalProperties" : false,
+      "description" : "Where moqserver listens and how to reach its admin API.",
+      "properties" : {
+        "adminAuth" : {
+          "description" : "How the bridge authenticates to moqserver's admin API; credentials are named by environment variable.",
+          "oneOf" : [
+            {
+              "additionalProperties" : false,
+              "properties" : {
+                "kind" : {
+                  "enum" : [
+                    "none"
+                  ],
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "kind"
+              ],
+              "type" : "object"
+            },
+            {
+              "additionalProperties" : false,
+              "properties" : {
+                "kind" : {
+                  "enum" : [
+                    "bearer"
+                  ],
+                  "type" : "string"
+                },
+                "tokenEnv" : {
+                  "description" : "The environment variable holding the bearer token.",
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "kind",
+                "tokenEnv"
+              ],
+              "type" : "object"
+            },
+            {
+              "additionalProperties" : false,
+              "properties" : {
+                "header" : {
+                  "description" : "The header the API key goes in.",
+                  "type" : "string"
+                },
+                "kind" : {
+                  "enum" : [
+                    "apiKey"
+                  ],
+                  "type" : "string"
+                },
+                "valueEnv" : {
+                  "description" : "The environment variable holding the API key.",
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "header",
+                "kind",
+                "valueEnv"
+              ],
+              "type" : "object"
+            }
+          ]
+        },
+        "adminHost" : {
+          "description" : "The host of moqserver's admin API.",
+          "type" : "string"
+        },
+        "port" : {
+          "description" : "The port moqserver serves on.",
+          "maximum" : 65535,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "readinessPath" : {
+          "description" : "A path that answers once moqserver is ready, starting with /.",
+          "type" : "string"
+        },
+        "readinessTimeoutSeconds" : {
+          "description" : "How long to wait for readiness, in seconds.",
+          "type" : "number"
+        }
+      },
+      "required" : [
+        "adminAuth",
+        "adminHost",
+        "port",
+        "readinessPath",
+        "readinessTimeoutSeconds"
+      ],
+      "type" : "object"
+    }
+  },
+  "title" : "ui-test-agent per-app config",
+  "type" : "object"
+}

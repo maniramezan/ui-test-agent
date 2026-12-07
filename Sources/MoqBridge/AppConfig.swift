@@ -14,7 +14,7 @@ public enum AdminAuth: Codable, Sendable, Equatable {
     case bearer(tokenEnv: String)
     case apiKey(header: String, valueEnv: String)
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case kind
         case tokenEnv
         case header
@@ -68,6 +68,14 @@ public struct AppConfig: Codable, Sendable, Equatable {
         public var readinessPath: String
         public var readinessTimeoutSeconds: Double
         public var adminAuth: AdminAuth
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case port
+            case adminHost
+            case readinessPath
+            case readinessTimeoutSeconds
+            case adminAuth
+        }
     }
 
     public struct PlatformConfig: Codable, Sendable, Equatable {
@@ -78,12 +86,18 @@ public struct AppConfig: Codable, Sendable, Equatable {
         public var requireSession: Bool
         /// Launch keys and values. Values may use `{{baseURL}}` and `{{sessionId}}`.
         public var launchEnvironment: [String: String]
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case appHost
+            case requireSession
+            case launchEnvironment
+        }
     }
 
     /// How tests that amoo generates for one platform reach their moqserver session.
     public struct GeneratedTests: Codable, Sendable, Equatable {
         /// Who opens and closes the session in a generated test.
-        public enum SessionOwner: String, Codable, Sendable {
+        public enum SessionOwner: String, Codable, Sendable, CaseIterable {
             /// The generated test opens one session per test, gives the app its launch keys and
             /// closes the session in teardown.
             case test
@@ -97,7 +111,7 @@ public struct AppConfig: Codable, Sendable, Equatable {
         /// test's session. Required with `harness`, refused with `test`.
         public var client: String?
 
-        private enum CodingKeys: String, CodingKey, CaseIterable {
+        enum CodingKeys: String, CodingKey, CaseIterable {
             case session
             case client
         }
@@ -165,12 +179,24 @@ public struct AppConfig: Codable, Sendable, Equatable {
     /// the generated test owns it.
     public var generatedTests: [String: GeneratedTests]?
 
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case app
+        case server
+        case platforms
+        case generatedTests
+    }
+
     public static func load(from url: URL) throws -> AppConfig {
         let data: Data
         do {
             data = try Data(contentsOf: url)
         } catch {
             throw BridgeError.configUnreadable(path: url.path, reason: error.localizedDescription)
+        }
+        // A misspelt key would otherwise be ignored and leave its default in force.
+        let unknown = unknownKeys(in: data)
+        guard unknown.isEmpty else {
+            throw BridgeError.configInvalid(path: url.path, problems: unknown)
         }
         let config: AppConfig
         do {

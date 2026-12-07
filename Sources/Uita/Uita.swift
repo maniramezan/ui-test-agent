@@ -9,7 +9,7 @@ struct Uita: AsyncParsableCommand {
         commandName: "uita",
         abstract: "Checks, repeats and fault-tests amoo flows, with or without a mock server, and measures their mock coverage.",
         version: ToolInfo.version,
-        subcommands: [Lint.self, Repeat.self, Faults.self, Coverage.self, TelemetryCommand.self]
+        subcommands: [Lint.self, Repeat.self, Faults.self, Coverage.self, ConfigCommand.self, TelemetryCommand.self]
     )
 
     /// Runs one command and keeps its telemetry record, when the user turned telemetry on. A

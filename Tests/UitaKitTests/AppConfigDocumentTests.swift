@@ -1,0 +1,114 @@
+import AuthBridge
+import ExtensionKit
+import Foundation
+import MoqBridge
+import Testing
+
+@testable import UitaKit
+
+@Suite("AppConfigDocument")
+struct AppConfigDocumentTests {
+    static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+
+    private func write(_ json: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: "config-\(UUID().uuidString).json")
+        try Data(json.utf8).write(to: url)
+        return url
+    }
+
+    @Test("The checked-in schema is what `uita config schema` prints")
+    func pinned() throws {
+        let file = try String(contentsOf: Self.root.appending(path: AppConfigDocument.schemaPath), encoding: .utf8)
+        #expect(file == AppConfigDocument.jsonSchema, "Regenerate it with: uita config schema > \(AppConfigDocument.schemaPath)")
+    }
+
+    @Test("The top-level keys both extensions accept are the moq keys, auth and $schema")
+    func topLevelKeys() {
+        #expect(PerAppConfig.topLevelKeys == Set(AppConfig.sectionKeys + [PerAppConfig.authKey, PerAppConfig.schemaKey]))
+    }
+
+    @Test("The example's config has no problems")
+    func example() {
+        #expect(AppConfigDocument.problems(at: Self.root.appending(path: "examples/moq.json")) == [])
+    }
+
+    @Test("A misspelt key anywhere is refused, naming the keys that place takes")
+    func unknownKeys() throws {
+        let example = try String(contentsOf: Self.root.appending(path: "examples/moq.json"), encoding: .utf8)
+        let misspelt = example
+            .replacingOccurrences(of: #""requireSession": true"#, with: #""requireSesion": true"#)
+            .replacingOccurrences(of: #""sessionHeader""#, with: #""sessionHeadr""#)
+            .replacingOccurrences(of: #""app": "sample","#, with: #""app": "sample", "generatedTest": {},"#)
+        let url = try write(misspelt)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let problems = AppConfigDocument.problems(at: url)
+        #expect(problems.count == 3)
+        #expect(problems.contains { $0.hasPrefix("unknown key generatedTest; expected one of $schema, app, auth") })
+        #expect(problems.contains { $0.hasPrefix("unknown key platforms.ios.requireSesion; expected one of appHost, launchEnvironment, requireSession") })
+        #expect(problems.contains { $0.hasPrefix("unknown key auth.sessionHeadr;") })
+
+        #expect(throws: BridgeError.self) { try AppConfig.load(from: url) }
+        #expect(throws: AuthError.self) { try AuthConfig.load(from: url) }
+    }
+
+    @Test("Each extension refuses an unknown key in its own section and at the top, and leaves the other's section alone")
+    func ownSections() throws {
+        let example = try String(contentsOf: Self.root.appending(path: "examples/moq.json"), encoding: .utf8)
+        let authTypo = try write(example.replacingOccurrences(of: #""sessionHeader""#, with: #""sessionHeadr""#))
+        let moqTypo = try write(example.replacingOccurrences(of: #""requireSession": true"#, with: #""requireSesion": true"#))
+        let topTypo = try write(example.replacingOccurrences(of: #""app": "sample","#, with: #""app": "sample", "x": 1,"#))
+        defer {
+            for url in [authTypo, moqTypo, topTypo] {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        _ = try AppConfig.load(from: authTypo)
+        _ = try AuthConfig.load(from: moqTypo)
+        #expect(throws: AuthError.self) { try AuthConfig.load(from: authTypo) }
+        #expect(throws: BridgeError.self) { try AppConfig.load(from: moqTypo) }
+        #expect(throws: BridgeError.self) { try AppConfig.load(from: topTypo) }
+        #expect(throws: AuthError.self) { try AuthConfig.load(from: topTypo) }
+    }
+
+    @Test("Known keys with a wrong value report the extension's own problem; an adminAuth kind picks its keys")
+    func extensionProblems() throws {
+        let url = try write(
+            #"""
+            {"app": "", "server": {"port": 8080, "adminHost": "127.0.0.1", "readinessPath": "/r",
+              "readinessTimeoutSeconds": 5, "adminAuth": {"kind": "bearer", "tokenEnv": "T", "header": "X"}},
+             "platforms": {}, "auth": {"provider": "firebase-emulator", "projectId": "p",
+              "generatedTests": {"ios": {"delete_user": "deleteTestAccount()"}}}}
+            """#)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(AppConfigDocument.problems(at: url) == ["unknown key server.adminAuth.header; expected one of kind, tokenEnv"])
+        let fixed = try write(
+            String(decoding: try Data(contentsOf: url), as: UTF8.self).replacingOccurrences(of: #", "header": "X""#, with: ""))
+        defer { try? FileManager.default.removeItem(at: fixed) }
+        let problems = AppConfigDocument.problems(at: fixed)
+        #expect(problems.contains("app is empty"))
+        #expect(problems.contains { $0.contains("auth.generatedTests.ios.delete_user") })
+    }
+
+    @Test("An auth-only file with an app name is not checked as a moq config")
+    func authOnly() throws {
+        let url = try write(#"{"app": "sample", "auth": {"provider": "firebase-emulator", "projectId": "p"}}"#)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(AppConfigDocument.problems(at: url) == [])
+    }
+
+    @Test("lint reports config-invalid once for a file both variables name")
+    func lintRule() throws {
+        let example = try String(contentsOf: Self.root.appending(path: "examples/moq.json"), encoding: .utf8)
+        let url = try write(example.replacingOccurrences(of: #""requireSession": true"#, with: #""requireSesion": true"#))
+        defer { try? FileManager.default.removeItem(at: url) }
+        let flow = try JSONDecoder().decode(
+            Flow.self,
+            from: Data(
+                #"{"extensions": ["moq", "auth"], "vars": {"moq_config": "\#(url.path)", "auth_config": "\#(url.path)"}, "steps": []}"#
+                    .utf8))
+        let findings = FlowLinter().lint(flow).filter { $0.rule == "config-invalid" }
+        #expect(findings.count == 1)
+        #expect(findings.first?.message.contains("unknown key platforms.ios.requireSesion") == true)
+    }
+}
