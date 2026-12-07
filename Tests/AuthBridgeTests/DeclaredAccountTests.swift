@@ -262,7 +262,7 @@ struct DeclaredAccountTests {
         ])
         let reply = try await flowStart(url, transport)
         #expect(reply.ok == false)
-        #expect(reply.message?.contains("Could not create the declared account new@example.com") == true)
+        #expect(reply.message?.contains("Could not create the account new@example.com") == true)
         #expect(await transport.sent.contains { $0.path.hasSuffix(":delete") && $0.body == .object(["localId": .string("n-1")]) })
     }
 
