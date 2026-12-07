@@ -57,9 +57,7 @@ struct AuthHandlerTests {
     static let state = AuthState(configPath: "/unused", host: "127.0.0.1:9099", projectId: project)
 
     private func handler(_ transport: StubTransport, environment: [String: String] = [:]) -> AuthHandler {
-        AuthHandler(
-            environment: environment, transport: transport, now: { Date(timeIntervalSince1970: 1_800_000_000) },
-            holdsDirectory: FileManager.default.temporaryDirectory.appending(path: "holds-\(UUID().uuidString)"))
+        AuthHandler(environment: environment, transport: transport, now: { Date(timeIntervalSince1970: 1_800_000_000) })
     }
 
     private func encoded(_ state: AuthState?) throws -> String {
@@ -103,7 +101,7 @@ struct AuthHandlerTests {
         let reply = try await handler(transport).handle(
             request(#"{"protocol":1,"verb":"flow_start","run":{"id":"r1"},"state":null,"vars":{"moq_config":"\#(url.path)"}}"#))
         #expect(reply.ok == true)
-        #expect(reply.state == AuthState(configPath: url.path, host: "127.0.0.1:9099", projectId: "demo-example", run: "r1"))
+        #expect(reply.state == AuthState(configPath: url.path, host: "127.0.0.1:9099", projectId: "demo-example"))
     }
 
     @Test("The emulator host falls back to FIREBASE_AUTH_EMULATOR_HOST, and a Google host is refused")

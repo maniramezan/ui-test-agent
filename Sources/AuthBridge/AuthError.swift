@@ -17,8 +17,6 @@ public enum AuthError: Error, Equatable, LocalizedError {
     case backendRefused(step: String, status: Int)
     case accountMismatch(email: String, fields: [String])
     case accountNotCreated(email: String, reason: String)
-    case accountHeld(email: String, holds: String)
-    case holdNotTaken(reason: String)
 
     /// How to get the Firebase CLI, which contains the Auth emulator. It needs Node.js.
     public static let installCommand = "brew install firebase-cli (or: npm install -g firebase-tools)"
@@ -57,10 +55,6 @@ public enum AuthError: Error, Equatable, LocalizedError {
             "The auth emulator's account \(email) differs from its auth.accounts entry in \(fields.joined(separator: ", ")). Delete the account in the emulator, or restart the emulator, and the next run creates it as declared"
         case .accountNotCreated(let email, let reason):
             "Could not create the account \(email): \(reason)"
-        case .accountHeld(let email, let holds):
-            "Another run on this Mac changed \(email) and hasn't put it back yet. Have the flow act on an account each run creates for itself (auth.runAccounts), or run it one at a time. Holds are files in \(holds); one whose amoo run has ended is cleared on its own"
-        case .holdNotTaken(let reason):
-            "Could not record that this run changes the account: \(reason)"
         }
     }
 }
@@ -83,18 +77,15 @@ extension AuthError: TelemetryClassified {
         case .backendRefused: Name("AuthError.backendRefused")
         case .accountMismatch: Name("AuthError.accountMismatch")
         case .accountNotCreated: Name("AuthError.accountNotCreated")
-        case .accountHeld: Name("AuthError.accountHeld")
-        case .holdNotTaken: Name("AuthError.holdNotTaken")
         }
     }
 
     public var failureClass: FailureClass {
         switch self {
-        case .configNotGiven, .configUnreadable, .configInvalid, .hostNotGiven, .notAnEmulator, .noAccount, .noRoute,
-            .accountHeld:
+        case .configNotGiven, .configUnreadable, .configInvalid, .hostNotGiven, .notAnEmulator, .noAccount, .noRoute:
             .usage
         case .emulatorNotReachable, .emulatorRefused, .noRunState, .backendNotReachable, .backendRefused,
-            .accountMismatch, .accountNotCreated, .holdNotTaken:
+            .accountMismatch, .accountNotCreated:
             .environment
         case .malformedResponse:
             .tool

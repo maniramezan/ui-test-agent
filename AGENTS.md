@@ -191,7 +191,7 @@ Rules that follow from this:
      `<name>-<run id>@example.test`, `_` in the name written as `-` and the run id's letters and digits only (`.test`
      is reserved, so none is real). It sets the claims and returns `<name>_email` and `<name>_password` as flow variables (amoo's
      reply `vars`). A flow that changes or deletes an account acts on `${<name>_email}`, so parallel runs, `uita
-     repeat` on several runtimes included, never share one. Steps on a run's own account take no hold and record
+     repeat` on several runtimes included, never share one. Steps on a run's own account record
      nothing to restore, and nothing deletes the account afterwards: clearing the emulator (a restart) is up to
      whoever runs it, by the user's decision. A name is lowercase letters, digits and `_`, at most 30 characters. The
      variables replace flow variables of the same name, so pick names no flow uses for anything else; a flow that
@@ -200,31 +200,13 @@ Rules that follow from this:
      disables then deletes `${deleted_email}` each got their own account and passed. A generated test doesn't get
      these variables, and amoo refuses to generate from a flow that uses one without a value, so such a flow has
      no generated test until amoo binds flow variables to expressions (requested).
-   - Account holds keep parallel runs on one emulator from undoing each other on a shared account (lint refuses a
-     step that changes one, so holds catch only a flow that skipped lint). Before a step changes a shared account,
-     the run takes a hold: a file under `${XDG_STATE_HOME:-~/.local/state}/uita/auth-holds/`, one per emulator,
-     project and email (loopback spellings of the host and the email's case don't matter), naming the run and
-     amoo's process by pid and start time (amoo is the parent of every verb; checked with a probe extension).
-     Holds are read and written under one lock on the directory, and written by rename, so a killed call leaves
-     no half-written hold. While another live run holds an account, `flow_start` neither recreates nor checks it
-     ("left 1 another run is changing"), rechecking for a hold whenever it finds one missing or different, and a
-     step on it fails saying another run changed it and where the holds are, also when it finds the account gone
-     and another run now holds it. A step refuses to change an account once its amoo process is gone, and one
-     whose change fails releases a hold it just took. A holds directory that can't be locked fails the call.
-     `flow_end` releases the run's holds after its restore, whether or not the restore
-     worked. A hold whose amoo process is gone, a zombie, or replaced by another process with its pid is
-     stale and cleared, so a killed run blocks no one once its amoo exits; its account is then whatever the run left, and
-     the next start recreates a deleted one or fails on a changed one.
-     Limits: holds cover runs on this Mac only, and only the flow side; a generated test that calls an app's
-     helper takes none. Flows that change the same account still can't run at once: the second fails at its
-     step, which includes `uita repeat` with several runtimes on one such flow, so give each its own account or
-     run it on one runtime. Checked on the emulator: a run deleted a declared account, a parallel start left it
-     alone, the other run's step on it failed, and after the first run's `flow_end` the account was back and no
-     hold remained; and a run that exited without `flow_end` blocked nothing: the next start cleared its hold
-     and recreated the account.
+   - Declared `accounts` are for signing in. A flow that changes one (and so could undo a parallel run's) is
+     refused by `uita lint` (`shared-account-changed`); the tool keeps no lock or hold of its own. An app that
+     still changes a declared account in parallel runs gets whatever the runs leave, until the next start
+     recreates a deleted one or fails on a changed one.
      Checked against firebase-tools 15.18.0: creation, an untouched match, four parallel starts on a fresh
      emulator (one created, all passed), and a changed password and disabled state refused.
-   - `flow_end` puts back every account a step changed, as the run first found it: re-enables or re-disables it, or
+   - `flow_end` puts back every shared account a step changed, as the run first found it: re-enables or re-disables it, or
      recreates a deleted one with its id, fields and password (the emulator keeps the password readable in its
      fake hash). A revocation can't be undone; the next run signs in fresh.
    - Emulator differences, checked against firebase-tools 15.18.0: after `revoke_tokens`, ID tokens issued earlier

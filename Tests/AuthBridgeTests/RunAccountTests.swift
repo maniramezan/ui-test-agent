@@ -15,8 +15,8 @@ struct RunAccountTests {
         return url
     }
 
-    private func handler(_ transport: StubTransport, holds: URL) -> AuthHandler {
-        AuthHandler(environment: [:], transport: transport, holdsDirectory: holds)
+    private func handler(_ transport: StubTransport) -> AuthHandler {
+        AuthHandler(environment: [:], transport: transport)
     }
 
     private func request(_ json: String) throws -> AuthRequest {
@@ -27,11 +27,10 @@ struct RunAccountTests {
     func created() async throws {
         let url = try config(#"[{"name":"deleted","password":"secret123","claims":{"plan":"pro"}}]"#)
         defer { try? FileManager.default.removeItem(at: url) }
-        let holds = FileManager.default.temporaryDirectory.appending(path: "holds-\(UUID().uuidString)")
         let transport = StubTransport([
             "GET /": [(200, "{}")], Self.base: [(200, #"{"localId":"u-9"}"#)], Self.base + ":update": [(200, "{}")],
         ])
-        let reply = try await handler(transport, holds: holds).handle(
+        let reply = try await handler(transport).handle(
             request(#"{"protocol":1,"verb":"flow_start","run":{"id":"RUN-42-abcdef-0123456789"},"vars":{"auth_config":"\#(url.path)"}}"#))
         #expect(reply.ok == true)
         let email = "deleted-run42abcdef0123456789@example.test"
@@ -43,19 +42,15 @@ struct RunAccountTests {
         #expect(sent.contains { $0.path.hasSuffix(":update") && $0.body?.objectValue?["customAttributes"] == .string(#"{"plan":"pro"}"#) })
     }
 
-    @Test("A step on the run's own account takes no hold and leaves nothing for flow_end to restore")
+    @Test("A step on the run's own account leaves nothing for flow_end to restore")
     func ownAccountStep() async throws {
-        let holds = FileManager.default.temporaryDirectory.appending(path: "holds-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: holds) }
         let transport = StubTransport([Self.base + ":lookup": [(200, Self.user)], Self.base + ":delete": [(200, "{}")]])
-        let state = #"{"configPath":"/x","host":"127.0.0.1:9099","projectId":"demo-example","run":"run42","runAccounts":["deleted-run42@example.test"]}"#
-        let reply = try await handler(transport, holds: holds).handle(
+        let state = #"{"configPath":"/x","host":"127.0.0.1:9099","projectId":"demo-example","runAccounts":["deleted-run42@example.test"]}"#
+        let reply = try await handler(transport).handle(
             request(#"{"protocol":1,"verb":"step","run":{"id":"run42"},"state":\#(state),"step":{"tool":"delete_user","arguments":{"email":"Deleted-Run42@example.test"}}}"#))
         #expect(reply.ok == true)
-        #expect(reply.state?.holds == nil)
         #expect(reply.state?.originals == nil)
-        #expect(!FileManager.default.fileExists(atPath: holds.path))
-        let end = try await handler(transport, holds: holds).handle(
+        let end = try await handler(transport).handle(
             request(#"{"protocol":1,"verb":"flow_end","run":{"id":"run42"},"state":\#(state),"passed":true}"#))
         #expect(end.message == "No accounts to restore")
     }
@@ -65,7 +60,7 @@ struct RunAccountTests {
         let url = try config(#"[{"name":"deleted","password":"secret123"}]"#)
         defer { try? FileManager.default.removeItem(at: url) }
         let transport = StubTransport(["GET /": [(200, "{}")], Self.base: [(400, #"{"error":{"message":"WEAK_PASSWORD"}}"#)]])
-        let reply = try await handler(transport, holds: FileManager.default.temporaryDirectory.appending(path: "h-\(UUID().uuidString)"))
+        let reply = try await handler(transport)
             .handle(request(#"{"protocol":1,"verb":"flow_start","run":{"id":"r1"},"vars":{"auth_config":"\#(url.path)"}}"#))
         #expect(reply.ok == false)
         #expect(reply.message?.contains("deleted-r1@example.test") == true)

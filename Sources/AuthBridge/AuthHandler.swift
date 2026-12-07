@@ -13,11 +13,8 @@ public struct AuthState: Codable, Sendable, Equatable {
     public var originals: [String: AccountSnapshot]?
     /// `test-routes`: the backend and the run's session on it.
     public var backend: BackendState?
-    /// `firebase-emulator`: this run's id for its account holds, and the emails it holds.
-    public var run: String?
-    public var holds: [String]?
     /// `firebase-emulator`: the emails of the accounts this run created for itself. Steps on
-    /// them take no hold and record nothing to restore: no other run uses them.
+    /// them record nothing to restore: no other run uses them.
     public var runAccounts: [String]?
 
     public init(
@@ -25,17 +22,13 @@ public struct AuthState: Codable, Sendable, Equatable {
         host: String? = nil,
         projectId: String? = nil,
         originals: [String: AccountSnapshot]? = nil,
-        backend: BackendState? = nil,
-        run: String? = nil,
-        holds: [String]? = nil
+        backend: BackendState? = nil
     ) {
         self.configPath = configPath
         self.host = host
         self.projectId = projectId
         self.originals = originals
         self.backend = backend
-        self.run = run
-        self.holds = holds
     }
 }
 
@@ -60,7 +53,6 @@ public struct AuthHandler: Sendable {
     private let now: @Sendable () -> Date
     private let makeSessionID: @Sendable () -> String
     private let accountSettleTimeout: Duration
-    private let holds: AccountHolds
 
     public init(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -68,8 +60,7 @@ public struct AuthHandler: Sendable {
         currentDirectory: URL = URL(filePath: FileManager.default.currentDirectoryPath),
         now: @escaping @Sendable () -> Date = { Date() },
         makeSessionID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
-        accountSettleTimeout: Duration = .seconds(2),
-        holdsDirectory: URL? = nil
+        accountSettleTimeout: Duration = .seconds(2)
     ) {
         self.environment = environment
         self.transport = transport
@@ -77,7 +68,6 @@ public struct AuthHandler: Sendable {
         self.now = now
         self.makeSessionID = makeSessionID
         self.accountSettleTimeout = accountSettleTimeout
-        self.holds = AccountHolds(directory: holdsDirectory ?? AccountHolds.defaultDirectory(environment: environment))
     }
 
     public func handle(_ request: AuthRequest) async throws -> AuthReply {
@@ -135,18 +125,16 @@ public struct AuthHandler: Sendable {
             try await client.checkReachable()
             let declared = config.accounts ?? []
             let run = request.run?.id ?? makeSessionID()
-            let (created, held) = try await ensureAccounts(
-                declared, client: client, scope: HoldScope(host: host, projectId: projectId, run: run))
+            let created = try await ensureAccounts(declared, client: client)
             var message = "Auth emulator at \(host), project \(projectId)"
             if !declared.isEmpty {
                 message += "; created \(created) of \(declared.count) declared account(s)"
-                message += held == 0 ? "" : ", left \(held) another run is changing"
             }
             let (vars, emails) = try await createRunAccounts(config.runAccounts ?? [], client: client, run: run)
             if !emails.isEmpty {
                 message += "; created \(emails.count) account(s) for this run"
             }
-            var state = AuthState(configPath: configURL.path, host: host, projectId: projectId, run: run)
+            var state = AuthState(configPath: configURL.path, host: host, projectId: projectId)
             state.runAccounts = emails.isEmpty ? nil : emails
             return AuthReply(ok: true, message: message, state: state, vars: vars.isEmpty ? nil : vars)
         case .testRoutes:
@@ -159,21 +147,11 @@ public struct AuthHandler: Sendable {
     /// disabled account would otherwise show up later as an unexplained sign-in failure. Runs
     /// that start together may race to create one; the loser waits for the winner's claims.
     private func ensureAccounts(
-        _ accounts: [AuthConfig.DeclaredAccount], client: EmulatorClient, scope: HoldScope
-    ) async throws -> (created: Int, held: Int) {
+        _ accounts: [AuthConfig.DeclaredAccount], client: EmulatorClient
+    ) async throws -> Int {
         var created = 0
-        var held = 0
         for account in accounts {
-            // An account another run changed and hasn't put back is that run's to restore.
-            if try isHeld(account.email, scope) {
-                held += 1
-                continue
-            }
             if try await client.lookup(email: account.email) == nil {
-                if try isHeld(account.email, scope) {
-                    held += 1
-                    continue
-                }
                 do {
                     let localId = try await client.signUp(email: account.email, password: account.password)
                     if let claims = account.claims, !claims.isEmpty {
@@ -199,11 +177,9 @@ public struct AuthHandler: Sendable {
                     }
                 }
             }
-            if try await awaitMatch(account, client: client, scope: scope) == false {
-                held += 1
-            }
+            try await awaitMatch(account, client: client)
         }
-        return (created, held)
+        return created
     }
 
     /// Creates each of this run's own accounts with a fresh email and returns the variables that
@@ -237,32 +213,15 @@ public struct AuthHandler: Sendable {
         return (vars, emails)
     }
 
-    /// Where a run's holds apply: one emulator project, one run.
-    struct HoldScope {
-        let host: String
-        let projectId: String
-        let run: String
-    }
-
-    private func isHeld(_ email: String, _ scope: HoldScope) throws -> Bool {
-        try holds.isHeld(host: scope.host, projectId: scope.projectId, email: email, otherThan: scope.run)
-    }
-
     /// Waits up to `accountSettleTimeout` for an account to match its declaration, since a run that
     /// just created it sets its claims a moment later.
-    /// Returns false when, meanwhile, another run took a hold on the account and changed it.
-    private func awaitMatch(
-        _ account: AuthConfig.DeclaredAccount, client: EmulatorClient, scope: HoldScope
-    ) async throws -> Bool {
+    private func awaitMatch(_ account: AuthConfig.DeclaredAccount, client: EmulatorClient) async throws {
         let clock = ContinuousClock()
         let deadline = clock.now + accountSettleTimeout
         while true {
             let fields = Self.mismatches(try await client.lookup(email: account.email), account)
             if fields.isEmpty {
-                return true
-            }
-            if try isHeld(account.email, scope) {
-                return false
+                return
             }
             let remaining = deadline - clock.now
             guard remaining > .zero else {
@@ -343,28 +302,12 @@ public struct AuthHandler: Sendable {
         guard let host = state.host, let projectId = state.projectId else {
             throw AuthError.noRunState
         }
-        let run = state.run ?? request.run?.id ?? makeSessionID()
         let ownAccount = (state.runAccounts ?? []).contains { $0.caseInsensitiveCompare(email) == .orderedSame }
-        // Before the lookup: an account another run deleted is that run's, not missing.
-        if !ownAccount, try holds.isHeld(host: host, projectId: projectId, email: email, otherThan: run) {
-            throw AuthError.accountHeld(email: email, holds: holds.directory.path)
-        }
         let client = client(host: host, projectId: projectId)
         guard let account = try await client.lookup(email: email) else {
-            // Another run may have taken the account and deleted it since the check above.
-            if !ownAccount, try holds.isHeld(host: host, projectId: projectId, email: email, otherThan: run) {
-                throw AuthError.accountHeld(email: email, holds: holds.directory.path)
-            }
             throw AuthError.noAccount(email: email)
         }
-        let heldBefore = (state.holds ?? []).contains { $0.caseInsensitiveCompare(email) == .orderedSame }
-        let tookHold = !ownAccount && !heldBefore
         if !ownAccount {
-            try holds.take(host: host, projectId: projectId, email: email, run: run)
-            state.run = run
-            if !heldBefore {
-                state.holds = (state.holds ?? []) + [email]
-            }
             var originals = state.originals ?? [:]
             if originals[email] == nil {
                 originals[email] = account
@@ -374,36 +317,27 @@ public struct AuthHandler: Sendable {
 
         let message: String
         var result: [String: JSONValue] = ["email": .string(email), "local_id": .string(account.localId)]
-        do {
-            switch step.tool {
-            case "disable_user":
-                try await client.update(localId: account.localId, ["disableUser": .bool(true)])
-                message = "Disabled \(email)"
-                result["disabled"] = .bool(true)
-            case "enable_user":
-                try await client.update(localId: account.localId, ["disableUser": .bool(false)])
-                message = "Enabled \(email)"
-                result["disabled"] = .bool(false)
-            case "delete_user":
-                try await client.delete(localId: account.localId)
-                message = ownAccount ? "Deleted \(email)" : "Deleted \(email); flow_end recreates it"
-                result["deleted"] = .bool(true)
-            case "revoke_tokens":
-                let seconds = Int(now().timeIntervalSince1970)
-                try await client.update(localId: account.localId, ["validSince": .string(String(seconds))])
-                message =
-                    "Revoked tokens of \(email) issued before \(seconds). The emulator rejects older ID tokens but still refreshes old refresh tokens"
-                result["valid_since"] = .number(Double(seconds))
-            default:
-                throw ArgumentError(name: "tool", reason: "auth.\(step.tool) is not a step of this build")
-            }
-        } catch {
-            // A failed change leaves nothing for flow_end, whose state this reply doesn't carry,
-            // so a hold this step took is released now.
-            if tookHold {
-                holds.release(host: host, projectId: projectId, emails: [email], run: run)
-            }
-            throw error
+        switch step.tool {
+        case "disable_user":
+            try await client.update(localId: account.localId, ["disableUser": .bool(true)])
+            message = "Disabled \(email)"
+            result["disabled"] = .bool(true)
+        case "enable_user":
+            try await client.update(localId: account.localId, ["disableUser": .bool(false)])
+            message = "Enabled \(email)"
+            result["disabled"] = .bool(false)
+        case "delete_user":
+            try await client.delete(localId: account.localId)
+            message = ownAccount ? "Deleted \(email)" : "Deleted \(email); flow_end recreates it"
+            result["deleted"] = .bool(true)
+        case "revoke_tokens":
+            let seconds = Int(now().timeIntervalSince1970)
+            try await client.update(localId: account.localId, ["validSince": .string(String(seconds))])
+            message =
+                "Revoked tokens of \(email) issued before \(seconds). The emulator rejects older ID tokens but still refreshes old refresh tokens"
+            result["valid_since"] = .number(Double(seconds))
+        default:
+            throw ArgumentError(name: "tool", reason: "auth.\(step.tool) is not a step of this build")
         }
         return AuthReply(ok: true, message: message, result: .object(result), state: state)
     }
@@ -504,13 +438,6 @@ public struct AuthHandler: Sendable {
             let host = state.host, let projectId = state.projectId
         else {
             return AuthReply(ok: true, message: "No accounts to restore")
-        }
-        // Released after the restore, whatever its outcome: an account left wrong then fails
-        // other runs' declared-account check loudly instead of staying hidden behind a hold.
-        defer {
-            if let run = state.run, let held = state.holds {
-                holds.release(host: host, projectId: projectId, emails: held, run: run)
-            }
         }
         let client = client(host: host, projectId: projectId)
         var failures: [String] = []

@@ -40,9 +40,7 @@ struct TestRoutesTests {
         configPath: "/unused", backend: BackendState(baseURL: "http://127.0.0.1:8081", routes: routes))
 
     private func handler(_ transport: StubTransport) -> AuthHandler {
-        AuthHandler(
-            environment: [:], transport: transport, makeSessionID: { "run-session" },
-            holdsDirectory: FileManager.default.temporaryDirectory.appending(path: "holds-\(UUID().uuidString)"))
+        AuthHandler(environment: [:], transport: transport, makeSessionID: { "run-session" })
     }
 
     private func request(_ json: String) throws -> AuthRequest {
