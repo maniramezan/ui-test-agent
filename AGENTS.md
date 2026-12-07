@@ -360,8 +360,8 @@ Rules that follow from this:
      - A flow with amoo `call` steps (amoo `64f59c7`) is checked as a run sees it: every rule reads the
        `expanded` steps `amoo flow check --json` prints (amoo `4a86f2f`), where a called flow's own
        variables are already filled in, and step numbers are amoo's flat ones. A called flow's
-       `extensions` count too, as amoo adds them to the run; uita reads them from the called files
-       amoo lists, since `expanded` has no `extensions`. `coverage` (which takes
+       `extensions` count too: uita takes `expanded.extensions` (amoo `28e54ad`), and with an older
+       amoo reads them from the called files `groups` lists. `coverage` (which takes
        `--amoo` for this), `faults` and `repeat --expect-system-dialog` read flows the same way; a flow
        without a call step is read without asking amoo. When amoo gives no expanded flow (an older amoo,
        or a call it can't expand), lint skips uita's own rules for that flow with one

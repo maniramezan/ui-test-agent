@@ -157,6 +157,9 @@ public struct AmooFlowCheck: Sendable {
 
             let steps: [Flow.Step]
             let groups: [Group]?
+            /// Every extension the run starts (amoo `28e54ad`): declared by the flow or a called
+            /// flow, or used by a step.
+            let extensions: [String]?
         }
 
         let findings: [Item]
@@ -172,22 +175,33 @@ public struct AmooFlowCheck: Sendable {
         public var expandedSteps: [Flow.Step]?
         /// The called flows, relative to the top-level flow's directory, in amoo's group order.
         public var calledFlows: [String]
+        /// The extensions the run starts, as amoo lists them; nil from an amoo before `28e54ad`.
+        public var expandedExtensions: [String]?
 
-        public init(findings: [Finding], expandedSteps: [Flow.Step]? = nil, calledFlows: [String] = []) {
+        public init(
+            findings: [Finding], expandedSteps: [Flow.Step]? = nil, calledFlows: [String] = [],
+            expandedExtensions: [String]? = nil
+        ) {
             self.findings = findings
             self.expandedSteps = expandedSteps
             self.calledFlows = calledFlows
+            self.expandedExtensions = expandedExtensions
         }
 
-        /// `flow` as a run sees it: amoo's expanded steps, and the `extensions` each called flow
-        /// declares added to its own, as amoo adds them (amoo prints steps, not extensions). Nil
-        /// when amoo gave no expansion.
+        /// `flow` as a run sees it: amoo's expanded steps and the extensions the run starts. An
+        /// amoo before `28e54ad` doesn't list them, so then each called flow's declared
+        /// `extensions` are read from its file and added to the flow's own, as amoo adds them.
+        /// Nil when amoo gave no expansion.
         /// - Parameter path: the top-level flow's file, which called flows are relative to.
         public func expanding(_ flow: Flow, at path: String) -> Flow? {
             guard let expandedSteps else {
                 return nil
             }
             var expanded = flow.replacingSteps(with: expandedSteps)
+            if let expandedExtensions {
+                expanded.extensions = expandedExtensions.isEmpty ? flow.extensions : expandedExtensions
+                return expanded
+            }
             let directory = URL(filePath: path).standardizedFileURL.deletingLastPathComponent()
             var extensions = flow.extensions ?? []
             for called in calledFlows {
@@ -270,6 +284,7 @@ public struct AmooFlowCheck: Sendable {
         }
         return Result(
             findings: findings, expandedSteps: report.expanded?.steps,
-            calledFlows: report.expanded?.groups?.map(\.flow) ?? [])
+            calledFlows: report.expanded?.groups?.map(\.flow) ?? [],
+            expandedExtensions: report.expanded?.extensions)
     }
 }

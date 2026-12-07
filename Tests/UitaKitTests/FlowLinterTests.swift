@@ -131,6 +131,9 @@ struct FlowLinterTests {
         let expanded = try await check.load(flowAt: caller)
         #expect(expanded.steps.map(\.tool) == ["device_launch_app", "moq.assert_session_reached"])
         #expect(expanded.extensions == ["auth", "moq"])
+        let listed = AmooFlowCheck.Result(
+            findings: [], expandedSteps: [], calledFlows: ["lib/sign-in.amoo.json"], expandedExtensions: ["auth", "moq"])
+        #expect(listed.expanding(try Flow.load(from: URL(filePath: plain)), at: plain)?.extensions == ["auth", "moq"])
         do {
             _ = try await check.load(flowAt: broken)
             Issue.record("expected a call amoo can't expand to stop the command")
