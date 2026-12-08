@@ -51,8 +51,9 @@ What to settle, because each one changes the generated code or whether a run can
 
 - **iOS (XCUITest).** The test runs in its own runner process and drives the app from there. A
   relaunch is a new app process; launch environment set before `launch()` reaches it. Generated XCUITest code configures
-  the app on the main actor, so a base class calls the generated `makeApplication()` on the main
-  thread.
+  the app on the main actor: from amoo `df3c471` the generated override is `@MainActor override func
+  makeApplication()`, so a harness's hook (or its class) must be `@MainActor` too, or the test doesn't
+  compile.
 - **Android (instrumentation).** The test runs inside the app's own process, and a generated test
   never stops that process, so a relaunch keeps it and its in-memory state. The instrumentation
   lives in that process too: an app that restarts its own process (for a launch key, say) ends the
