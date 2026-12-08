@@ -61,10 +61,16 @@ Rules that follow from this:
      and reads the port from the instrumentation argument `MOQ_PORT`
      (`am instrument -e MOQ_PORT <port>`, or
      `-Pandroid.testInstrumentationRunnerArguments.MOQ_PORT=<port>` with Gradle).
-     amoo's generated Kotlin test builds the launch intent itself from the flow's literal environment, so the
-     per-test launch keys are added by an `ActivityLifecycleCallback` at `Stage.PRE_ON_CREATE`, just before
-     the activity's `onCreate` reads its intent. That works because instrumented tests run in the app's
-     process. Kotlin needs no `requires`: the client's calls block, and a JUnit test can't suspend.
+     amoo's generated Kotlin test builds the launch intent itself. When amoo reads protocol 2 (`3068130`),
+     setup keeps the per-test launch keys in a member map and returns them as `launch_environment`, which
+     amoo adds to that intent as extras. With an older amoo, or a Compose `launchWrapper` without
+     `{{extras}}`, an `ActivityLifecycleCallback` at `Stage.PRE_ON_CREATE` adds them instead, just before
+     the activity's `onCreate` reads its intent, which works because instrumented tests run in the app's
+     process. A context with a `relaunchHelper` keeps the callback too, since a relaunch through the app's
+     helper may build a fresh intent. Two effects of `launch_environment`, both amoo's run-time rules: a key
+     the flow's own launch sets wins over the extension's (a flow that writes the mock base URL literally
+     keeps the port it was generated with), and the same key from both extensions stops generation.
+     Kotlin needs no `requires`: the client's calls block, and a JUnit test can't suspend.
    - An app whose own test harness opens the session sets `"generatedTests": {"ios": {"session": "harness",
      "client": "mockServer"}, "android": {…}}` in its per-app config. Setup and teardown then write nothing
      but `import MoqTestSupport` (Swift), and every step calls the client expression instead of `moq()`.
@@ -73,15 +79,14 @@ Rules that follow from this:
      refused. The harness then owns the rest: the launch keys, `MOQ_PORT` and admin auth, one session per test
      (or `times` counts and parallel runs break), and stopping the app before the session closes.
      - It needs the harness to launch the app: a test context with `harnessLaunchesApp` (XCUITest) or a
-       `launchWrapper` (Compose). Every phase refuses it otherwise, steps included, since amoo's
-       `--allow-incomplete` drops a refused setup silently. Espresso always refuses it, because amoo's Views
-       test launches the app itself.
+       `launchWrapper` (Espresso or Compose; amoo `1da5c33` launches through it in both). Every phase refuses
+       it otherwise, steps included, since amoo's `--allow-incomplete` drops a refused setup silently.
      - A flow step that came before the launch (a one-shot `select_variant`) runs after the harness has
        launched the app: inside `launchApp { }`, or after `super.setUp()`.
      - Without a `generatedTests.ios` entry, an XCUITest context with `harnessLaunchesApp` is refused at
        setup, because launch keys set there may come after the harness's launch. `"session": "test"` keeps
-       the old setup anyway. Compose has no such check: the lifecycle callback should reach a wrapper's launch
-       too (not run yet), but a harness that also opens a session then has two.
+       the old setup anyway. Compose has no such check: the keys reach a wrapper's launch through `{{extras}}`, or
+       the lifecycle callback without it (not run yet), but a harness that also opens a session then has two.
      - `amoo-ext-moq config check` prints each platform's mode. An entry refuses unknown keys, a platform
        missing from `platforms`, and a client ending in `?`. A misspelt `generatedTests` key itself is refused
        like any other unknown key (piece 3). macOS XCUITest uses the `ios` entry, as its setup uses the `ios`
@@ -100,8 +105,8 @@ Rules that follow from this:
      `auth.generatedTests` template (piece 2); a template's `requires` come from the template, so code
      that awaits needs `await` in the template too. Checked with amoo `3068130`: `token-refresh` with
      `email` and `password` mapped to code generates and compiles on both platforms, the code at the
-     sign-in fills and in the `body` check's `equals`, `contains` and `fingerprint_of`. `launch_environment` from setup, the other half
-     of protocol 2, isn't used yet (What's next 6).
+     sign-in fills and in the `body` check's `equals`, `contains` and `fingerprint_of`. Kotlin launch keys use
+     `launch_environment` from setup, the other half of protocol 2 (above).
    - moqserver's request assertions are frozen (server `6b6c130`, clients `5b2ecf7`): `POST /_admin/requests/query`,
      `POST /_admin/requests/mark`, and `times` on the variant route. Specs: its `docs/ADMIN_API.md` ("Request
      queries"), `server/MoqTestSupport/README.md` and `clients/kotlin/README.md`.
@@ -717,11 +722,11 @@ In rough order. Each names where to start.
 5. **Recording path.** Works on both platforms with recorder 1.6.0 (piece 4 has what was checked). Left:
    no agent run has used it yet, and the third source, a bundle written from the app's code with
    `moq-author endpoint upsert`, is unexercised.
-6. **Android loose ends.** Generated Kotlin tests add their launch keys through a lifecycle callback; amoo
-   `3068130` lets a setup reply return `launch_environment` instead, placed as launch-intent extras in the
-   test body (only members in scope there, so the session id must be a member). Move both extensions' launch
-   keys to it, drop the callback, and re-run the generated Android tests on devices. The auth extension assumes an emulator when it turns the backend's
-   loopback host into `10.0.2.2`; a physical device needs `adb reverse` and a way to say so.
+6. **Android loose ends.** The auth extension assumes an emulator when it turns the backend's loopback host
+   into `10.0.2.2`; a physical device needs `adb reverse` and a way to say so. Launch keys from setup
+   (protocol 2) are built for Kotlin and checked: the example's nine generated Compose tests, regenerated
+   with amoo `3068130`, passed on two emulators in parallel with no lifecycle callback. XCUITest still sets
+   its keys on `app` in setup, which works without it.
 7. **Pins.** moqserver's clients are pinned by commit (`apps/ios/project.yml`, `apps/android/gradle/libs.versions.toml`);
    move to version pins when moqserver tags a release.
 8. **Later.** Firebase sign-in in the example, and React Native, Kotlin Multiplatform and Flutter apps under

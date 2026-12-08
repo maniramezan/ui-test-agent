@@ -60,7 +60,8 @@ public struct TestEmitter: Sendable {
                 } else if generated == nil, !kotlin, request.harnessLaunchesApp {
                     reply = .unsupported(Self.unstatedOwnerMessage)
                 } else {
-                    reply = try kotlin ? kotlinSetup(config) : swiftSetup(config)
+                    reply = try kotlin
+                        ? kotlinSetup(config, callback: !request.placesKotlinLaunchEnvironment) : swiftSetup(config)
                 }
             case "teardown":
                 let generated = try Self.generatedTests(optionalConfig(vars: request.vars ?? [:]), request, platform)
@@ -71,10 +72,11 @@ public struct TestEmitter: Sendable {
                 } else {
                     reply =
                         kotlin
-                        ? EmitReply(lines: [
-                            "ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(moqLaunchCallback)",
-                            "moqSession?.closeSession()",
-                        ])
+                        ? EmitReply(
+                            lines: (request.placesKotlinLaunchEnvironment
+                                ? []
+                                : ["ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(moqLaunchCallback)"])
+                                + ["moqSession?.closeSession()"])
                         : EmitReply(lines: ["try moqSession?.closeSession()"], requires: ["throws"])
                 }
             case "step":
@@ -139,8 +141,7 @@ public struct TestEmitter: Sendable {
         let needs =
             switch request.framework {
             case "xcuitest": "a test context with harnessLaunchesApp: true"
-            case "compose": "a test context with a launchWrapper"
-            default: "a framework whose generated test the harness launches (amoo's Espresso tests launch the app themselves)"
+            default: "a test context with a launchWrapper"
             }
         throw BridgeError.invalidArgument(
             name: "generatedTests.\(platform.rawValue).session",
@@ -229,12 +230,14 @@ public struct TestEmitter: Sendable {
     // MARK: Kotlin setup
 
     /// Opens one session per test and hands the app the config's launch keys as intent extras.
+    /// The test reaches the admin API on the host the app uses.
     ///
-    /// amoo's generated test builds the launch intent itself, from the flow's literal environment,
-    /// so the per-test values are added by a lifecycle callback just before the activity's
-    /// `onCreate` reads them. Instrumented tests run in the app's process, which is what lets the
-    /// callback reach the activity. The test reaches the admin API on the host the app uses.
-    private func kotlinSetup(_ config: AppConfig) throws -> EmitReply {
+    /// amoo's generated test builds the launch intent itself. Without `callback`, the keys go back
+    /// as `launch_environment`, read from a member, since amoo puts them in the test body, where
+    /// setup's locals are out of scope. With it, an `ActivityLifecycleCallback` adds them just
+    /// before the activity's `onCreate` reads its intent, which works because instrumented tests
+    /// run in the app's process.
+    private func kotlinSetup(_ config: AppConfig, callback: Bool) throws -> EmitReply {
         let platform = try config.platformConfig(for: .android)
         let host = Self.kotlinEscaped(platform.appHost)
 
@@ -266,6 +269,16 @@ public struct TestEmitter: Sendable {
                 ])
             lines.append("moqLaunchExtras[\(Self.kotlinLiteral(key))] = \"\(value)\"")
         }
+        guard callback else {
+            var reply = EmitReply(
+                imports: Self.kotlinImports.filter { !$0.contains(".lifecycle.") },
+                members: Self.kotlinMembers.filter { !$0.contains("ActivityLifecycleCallback") }, lines: lines)
+            reply.launchEnvironment = Dictionary(
+                uniqueKeysWithValues: platform.launchEnvironment.keys.map { key in
+                    (key, "moqLaunchExtras.getValue(\(Self.kotlinLiteral(key)))")
+                })
+            return reply
+        }
         lines.append("ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(moqLaunchCallback)")
         return EmitReply(imports: Self.kotlinImports, members: Self.kotlinMembers, lines: lines)
     }
@@ -281,7 +294,7 @@ public struct TestEmitter: Sendable {
     static let kotlinMembers = [
         "private var moqSession: MoqClient? = null",
         """
-        /** Launch keys of this test's moqserver session, added to the activity's intent just before it is created. */
+        /** Launch keys of this test's moqserver session, for the activity's intent. */
         private val moqLaunchExtras = mutableMapOf<String, String>()
         """,
         """

@@ -188,6 +188,53 @@ struct TestEmitterTests {
         ])
     }
 
+    @Test("With protocol 2, Kotlin launch keys go back as launch_environment, read from a member, and no callback is set")
+    func kotlinLaunchEnvironment() throws {
+        let url = try configFile()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let emitter = TestEmitter(environment: [:])
+        let reply = try emitter.handle(
+            EmitRequest(
+                framework: "compose", platform: "android", phase: "setup", vars: ["moq_config": url.path], protocols: [1, 2]))
+        #expect(reply.protocol == 2)
+        #expect(reply.launchEnvironment == [
+            "APP_MOCK_BASE_URL": #"moqLaunchExtras.getValue("APP_MOCK_BASE_URL")"#,
+            "APP_MOCK_SESSION": #"moqLaunchExtras.getValue("APP_MOCK_SESSION")"#,
+        ])
+        #expect(reply.lines?.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "$moqSessionId""#) == true)
+        #expect(reply.lines?.contains { $0.contains("Lifecycle") } == false)
+        #expect(reply.members?.contains { $0.contains("ActivityLifecycleCallback") } == false)
+        #expect(reply.imports?.contains { $0.contains(".lifecycle.") } == false)
+        let teardown = try emitter.handle(
+            EmitRequest(framework: "espresso", platform: "android", phase: "teardown", protocols: [1, 2]))
+        #expect(teardown.lines == ["moqSession?.closeSession()"])
+
+        // A wrapper with no place for extras (amoo would stop), on either toolkit, and an app's own
+        // relaunch helper keep the callback, which reaches every launch; a wrapper with one doesn't.
+        let fallbacks: [(String, [String: JSONValue])] = [
+            ("compose", ["launchWrapper": .string("launchApp")]), ("espresso", ["launchWrapper": .string("launchApp")]),
+            ("espresso", ["launchWrapper": .string("")]), ("compose", ["relaunchHelper": .string("relaunch()")]),
+        ]
+        for (framework, context) in fallbacks {
+            for phase in ["setup", "teardown"] {
+                let fallback = try emitter.handle(
+                    EmitRequest(
+                        framework: framework, platform: "android", phase: phase, testContext: .object(context),
+                        vars: ["moq_config": url.path], protocols: [1, 2]))
+                #expect(fallback.launchEnvironment == nil, "\(framework) \(phase) \(context)")
+                #expect(fallback.lines?.contains { $0.contains("LifecycleCallback(moqLaunchCallback)") } == true)
+            }
+        }
+        let withExtras = try emitter.handle(
+            EmitRequest(
+                framework: "espresso", platform: "android", phase: "setup",
+                testContext: .object(["launchWrapper": .string("launchApp(extras = {{extras}})")]),
+                vars: ["moq_config": url.path], protocols: [1, 2]))
+        #expect(withExtras.launchEnvironment?.count == 2)
+        let encoded = String(decoding: try JSONEncoder().encode(reply), as: UTF8.self)
+        #expect(encoded.contains(#""launch_environment""#))
+    }
+
     @Test("Each step becomes the Kotlin client's call, with the imports its expectations need")
     func kotlinSteps() throws {
         #expect(try kotlinStep("activate_scenario", #"{"name":"checkout-down"}"#).lines == [
@@ -286,7 +333,7 @@ struct TestEmitterTests {
     func harnessWithoutHarnessLaunch() throws {
         let url = try configFile(generatedTests: Self.harness)
         defer { try? FileManager.default.removeItem(at: url) }
-        for (framework, context) in [("xcuitest", nil), ("xcuitest", JSONValue.object([:])), ("compose", nil), ("espresso", Self.composeContext)] {
+        for (framework, context) in [("xcuitest", nil), ("xcuitest", JSONValue.object([:])), ("compose", nil), ("espresso", nil)] {
             for phase in ["setup", "teardown", "step"] {
                 let reply = try emit(
                     url, framework: framework, phase: phase, context: context,
@@ -295,6 +342,8 @@ struct TestEmitterTests {
                 #expect(reply.message?.contains("generatedTests.") == true)
             }
         }
+        // amoo's Espresso test launches through a launchWrapper too (amoo 1da5c33).
+        #expect(try emit(url, framework: "espresso", phase: "setup", context: Self.composeContext).ok != false)
     }
 
     @Test("A test context whose harness launches the app needs the iOS session owner stated")

@@ -240,6 +240,42 @@ struct AuthEmitterTests {
         #expect(step.requires == ["throws"])
     }
 
+    @Test("With protocol 2, Kotlin launch keys go back as launch_environment and no callback is set")
+    func kotlinLaunchEnvironment() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "auth-\(UUID().uuidString).json")
+        try Data("{\(TestRoutesTests.section)}".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let emitter = AuthEmitter(environment: [:])
+        let reply = emitter.handle(
+            EmitRequest(
+                framework: "compose", platform: "android", phase: "setup", vars: ["auth_config": url.path], protocols: [1, 2]))
+        #expect(reply.protocol == 2)
+        #expect(reply.lines == [
+            #"authLaunchExtras["APP_BASE_URL"] = "http://10.0.2.2:8081""#,
+            #"authLaunchExtras["APP_TEST_SESSION"] = "$authSession""#,
+        ])
+        #expect(reply.launchEnvironment == [
+            "APP_BASE_URL": #"authLaunchExtras.getValue("APP_BASE_URL")"#,
+            "APP_TEST_SESSION": #"authLaunchExtras.getValue("APP_TEST_SESSION")"#,
+        ])
+        #expect(reply.members?.contains { $0.contains("ActivityLifecycleCallback") } == false)
+        #expect(reply.members?.contains { $0.contains("authLaunchExtras = mutableMapOf") } == true)
+        #expect(reply.imports?.contains { $0.contains(".lifecycle.") } == false)
+        let teardown = emitter.handle(
+            EmitRequest(framework: "espresso", platform: "android", phase: "teardown", vars: ["auth_config": url.path], protocols: [1, 2]))
+        #expect(teardown.lines?.contains { $0.contains("Lifecycle") } == false)
+
+        for phase in ["setup", "teardown"] {
+            let fallback = emitter.handle(
+                EmitRequest(
+                    framework: "espresso", platform: "android", phase: phase,
+                    testContext: .object(["launchWrapper": .string("launchApp")]), vars: ["auth_config": url.path],
+                    protocols: [1, 2]))
+            #expect(fallback.launchEnvironment == nil)
+            #expect(fallback.lines?.contains { $0.contains("LifecycleCallback(authLaunchCallback)") } == true, "\(phase)")
+        }
+    }
+
     @Test("Kotlin setup gives the test a session, launch keys on the activity's intent and blocking helpers")
     func kotlinSetup() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "auth-\(UUID().uuidString).json")

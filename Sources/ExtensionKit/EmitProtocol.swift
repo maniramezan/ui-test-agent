@@ -44,23 +44,40 @@ public struct EmitRequest: Decodable, Sendable {
     }
 
     /// Whether the app's test context says its harness, not amoo's generated code, launches the
-    /// app: `harnessLaunchesApp` for XCUITest, a `launchWrapper` for Compose. amoo's Espresso
-    /// emitter always launches the app itself, so it never counts there.
+    /// app: `harnessLaunchesApp` for XCUITest, a `launchWrapper` for Espresso and Compose (amoo
+    /// `1da5c33` launches through it in both).
     public var harnessLaunchesApp: Bool {
         guard case .object(let context) = testContext else {
             return false
         }
-        switch framework {
-        case "xcuitest":
+        if framework == "xcuitest" {
             return context["harnessLaunchesApp"] == .bool(true)
-        case "compose":
-            if case .string(let wrapper) = context["launchWrapper"] {
-                return !wrapper.trimmingCharacters(in: .whitespaces).isEmpty
-            }
-            return false
-        default:
+        }
+        if isKotlin, case .string(let wrapper) = context["launchWrapper"] {
+            return !wrapper.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+        return false
+    }
+
+    /// Whether a Kotlin test's launch keys go back to amoo as `launch_environment` (protocol 2,
+    /// amoo `3068130`), rather than through the extension's own lifecycle callback. amoo must read
+    /// protocol 2; a `launchWrapper`, even an empty one, must have `{{extras}}`, or amoo stops
+    /// generation; and the context must name no `relaunchHelper`, since a relaunch through the
+    /// app's helper may build a fresh intent, which only a callback reaches.
+    public var placesKotlinLaunchEnvironment: Bool {
+        guard isKotlin, replyProtocol == 2 else {
             return false
         }
+        guard case .object(let context) = testContext else {
+            return true
+        }
+        if case .string = context["relaunchHelper"] {
+            return false
+        }
+        if case .string(let wrapper) = context["launchWrapper"] {
+            return wrapper.contains("{{extras}}")
+        }
+        return true
     }
 
     public var platform: String?
@@ -136,6 +153,20 @@ public struct EmitReply: Encodable, Sendable, Equatable {
     public var lines: [String]?
     /// `throws` and/or `async`: what the surrounding function needs.
     public var requires: [String]?
+    /// Protocol 2, setup only: a launch key to the code for its value, which amoo sets where the
+    /// test launches the app.
+    public var launchEnvironment: [String: String]?
+
+    enum CodingKeys: String, CodingKey {
+        case `protocol`
+        case ok
+        case message
+        case imports
+        case members
+        case lines
+        case requires
+        case launchEnvironment = "launch_environment"
+    }
 
     public init(
         ok: Bool? = nil, message: String? = nil, imports: [String]? = nil, members: [String]? = nil,

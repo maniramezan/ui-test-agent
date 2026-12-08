@@ -9,9 +9,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleCallback
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -30,14 +27,8 @@ class DeleteAllTest {
     /** This test's own data set on the backend, so tests running at the same time don't see each other's changes. */
     private val authSession = UUID.randomUUID().toString()
 
-    /** Launch keys of this test's backend session, added to the activity's intent just before it is created. */
+    /** Launch keys of this test's backend session, for the activity's intent. */
     private val authLaunchExtras = mutableMapOf<String, String>()
-
-    private val authLaunchCallback = ActivityLifecycleCallback { activity, stage ->
-        if (stage == Stage.PRE_ON_CREATE) {
-            authLaunchExtras.forEach { (key, value) -> activity.intent.putExtra(key, value) }
-        }
-    }
 
     /** Calls one of the backend's test routes and returns the status. */
     private fun authCall(method: String, path: String): Int {
@@ -62,12 +53,10 @@ class DeleteAllTest {
     @Before
     fun setUpFlowExtensions() {
         authLaunchExtras["APP_TEST_SESSION"] = "$authSession"
-        ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(authLaunchCallback)
     }
 
     @After
     fun tearDownFlowExtensions() {
-        ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(authLaunchCallback)
         runCatching { authCall("DELETE", "/_test/sessions/$authSession") }
     }
 
@@ -82,33 +71,35 @@ class DeleteAllTest {
         ) { "No launcher activity found for ${targetContext.packageName}" }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         launchIntent.putExtra("APP_BASE_URL", "http://10.0.2.2:8081")
+        launchIntent.putExtra("APP_FAULT", "")
+        launchIntent.putExtra("APP_TEST_SESSION", authLaunchExtras.getValue("APP_TEST_SESSION"))
 
         ActivityScenario.launch<Activity>(launchIntent).use {
-            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.email")).assertIsDisplayed()
-            composeTestRule.onNode(hasTestTag("signIn.email")).assertIsDisplayed().performTextReplacement("user@example.com")
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.password")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.password")).assertIsDisplayed().performTextReplacement("example-password")
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.submit")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.submit")).assertIsDisplayed().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onAllNodes(hasTestTag("tasks.count"))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("25 tasks", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.count") and hasText("25 tasks", substring = true)).assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.edit")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.edit")).assertIsDisplayed().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll"))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.deleteAll")).assertIsDisplayed().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.email"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("signIn.email"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
+            composeTestRule.onNode(hasTestTag("signIn.email"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performTextReplacement("user@example.com")
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.password")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.password"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("signIn.password"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.password")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performTextReplacement("example-password")
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.submit")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.submit"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("signIn.submit"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.submit")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.count"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onAllNodes(hasTestTag("tasks.count"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.count")).fetchSemanticsNodes().isEmpty())[0].assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("25 tasks", substring = true)).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("25 tasks", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.count") and hasText("25 tasks", substring = true), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("25 tasks", substring = true)).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.edit")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.edit"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.edit"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.edit")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll")).fetchSemanticsNodes().isEmpty())[0].assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.deleteAll"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performClick()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasText("This can't be undone.", substring = true)).fetchSemanticsNodes().isNotEmpty() }
             composeTestRule.onAllNodes(hasText("This can't be undone.", substring = true))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll.confirm")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.deleteAll.confirm")).assertIsDisplayed().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("tasks.empty")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onAllNodes(hasTestTag("tasks.empty"))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.empty")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.empty")).assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll.confirm")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll.confirm"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.deleteAll.confirm"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.deleteAll.confirm")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("tasks.empty")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.empty"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onAllNodes(hasTestTag("tasks.empty"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.empty")).fetchSemanticsNodes().isEmpty())[0].assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.empty")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.empty"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.empty"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.empty")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
         }
     }
 }

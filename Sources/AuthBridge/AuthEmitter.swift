@@ -80,9 +80,9 @@ public struct AuthEmitter: Sendable {
             let reply: EmitReply
             switch request.phase {
             case "setup":
-                reply = kotlin ? kotlinSetup(config) : setup(config)
+                reply = kotlin ? kotlinSetup(config, callback: !request.placesKotlinLaunchEnvironment) : setup(config)
             case "teardown":
-                reply = kotlin ? kotlinTeardown(config) : teardown(config)
+                reply = kotlin ? kotlinTeardown(config, callback: !request.placesKotlinLaunchEnvironment) : teardown(config)
             case "step":
                 guard let step = request.step else {
                     throw ArgumentError(name: "step", reason: "missing from the request")
@@ -194,7 +194,9 @@ public struct AuthEmitter: Sendable {
     /// One fresh session id per test, and the launch keys that make the app join it. amoo's
     /// generated test builds the launch intent itself, so the keys are added by a lifecycle
     /// callback just before the activity's `onCreate` reads them.
-    private func kotlinSetup(_ config: AuthConfig) -> EmitReply {
+    /// With `callback`, an `ActivityLifecycleCallback` adds the launch keys to the activity's
+    /// intent; without, they go back as `launch_environment`, read from a member.
+    private func kotlinSetup(_ config: AuthConfig, callback: Bool) -> EmitReply {
         var values = ["baseURL": Self.kotlinEscaped(Self.emulatorBaseURL(config.baseURL ?? ""))]
         if config.sessionHeader != nil {
             values["sessionId"] = "$authSession"
@@ -205,7 +207,9 @@ public struct AuthEmitter: Sendable {
         }
         var imports = ["java.net.HttpURLConnection", "java.net.URL"]
         var lines: [String] = []
-        if !extras.isEmpty {
+        if !extras.isEmpty, !callback {
+            lines = extras
+        } else if !extras.isEmpty {
             imports += [
                 "androidx.test.runner.lifecycle.ActivityLifecycleCallback",
                 "androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry",
@@ -216,12 +220,20 @@ public struct AuthEmitter: Sendable {
         if config.sessionHeader != nil {
             imports.append("java.util.UUID")
         }
-        return EmitReply(imports: imports, members: kotlinMembers(config, launchKeys: !extras.isEmpty), lines: lines)
+        var reply = EmitReply(
+            imports: imports, members: kotlinMembers(config, launchKeys: !extras.isEmpty, callback: callback), lines: lines)
+        if !extras.isEmpty, !callback {
+            reply.launchEnvironment = Dictionary(
+                uniqueKeysWithValues: (config.launchEnvironment ?? [:]).keys.map { key in
+                    (key, "authLaunchExtras.getValue(\(Self.kotlinLiteral(key)))")
+                })
+        }
+        return reply
     }
 
-    private func kotlinTeardown(_ config: AuthConfig) -> EmitReply {
+    private func kotlinTeardown(_ config: AuthConfig, callback: Bool) -> EmitReply {
         var lines: [String] = []
-        if !(config.launchEnvironment ?? [:]).isEmpty {
+        if callback, !(config.launchEnvironment ?? [:]).isEmpty {
             lines.append("ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(authLaunchCallback)")
         }
         if config.sessionHeader != nil, let release = config.routes?[AuthConfig.releaseRoute] {
@@ -238,7 +250,7 @@ public struct AuthEmitter: Sendable {
         return kotlinLiteral(path).replacingOccurrences(of: marker, with: "$authSession")
     }
 
-    private func kotlinMembers(_ config: AuthConfig, launchKeys: Bool) -> [String] {
+    private func kotlinMembers(_ config: AuthConfig, launchKeys: Bool, callback: Bool) -> [String] {
         let base = Self.kotlinEscaped(Self.emulatorBaseURL(config.baseURL ?? ""))
         var members: [String] = []
         var header = ""
@@ -253,9 +265,11 @@ public struct AuthEmitter: Sendable {
         if launchKeys {
             members.append(
                 """
-                /** Launch keys of this test's backend session, added to the activity's intent just before it is created. */
+                /** Launch keys of this test's backend session, for the activity's intent. */
                 private val authLaunchExtras = mutableMapOf<String, String>()
                 """)
+        }
+        if launchKeys, callback {
             members.append(
                 """
                 private val authLaunchCallback = ActivityLifecycleCallback { activity, stage ->

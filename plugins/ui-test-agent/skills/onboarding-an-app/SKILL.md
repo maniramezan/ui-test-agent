@@ -56,9 +56,10 @@ What to settle, because each one changes the generated code or whether a run can
 - **Android (instrumentation).** The test runs inside the app's own process, and a generated test
   never stops that process, so a relaunch keeps it and its in-memory state. The instrumentation
   lives in that process too: an app that restarts its own process (for a launch key, say) ends the
-  test run. Generated Kotlin tests add their launch keys through
-  an `ActivityLifecycleCallback` before the Activity's `onCreate` reads its intent; a harness with
-  its own callback for the same keys must say so.
+  test run. Generated Kotlin tests pass their launch keys as extras of the test's own launch (a
+  harness's `launchWrapper` takes them through `{{extras}}`). With an older amoo, a wrapper without
+  `{{extras}}` or a `relaunchHelper`, an `ActivityLifecycleCallback` adds them before the Activity's
+  `onCreate` reads its intent; a harness with its own callback for the same keys must say so.
 
 ## What the app must do
 

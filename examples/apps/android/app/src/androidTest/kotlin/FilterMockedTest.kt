@@ -9,9 +9,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleCallback
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import com.moqserver.testsupport.MoqClient
 import com.moqserver.testsupport.MoqHeaderExpectation
 import com.moqserver.testsupport.MoqQueryExpectation
@@ -29,14 +26,8 @@ import org.junit.runner.RunWith
 class FilterMockedTest {
     private var moqSession: MoqClient? = null
 
-    /** Launch keys of this test's moqserver session, added to the activity's intent just before it is created. */
+    /** Launch keys of this test's moqserver session, for the activity's intent. */
     private val moqLaunchExtras = mutableMapOf<String, String>()
-
-    private val moqLaunchCallback = ActivityLifecycleCallback { activity, stage ->
-        if (stage == Stage.PRE_ON_CREATE) {
-            moqLaunchExtras.forEach { (key, value) -> activity.intent.putExtra(key, value) }
-        }
-    }
 
     /** The moqserver session the setup opened for this test. */
     private fun moq(): MoqClient = checkNotNull(moqSession) { "No moqserver session: setup did not finish" }
@@ -51,12 +42,10 @@ class FilterMockedTest {
         moqLaunchExtras["APP_AUTH_EMULATOR_HOST"] = "10.0.2.2:9099"
         moqLaunchExtras["APP_MOCK_BASE_URL"] = "$moqBaseUrl"
         moqLaunchExtras["APP_MOCK_SESSION"] = "$moqSessionId"
-        ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(moqLaunchCallback)
     }
 
     @After
     fun tearDownFlowExtensions() {
-        ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(moqLaunchCallback)
         moqSession?.closeSession()
     }
 
@@ -70,32 +59,36 @@ class FilterMockedTest {
             targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)
         ) { "No launcher activity found for ${targetContext.packageName}" }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        launchIntent.putExtra("APP_AUTH_EMULATOR_HOST", moqLaunchExtras.getValue("APP_AUTH_EMULATOR_HOST"))
+        launchIntent.putExtra("APP_FAULT", "")
+        launchIntent.putExtra("APP_MOCK_BASE_URL", moqLaunchExtras.getValue("APP_MOCK_BASE_URL"))
+        launchIntent.putExtra("APP_MOCK_SESSION", moqLaunchExtras.getValue("APP_MOCK_SESSION"))
 
         ActivityScenario.launch<Activity>(launchIntent).use {
-            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.email")).assertIsDisplayed()
-            composeTestRule.onNode(hasTestTag("signIn.email")).assertIsDisplayed().performTextReplacement("user@example.com")
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.password")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.password")).assertIsDisplayed().performTextReplacement("example-password")
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.submit")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.submit")).assertIsDisplayed().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onAllNodes(hasTestTag("tasks.count"))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.email"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("signIn.email"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
+            composeTestRule.onNode(hasTestTag("signIn.email"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performTextReplacement("user@example.com")
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.password")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.password"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("signIn.password"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.password")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performTextReplacement("example-password")
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.submit")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.submit"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("signIn.submit"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.submit")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.count"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onAllNodes(hasTestTag("tasks.count"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.count")).fetchSemanticsNodes().isEmpty())[0].assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("3 tasks", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
             moq().assertRequest(timeoutMillis = 5000)
             val moqMarkBeforeFilter = moq().mark()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.filter")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.filter")).assertIsDisplayed().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("filter.done")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onAllNodes(hasTestTag("filter.done"))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("filter.done")).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("filter.done")).assertIsDisplayed().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("filter.done")).fetchSemanticsNodes().isEmpty() }
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true)).assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("1 task", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.count") and hasText("1 task", substring = true)).assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.filter")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.filter"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.filter"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.filter")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("filter.done")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("filter.done"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onAllNodes(hasTestTag("filter.done"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("filter.done")).fetchSemanticsNodes().isEmpty())[0].assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("filter.done")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("filter.done"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("filter.done"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("filter.done")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("filter.done")).fetchSemanticsNodes().isEmpty() && composeTestRule.onAllNodes(hasTestTag("filter.done"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true)).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true)).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("1 task", substring = true)).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("1 task", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.onNode(hasTestTag("tasks.count") and hasText("1 task", substring = true), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("1 task", substring = true)).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
             moq().assertRequest("GET /v1/tasks", times = 1, headers = listOf(MoqHeaderExpectation.Scheme("Authorization", "Bearer"), MoqHeaderExpectation.Present("Cookie")), since = moqMarkBeforeFilter, timeoutMillis = 3000, query = listOf(MoqQueryExpectation.Equals("status", "done")))
             moq().assertNoRejectedRequests()
             moq().assertNoUnmatchedRequests()
