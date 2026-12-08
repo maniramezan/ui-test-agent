@@ -110,15 +110,21 @@ public struct AppConfig: Codable, Sendable, Equatable {
         /// A Swift or Kotlin expression for the harness's blocking `MoqClient`, scoped to the
         /// test's session. Required with `harness`, refused with `test`.
         public var client: String?
+        /// A step's recorded `timeout_ms`, as a whole number, to the code the generated test
+        /// writes in its place, in the client's unit: a `TimeInterval` in seconds for Swift, a
+        /// `Long` in milliseconds for Kotlin. A timeout the map lacks stays a literal.
+        public var timeouts: [String: String]?
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case session
             case client
+            case timeouts
         }
 
-        public init(session: SessionOwner, client: String? = nil) {
+        public init(session: SessionOwner, client: String? = nil, timeouts: [String: String]? = nil) {
             self.session = session
             self.client = client
+            self.timeouts = timeouts
         }
 
         /// Refuses keys it doesn't know, so a misspelt key can't fall back to the test mode.
@@ -129,11 +135,12 @@ public struct AppConfig: Codable, Sendable, Equatable {
                 throw DecodingError.dataCorrupted(
                     .init(
                         codingPath: decoder.codingPath + [AnyKey(stringValue: unknown)],
-                        debugDescription: "Unknown key '\(unknown)'; expected session or client"))
+                        debugDescription: "Unknown key '\(unknown)'; expected session, client or timeouts"))
             }
             let container = try decoder.container(keyedBy: CodingKeys.self)
             session = try container.decode(SessionOwner.self, forKey: .session)
             client = try container.decodeIfPresent(String.self, forKey: .client)
+            timeouts = try container.decodeIfPresent([String: String].self, forKey: .timeouts)
         }
 
         /// The client expression as it can precede `.method(…)`: kept as written when it is a
@@ -148,6 +155,26 @@ public struct AppConfig: Codable, Sendable, Equatable {
 
         func problems(platform: String) -> [String] {
             let prefix = "generatedTests.\(platform)"
+            return timeoutProblems(prefix) + sessionProblems(prefix)
+        }
+
+        private func timeoutProblems(_ prefix: String) -> [String] {
+            (timeouts ?? [:]).sorted(by: { $0.key < $1.key }).compactMap { key, code in
+                if Int(key).map({ $0 > 0 }) != true || key.hasPrefix("+") || key.hasPrefix("0") {
+                    return "\(prefix).timeouts key \"\(key)\" must be a recorded timeout_ms, a whole number of milliseconds above 0"
+                }
+                let trimmed = code.trimmingCharacters(in: .whitespaces)
+                if trimmed.isEmpty || code.contains(where: \.isNewline) {
+                    return "\(prefix).timeouts[\"\(key)\"] must be one line of code"
+                }
+                if trimmed.split(whereSeparator: \.isWhitespace).first == "await" {
+                    return "\(prefix).timeouts[\"\(key)\"] must not await: the steps that take it are synchronous"
+                }
+                return nil
+            }
+        }
+
+        private func sessionProblems(_ prefix: String) -> [String] {
             switch session {
             case .test:
                 return client == nil ? [] : ["\(prefix).client is only for session \"harness\""]

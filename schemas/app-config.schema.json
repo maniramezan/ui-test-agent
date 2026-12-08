@@ -171,6 +171,14 @@
               "harness"
             ],
             "type" : "string"
+          },
+          "timeouts" : {
+            "additionalProperties" : {
+              "description" : "The code for that timeout, in the client's unit: seconds (TimeInterval) in Swift, milliseconds (Long) in Kotlin.",
+              "type" : "string"
+            },
+            "description" : "A step's recorded timeout_ms, as a whole number, to the code the generated test writes in its place.",
+            "type" : "object"
           }
         },
         "required" : [

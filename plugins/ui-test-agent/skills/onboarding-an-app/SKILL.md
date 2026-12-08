@@ -94,8 +94,9 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
   `runAccounts` (`name`, `password`, `claims`): each run creates its own and the flow gets
   `${<name>_email}` and `${<name>_password}`. Nothing deletes them; restart the emulator to clear them.
 - Optional, when generated tests go into a test target with its own base class: `generatedTests`
-  (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session) and
-  `auth.generatedTests` (a call to the app's own helper per `auth.*` step).
+  (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session;
+  `timeouts`, a recorded `timeout_ms` to the harness's timeout constant, seconds in Swift and
+  milliseconds in Kotlin) and `auth.generatedTests` (a call to the app's own helper per `auth.*` step).
 
 Check it with `amoo-ext-moq config check --config <file>`, which also prints each platform's
 generated-tests mode, and with `uita lint` on a flow that names it (rule `config-invalid`, both

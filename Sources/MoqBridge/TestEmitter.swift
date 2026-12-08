@@ -86,9 +86,9 @@ public struct TestEmitter: Sendable {
                 let step: EmitRequest.Step
                 (step, expressions) = try EmitExpressions.preparing(sent)
                 var client = Self.defaultClient
-                if let generated = try Self.generatedTests(optionalConfig(vars: request.vars ?? [:]), request, platform),
-                    generated.session == .harness, let receiver = generated.clientReceiver
-                {
+                let generated = try Self.generatedTests(optionalConfig(vars: request.vars ?? [:]), request, platform)
+                let timeouts = generated?.timeouts ?? [:]
+                if let generated, generated.session == .harness, let receiver = generated.clientReceiver {
                     // Checked again here: amoo's --allow-incomplete drops a refused setup without a trace.
                     session = .harness
                     try Self.requireHarnessLaunch(request, platform: platform)
@@ -97,9 +97,9 @@ public struct TestEmitter: Sendable {
                 let arguments = StepArguments(step.arguments ?? [:], accepted: StepCatalog.moq[step.tool])
                 reply = expressions.placing(
                     in: kotlin
-                        ? try Self.kotlinStep(tool: step.tool, arguments: arguments, client: client)
+                        ? try Self.kotlinStep(tool: step.tool, arguments: arguments, client: client, timeouts: timeouts)
                         : EmitReply(
-                            lines: try Self.lines(tool: step.tool, arguments: arguments, client: client),
+                            lines: try Self.lines(tool: step.tool, arguments: arguments, client: client, timeouts: timeouts),
                             requires: ["throws"]))
             default:
                 reply = .unsupported("Unknown emit phase \(request.phase)")
@@ -312,7 +312,9 @@ public struct TestEmitter: Sendable {
 
     // MARK: Swift steps
 
-    static func lines(tool: String, arguments: StepArguments, client: String = defaultClient) throws -> [String] {
+    static func lines(
+        tool: String, arguments: StepArguments, client: String = defaultClient, timeouts: [String: String] = [:]
+    ) throws -> [String] {
         var arguments = arguments
         switch tool {
         case "activate_scenario":
@@ -386,7 +388,7 @@ public struct TestEmitter: Sendable {
                 parts.append("since: \(since)")
             }
             if let timeout, timeout > 0 {
-                parts.append("timeout: \(seconds(timeout))")
+                parts.append("timeout: \(timeouts[String(timeout)] ?? seconds(timeout))")
             }
             return ["_ = try \(client).assertRequest(\(parts.joined(separator: ", ")))"]
 
@@ -417,7 +419,7 @@ public struct TestEmitter: Sendable {
             try arguments.finish()
             // With no endpoint and no count, the client's check passes once any request has
             // reached the session.
-            return ["_ = try \(client).assertRequest(\(timeout > 0 ? "timeout: \(seconds(timeout))" : ""))"]
+            return ["_ = try \(client).assertRequest(\(timeout > 0 ? "timeout: \(timeouts[String(timeout)] ?? seconds(timeout))" : ""))"]
 
         case "assert_no_unmatched_requests":
             try arguments.finish()
@@ -436,7 +438,9 @@ public struct TestEmitter: Sendable {
     static let requestKeyImport = "com.moqserver.testsupport.MoqRequestKey"
 
     /// The Kotlin client's call for one step, with the imports its expectations need.
-    static func kotlinStep(tool: String, arguments: StepArguments, client: String = defaultClient) throws -> EmitReply {
+    static func kotlinStep(
+        tool: String, arguments: StepArguments, client: String = defaultClient, timeouts: [String: String] = [:]
+    ) throws -> EmitReply {
         var arguments = arguments
         switch tool {
         case "activate_scenario":
@@ -500,7 +504,7 @@ public struct TestEmitter: Sendable {
                 parts.append("since = \(since)")
             }
             if let timeout, timeout > 0 {
-                parts.append("timeoutMillis = \(timeout)")
+                parts.append("timeoutMillis = \(timeouts[String(timeout)] ?? String(timeout))")
             }
             if !parameters.isEmpty {
                 parts.append("query = listOf(\(parameters.joined(separator: ", ")))")
@@ -551,7 +555,7 @@ public struct TestEmitter: Sendable {
         case "assert_session_reached":
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0) ?? 0
             try arguments.finish()
-            return EmitReply(lines: ["\(client).assertRequest(\(timeout > 0 ? "timeoutMillis = \(timeout)" : ""))"])
+            return EmitReply(lines: ["\(client).assertRequest(\(timeout > 0 ? "timeoutMillis = \(timeouts[String(timeout)] ?? String(timeout))" : ""))"])
 
         case "assert_no_unmatched_requests":
             try arguments.finish()

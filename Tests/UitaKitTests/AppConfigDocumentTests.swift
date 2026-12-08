@@ -134,6 +134,59 @@ struct AppConfigDocumentTests {
         }
     }
 
+    @Test("A launch key the flow sets that a started extension also sets is an error, on either line format")
+    func launchKeyConflict() throws {
+        let example = try String(contentsOf: Self.root.appending(path: "examples/moq.json"), encoding: .utf8)
+        let url = try write(example)
+        defer { try? FileManager.default.removeItem(at: url) }
+        func findings(_ environment: String, extensions: String = #""moq""#) throws -> [Finding] {
+            let flow = try JSONDecoder().decode(
+                Flow.self,
+                from: Data(
+                    #"""
+                    {"platform": "android", "extensions": [\#(extensions)], "vars": {"moq_config": "\#(url.path)"}, "steps": [
+                      {"tool": "device_launch_app", "arguments": {"app_id": "com.example.app", "environment": "\#(environment)"}}]}
+                    """#.utf8))
+            return FlowLinter().lint(flow).filter { $0.rule == "launch-key-conflict" }
+        }
+        let lines = try findings(#"APP_FAULT=x\nAPP_MOCK_BASE_URL=http://10.0.2.2:8097"#)
+        #expect(lines.map(\.step) == [1])
+        #expect(lines.first?.message.contains("APP_MOCK_BASE_URL") == true)
+        #expect(lines.first?.message.contains("platforms.android.launchEnvironment") == true)
+        #expect(try findings("APP_FAULT=x,APP_MOCK_SESSION=s").count == 1)
+        #expect(try findings("APP_FAULT=x").isEmpty)
+        // The auth extension's keys count only when the flow starts it.
+        #expect(try findings("APP_TEST_SESSION=s").isEmpty)
+        #expect(try findings("APP_TEST_SESSION=s", extensions: #""moq", "auth""#).count == 1)
+    }
+
+    @Test("A key both extensions set conflicts only in a flow that starts both; a static key is a warning; ${} is filled")
+    func launchKeyOverlap() throws {
+        let example = try String(contentsOf: Self.root.appending(path: "examples/moq.json"), encoding: .utf8)
+        let url = try write(example.replacingOccurrences(of: #""APP_TEST_SESSION""#, with: #""APP_MOCK_SESSION""#))
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(AppConfigDocument.problems(at: url) == [])
+        func findings(_ extensions: String, _ steps: String = "", vars: String = "") throws -> [Finding] {
+            let flow = try JSONDecoder().decode(
+                Flow.self,
+                from: Data(
+                    #"{"platform": "iOS", "extensions": [\#(extensions)], "vars": {"moq_config": "\#(url.path)"\#(vars)}, "steps": [\#(steps)]}"#
+                        .utf8))
+            return FlowLinter().lint(flow).filter { $0.rule == "launch-key-conflict" }
+        }
+        #expect(try findings(#""moq""#).isEmpty)
+        let both = try findings(#""moq", "auth""#)
+        #expect(both.count == 1)
+        #expect(both.first?.step == nil && both.first?.message.contains("APP_MOCK_SESSION") == true)
+
+        let session = #"{"tool": "start_session", "arguments": {"app_id": "a", "environment": "${launch}"}}"#
+        let filled = try findings(#""moq""#, session, vars: #", "launch": "APP_MOCK_BASE_URL=http://x""#)
+        #expect(filled.map(\.severity) == [.error])
+        let fixed = try findings(#""moq""#, session, vars: #", "launch": "APP_AUTH_EMULATOR_HOST=10.0.0.1:9099""#)
+        #expect(fixed.map(\.severity) == [.warning])
+        #expect(try findings(#""moq""#, session, vars: #", "launch": "=APP_MOCK_SESSION""#).isEmpty)
+    }
+
     @Test("lint reports config-invalid once for a file both variables name")
     func lintRule() throws {
         let example = try String(contentsOf: Self.root.appending(path: "examples/moq.json"), encoding: .utf8)

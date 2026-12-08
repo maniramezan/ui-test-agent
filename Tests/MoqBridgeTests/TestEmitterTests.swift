@@ -321,6 +321,41 @@ struct TestEmitterTests {
                 .lines == [#"mockServer.selectVariant("unauthorized", "GET", "/v1/tasks", times = 1)"#])
     }
 
+    @Test("A recorded timeout the config maps is written as its code, in each client's unit; others stay literals")
+    func mappedTimeouts() throws {
+        let url = try configFile(
+            generatedTests: #"""
+                {"ios":{"session":"test","timeouts":{"30000":"TestTimeouts.long"}},
+                 "android":{"session":"test","timeouts":{"30000":"TestTimeouts.LONG_MS"}}}
+                """#)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let reached = try emit(url, framework: "xcuitest", phase: "step", context: nil, tool: "assert_session_reached",
+                               arguments: #"{"timeout_ms":30000}"#)
+        #expect(reached.lines == ["_ = try moq().assertRequest(timeout: TestTimeouts.long)"])
+        let request = try emit(url, framework: "xcuitest", phase: "step", context: nil, tool: "assert_request",
+                               arguments: #"{"endpoint":"GET /v1/tasks","timeout_ms":"30000"}"#)
+        #expect(request.lines?.first?.contains("timeout: TestTimeouts.long") == true)
+        let other = try emit(url, framework: "xcuitest", phase: "step", context: nil, tool: "assert_request",
+                             arguments: #"{"endpoint":"GET /v1/tasks","timeout_ms":5000}"#)
+        #expect(other.lines?.first?.contains("timeout: 5") == true)
+        let kotlin = try emit(url, framework: "compose", phase: "step", context: nil, tool: "assert_request",
+                              arguments: #"{"endpoint":"GET /v1/tasks","timeout_ms":30000}"#)
+        #expect(kotlin.lines?.joined().contains("timeoutMillis = TestTimeouts.LONG_MS") == true)
+        let kotlinReached = try emit(url, framework: "compose", phase: "step", context: nil, tool: "assert_session_reached",
+                                     arguments: #"{"timeout_ms":30000}"#)
+        #expect(kotlinReached.lines == ["moq().assertRequest(timeoutMillis = TestTimeouts.LONG_MS)"])
+    }
+
+    @Test("A timeouts key that isn't a recorded timeout, or code on several lines, is a config problem")
+    func timeoutProblems() {
+        let entry = AppConfig.GeneratedTests(
+            session: .test,
+            timeouts: ["30s": "x", "0": "y", "030": "z", "100": "a\nb", "200": " ", "300": "ok", "400": "await t()"])
+        let problems = entry.problems(platform: "ios")
+        #expect(problems.count == 6)
+        #expect(problems.allSatisfy { $0.hasPrefix("generatedTests.ios.timeouts") })
+    }
+
     @Test("A client expression that isn't a plain chain is put in parentheses")
     func harnessClientReceiver() {
         #expect(AppConfig.GeneratedTests(session: .harness, client: "self.mockServer").clientReceiver == "self.mockServer")

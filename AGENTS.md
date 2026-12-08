@@ -87,6 +87,11 @@ Rules that follow from this:
        setup, because launch keys set there may come after the harness's launch. `"session": "test"` keeps
        the old setup anyway. Compose has no such check: the keys reach a wrapper's launch through `{{extras}}`, or
        the lifecycle callback without it (not run yet), but a harness that also opens a session then has two.
+     - `"timeouts": {"30000": "<code>"}` in a platform's entry, with either session owner, writes that code
+       for a step's recorded `timeout_ms` of 30000 (`assert_session_reached`, `assert_request`), in the
+       client's unit: a `TimeInterval` in seconds in Swift, a `Long` in milliseconds in Kotlin. A timeout
+       the map lacks stays a literal; code that awaits is refused. The extension's own map, not amoo's `timeoutExpressions`, since the
+       two clients take different units and amoo's Compose emitter doesn't read that map yet.
      - `amoo-ext-moq config check` prints each platform's mode. An entry refuses unknown keys, a platform
        missing from `platforms`, and a client ending in `?`. A misspelt `generatedTests` key itself is refused
        like any other unknown key (piece 3). macOS XCUITest uses the `ios` entry, as its setup uses the `ios`
@@ -352,6 +357,13 @@ Rules that follow from this:
      - `config-invalid`: the config has an unknown key, or a problem either extension would refuse at start.
        Both sections are checked, whichever extensions the flow uses; a file both variables name is checked
        once.
+     - `launch-key-conflict`: a `device_launch_app` or `start_session` environment, with its `${name}`s
+       filled, sets a key that an extension the flow starts also sets (the moq config's
+       `platforms.<platform>.launchEnvironment`, a `test-routes` auth section's `launchEnvironment`). The
+       flow's value wins, at run time and in a generated test: an error when the extension's value is made
+       per run (`{{sessionId}}`, `{{baseURL}}`), since the app would launch without the run's session or
+       port, else a warning. Also an error when a flow starts both extensions and both set a key: one value
+       silently wins in Swift, and amoo refuses to generate the Kotlin test.
      - `undefined-mark`: `since` names no earlier `moq.mark`.
      - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
        `moq-author endpoint list`; the message gives the closest key.

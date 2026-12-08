@@ -125,6 +125,23 @@ public struct Flow: Decodable, Sendable, Equatable {
         return resolved(text, resolving: [])
     }
 
+    /// The keys a launch step's `environment` sets, read as amoo reads it once its `${name}`s are
+    /// filled: one `KEY=value` per line, or comma-separated on one line. Empty for any other step.
+    public func launchEnvironmentKeys(of step: Step) -> [String] {
+        guard ["device_launch_app", "start_session"].contains(step.tool),
+            case .string(let raw) = step.arguments?["environment"]
+        else {
+            return []
+        }
+        let environment = resolved(raw) ?? raw
+        let separator: Character = environment.contains("\n") ? "\n" : ","
+        return environment.split(separator: separator).compactMap { pair in
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            let key = parts[0].trimmingCharacters(in: .whitespaces)
+            return parts.count == 2 && !key.isEmpty ? key : nil
+        }
+    }
+
     /// What amoo prints in place of a masked value.
     static let redacted = "<redacted>"
 

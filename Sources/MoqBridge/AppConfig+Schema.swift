@@ -140,6 +140,12 @@ extension AppConfig.GeneratedTests: ConfigSchemaDescribed {
                         .string(
                             "With harness: a Swift or Kotlin expression for the harness's blocking MoqClient for this test's session."
                         ))
+                case .timeouts:
+                    ConfigSchema.Property(
+                        key.rawValue,
+                        .map(
+                            .string("The code for that timeout, in the client's unit: seconds (TimeInterval) in Swift, milliseconds (Long) in Kotlin."),
+                            "A step's recorded timeout_ms, as a whole number, to the code the generated test writes in its place."))
                 }
             },
             "Who owns the moqserver session in tests amoo generates for one platform.")

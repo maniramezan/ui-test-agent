@@ -1,6 +1,7 @@
 import AuthBridge
 import ExtensionKit
 import Foundation
+import MoqBridge
 import OSLog
 import SwiftCommons
 
@@ -104,6 +105,7 @@ public struct FlowLinter: Sendable {
         findings += extensionsStarted(flow)
         findings += configFiles(flow)
         findings += sharedAccounts(flow)
+        findings += launchKeyConflicts(flow)
         findings += marks(flow)
         findings += endpointKeys(flow)
         findings += unknownArguments(flow)
@@ -247,6 +249,66 @@ public struct FlowLinter: Sendable {
                         + (names.isEmpty ? "." : " (\(names))."))
             }
         }
+    }
+
+    /// A launch key set twice: by the flow and an extension it starts, where the flow's value
+    /// wins at run time and in a generated test, or by both extensions, where one silently wins
+    /// (Swift) or amoo refuses to generate the test (Kotlin, protocol 2).
+    private func launchKeyConflicts(_ flow: Flow) -> [Finding] {
+        struct Owner {
+            var name: String
+            // A value made per run ({{sessionId}}, {{baseURL}}): overriding it loses the session or port.
+            var perRun: Bool
+        }
+        var moq: [String: Owner] = [:]
+        var auth: [String: Owner] = [:]
+        if flow.uses(extension: "auth"), let config = authConfig(flow), config.provider == .testRoutes {
+            for (key, value) in config.launchEnvironment ?? [:] {
+                auth[key] = Owner(name: "the auth extension (auth.launchEnvironment)", perRun: value.contains("{{"))
+            }
+        }
+        if flow.uses(extension: "moq"), let platform = flow.platform.flatMap({ Platform(rawValue: $0.lowercased()) }),
+            let config = moqConfig(flow), let keys = try? config.platformConfig(for: platform).launchEnvironment
+        {
+            for (key, value) in keys {
+                moq[key] = Owner(
+                    name: "the moq extension (platforms.\(platform.rawValue).launchEnvironment)", perRun: value.contains("{{"))
+            }
+        }
+        var findings = Set(moq.keys).intersection(auth.keys).sorted().map { key in
+            Finding(
+                rule: "launch-key-conflict", severity: .error,
+                message: "Both the moq extension (platforms.<platform>.launchEnvironment) and the auth extension (auth.launchEnvironment) set \(key), and this flow starts both: one value silently wins, or amoo refuses to generate the test. Give \(key) to one of them.")
+        }
+        let owners = moq.merging(auth) { first, _ in first }
+        guard !owners.isEmpty else {
+            return findings
+        }
+        for (offset, step) in flow.steps.enumerated() {
+            for key in flow.launchEnvironmentKeys(of: step) {
+                guard let owner = owners[key] else {
+                    continue
+                }
+                findings.append(
+                    owner.perRun
+                        ? Finding(
+                            rule: "launch-key-conflict", severity: .error, step: offset + 1,
+                            message: "\(step.tool) sets \(key), which \(owner.name) also sets for each run. The flow's value wins, at run time and in a generated test, so the app launches without this run's session or port. Leave \(key) to the extension.")
+                        : Finding(
+                            rule: "launch-key-conflict", severity: .warning, step: offset + 1,
+                            message: "\(step.tool) sets \(key), which \(owner.name) also sets. The flow's value wins, at run time and in a generated test; drop one if the override isn't on purpose."))
+            }
+        }
+        return findings
+    }
+
+    /// The moq config the extension would read, through `moq_config`.
+    private func moqConfig(_ flow: Flow) -> AppConfig? {
+        guard let raw = flow.vars?["moq_config"], let path = flow.resolved(raw) else {
+            return nil
+        }
+        let full = path.hasPrefix("/") ? path : workingDirectory.appending(path: path).standardizedFileURL.path
+        return try? AppConfig.load(from: URL(filePath: full))
     }
 
     /// The auth section the extension would read: `auth_config`, else `moq_config`.
