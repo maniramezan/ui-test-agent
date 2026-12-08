@@ -103,3 +103,9 @@ selects: check those with `moq.assert_request` on the request that should get th
 A case about real server behaviour (an account disabled mid-session, data that must persist) belongs
 on the real backend, with `auth.*` steps and a backend session. A mock only proves what the app does
 with the answer you scripted.
+
+The other way round: when a case is only what the app does once the server says its credential is
+dead (a 401, or the app's own error code), a scripted rejection (`moq.select_variant` with `times`)
+proves it without changing any account. Prefer that to deleting or revoking the account; keep
+`auth.*` steps for cases where the identity provider's own state matters, such as signing in to a
+disabled account.
