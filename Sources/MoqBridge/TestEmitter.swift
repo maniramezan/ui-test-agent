@@ -28,6 +28,15 @@ public struct TestEmitter: Sendable {
         guard request.protocol == ExtensionReply.protocolVersion else {
             throw BridgeError.unsupportedProtocol(request.protocol)
         }
+        var reply = try answer(request)
+        reply.protocol = request.replyProtocol
+        return reply
+    }
+
+    private func answer(_ request: EmitRequest) throws -> EmitReply {
+        if let refusal = request.refusingMappedConfig(["moq_config"]) {
+            return refusal
+        }
         let context = "verb=emit framework=\(request.framework) phase=\(request.phase)"
         Self.logger.infoPublic("Handling \(context)")
         guard Self.supportedFrameworks.contains(request.framework) else {
@@ -36,6 +45,7 @@ public struct TestEmitter: Sendable {
         let kotlin = request.isKotlin
         let platform: Platform = kotlin ? .android : .ios
         var session = AppConfig.GeneratedTests.SessionOwner.test
+        var expressions = EmitExpressions.none
         do {
             let reply: EmitReply
             switch request.phase {
@@ -68,9 +78,11 @@ public struct TestEmitter: Sendable {
                         : EmitReply(lines: ["try moqSession?.closeSession()"], requires: ["throws"])
                 }
             case "step":
-                guard let step = request.step else {
+                guard let sent = request.step else {
                     throw BridgeError.invalidArgument(name: "step", reason: "missing from the request")
                 }
+                let step: EmitRequest.Step
+                (step, expressions) = try EmitExpressions.preparing(sent)
                 var client = Self.defaultClient
                 if let generated = try Self.generatedTests(optionalConfig(vars: request.vars ?? [:]), request, platform),
                     generated.session == .harness, let receiver = generated.clientReceiver
@@ -81,20 +93,21 @@ public struct TestEmitter: Sendable {
                     client = receiver
                 }
                 let arguments = StepArguments(step.arguments ?? [:], accepted: StepCatalog.moq[step.tool])
-                reply =
-                    kotlin
-                    ? try Self.kotlinStep(tool: step.tool, arguments: arguments, client: client)
-                    : EmitReply(
-                        lines: try Self.lines(tool: step.tool, arguments: arguments, client: client),
-                        requires: ["throws"])
+                reply = expressions.placing(
+                    in: kotlin
+                        ? try Self.kotlinStep(tool: step.tool, arguments: arguments, client: client)
+                        : EmitReply(
+                            lines: try Self.lines(tool: step.tool, arguments: arguments, client: client),
+                            requires: ["throws"]))
             default:
                 reply = .unsupported("Unknown emit phase \(request.phase)")
             }
-            Self.logger.infoPublic("Handled \(context) ok=\(reply.ok ?? true) session=\(session.rawValue)")
+            Self.logger.infoPublic(
+                "Handled \(context) ok=\(reply.ok ?? true) session=\(session.rawValue) expressions=\(!expressions.isEmpty)")
             return reply
         } catch {
             Self.logger.error("Emit failed", error: error, context: "\(context) session=\(session.rawValue)")
-            return .unsupported(error.localizedDescription)
+            return .unsupported(expressions.describing(error.localizedDescription))
         }
     }
 
@@ -607,17 +620,17 @@ public struct TestEmitter: Sendable {
                 return value == .bool(false) ? ".absent(\(path))" : ".present(\(path))"
             case .equals: return ".equals(\(path), \(swiftJSON(value)))"
             case .in: return ".oneOf(\(path), \(swiftJSON(value)))"
-            case .contains: return ".contains(\(path), \(swiftJSON(value)))"
-            case .startsWith: return ".startsWith(\(path), \(swiftJSON(value)))"
-            case .endsWith: return ".endsWith(\(path), \(swiftJSON(value)))"
-            case .matchesRegex: return ".matchesRegex(\(path), \(swiftJSON(value)))"
+            case .contains: return ".contains(\(path), \(swiftText(value)))"
+            case .startsWith: return ".startsWith(\(path), \(swiftText(value)))"
+            case .endsWith: return ".endsWith(\(path), \(swiftText(value)))"
+            case .matchesRegex: return ".matchesRegex(\(path), \(swiftText(value)))"
             case .gt: return ".greaterThan(\(path), \(swiftJSON(value)))"
             case .gte: return ".atLeast(\(path), \(swiftJSON(value)))"
             case .lt: return ".lessThan(\(path), \(swiftJSON(value)))"
             case .lte: return ".atMost(\(path), \(swiftJSON(value)))"
             case .type: return ".type(\(path), .\(try stringValue(value)))"
             case .length: return ".length(\(path), \(swiftJSON(value)))"
-            case .fingerprintOf: return ".fingerprint(\(path), of: \(swiftJSON(value)))"
+            case .fingerprintOf: return ".fingerprint(\(path), of: \(swiftText(value)))"
             }
         }
         guard let first = parts.first else {
@@ -633,9 +646,20 @@ public struct TestEmitter: Sendable {
         return chain
     }
 
+    /// A value for a client parameter typed `String`: a plain string literal, so code amoo sends
+    /// in its place stays a `String` (`swiftJSON` would wrap it for a `MoqJSONValue`).
+    static func swiftText(_ value: JSONValue) -> String {
+        if case .string(let text) = value {
+            return literal(text)
+        }
+        return swiftJSON(value)
+    }
+
     /// A JSON value as a `MoqJSONValue` literal.
     static func swiftJSON(_ value: JSONValue) -> String {
         switch value {
+        // Code amoo sends is a `String`, which a `MoqJSONValue` takes only as `.string(…)`.
+        case .string(let text) where EmitExpressions.isPlaceholder(text): ".string(\(literal(text)))"
         case .string(let text): literal(text)
         case .number(let number): numberLiteral(number)
         case .bool(let flag): flag ? "true" : "false"

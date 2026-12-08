@@ -197,6 +197,12 @@ struct TestRoutesTests {
 
 @Suite("AuthEmitter")
 struct AuthEmitterTests {
+    static func routesEmitter() -> AuthEmitter {
+        let url = FileManager.default.temporaryDirectory.appending(path: "auth-\(UUID().uuidString).json")
+        try? Data("{\(TestRoutesTests.section)}".utf8).write(to: url)
+        return AuthEmitter(environment: [AuthHandler.configEnvironmentVariable: url.path])
+    }
+
     private func emitter(_ section: String = TestRoutesTests.section) throws -> AuthEmitter {
         let url = FileManager.default.temporaryDirectory.appending(path: "auth-\(UUID().uuidString).json")
         try Data("{\(section)}".utf8).write(to: url)

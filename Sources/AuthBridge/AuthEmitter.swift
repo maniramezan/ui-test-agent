@@ -32,6 +32,12 @@ public struct AuthEmitter: Sendable {
     }
 
     public func handle(_ request: EmitRequest) -> EmitReply {
+        var reply = answer(request)
+        reply.protocol = request.protocol == 1 ? request.replyProtocol : 1
+        return reply
+    }
+
+    private func answer(_ request: EmitRequest) -> EmitReply {
         let context = "verb=emit framework=\(request.framework) phase=\(request.phase)"
         Self.logger.infoPublic("Handling \(context)")
         guard request.protocol == 1 else {
@@ -40,14 +46,22 @@ public struct AuthEmitter: Sendable {
         guard Self.supportedFrameworks.contains(request.framework) else {
             return .unsupported("amoo-ext-auth does not generate \(request.framework) code")
         }
+        if let refusal = request.refusingMappedConfig(["auth_config", "moq_config"]) {
+            return refusal
+        }
         let kotlin = request.isKotlin
+        var expressions = EmitExpressions.none
         do {
             let config = try config(vars: request.vars ?? [:])
             let platform = kotlin ? "android" : "ios"
+            var request = request
+            if let sent = request.step {
+                (request.step, expressions) = try EmitExpressions.preparing(sent)
+            }
             if request.phase == "step", let step = request.step,
                 let template = config.generatedTests?[platform]?[step.tool]
             {
-                return try Self.templated(step, template: template, kotlin: kotlin)
+                return expressions.placing(in: try Self.templated(step, template: template, kotlin: kotlin))
             }
             guard config.provider == .testRoutes else {
                 // The emulator provider opens nothing per run, so a test needs no setup or
@@ -73,7 +87,7 @@ public struct AuthEmitter: Sendable {
                 guard let step = request.step else {
                     throw ArgumentError(name: "step", reason: "missing from the request")
                 }
-                reply = try self.step(step, config: config, kotlin: kotlin)
+                reply = expressions.placing(in: try self.step(step, config: config, kotlin: kotlin))
             default:
                 reply = .unsupported("Unknown emit phase \(request.phase)")
             }
@@ -81,7 +95,7 @@ public struct AuthEmitter: Sendable {
             return reply
         } catch {
             Self.logger.error("Emit failed", error: error, context: context)
-            return .unsupported(error.localizedDescription)
+            return .unsupported(expressions.describing(error.localizedDescription))
         }
     }
 

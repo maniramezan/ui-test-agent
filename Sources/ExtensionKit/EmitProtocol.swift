@@ -6,14 +6,34 @@ public struct EmitRequest: Decodable, Sendable {
     public struct Step: Decodable, Sendable {
         public var tool: String
         public var arguments: [String: JSONValue]?
+        /// Protocol 2: a JSON Pointer into `arguments` to the code, in the request's framework,
+        /// that holds the whole value there (a bare expression or a complete string literal).
+        public var expressions: [String: String]?
+        /// Protocol 2: the same pointers to `whole` or `interpolated`.
+        public var expressionForms: [String: String]?
 
-        public init(tool: String, arguments: [String: JSONValue]? = nil) {
+        enum CodingKeys: String, CodingKey {
+            case tool
+            case arguments
+            case expressions
+            case expressionForms = "expression_forms"
+        }
+
+        public init(
+            tool: String, arguments: [String: JSONValue]? = nil, expressions: [String: String]? = nil,
+            expressionForms: [String: String]? = nil
+        ) {
             self.tool = tool
             self.arguments = arguments
+            self.expressions = expressions
+            self.expressionForms = expressionForms
         }
     }
 
     public var `protocol`: Int
+    /// The versions amoo reads an `emit` reply in (amoo `3068130`); nil from older builds, which
+    /// read version 1 only.
+    public var protocols: [Int]?
     public var verb: String
     /// `xcuitest`, `espresso` or `compose`.
     public var framework: String
@@ -52,9 +72,29 @@ public struct EmitRequest: Decodable, Sendable {
     /// `amoo flow`. Nil from amoo builds that don't send it.
     public var vars: [String: String]?
     public var step: Step?
+    /// Protocol 2: flow variables the test context maps to code; each is absent from `vars`.
+    public var varExpressions: [String: String]?
+
+    /// The version this extension answers in: 2 when amoo reads it, else 1.
+    public var replyProtocol: Int {
+        protocols?.contains(2) == true ? 2 : 1
+    }
+
+    /// A refusal when one of `names`, the variables an extension reads its config from while the
+    /// test is written, is mapped to code: amoo then leaves it out of `vars`, and the extension
+    /// would quietly fall back to another config.
+    public func refusingMappedConfig(_ names: [String]) -> EmitReply? {
+        guard let mapped = names.first(where: { varExpressions?[$0] != nil }) else {
+            return nil
+        }
+        return .unsupported(
+            "\(mapped) is mapped to code in the test context's varExpressions, but the extension reads its config from it while the test is written; give it a literal value")
+    }
 
     enum CodingKeys: String, CodingKey {
         case `protocol`
+        case protocols
+        case varExpressions = "var_expressions"
         case verb
         case framework
         case platform
@@ -66,9 +106,12 @@ public struct EmitRequest: Decodable, Sendable {
 
     public init(
         framework: String, platform: String? = nil, phase: String, testContext: JSONValue? = nil,
-        vars: [String: String]? = nil, step: Step? = nil
+        vars: [String: String]? = nil, step: Step? = nil, protocols: [Int]? = nil,
+        varExpressions: [String: String]? = nil
     ) {
         self.protocol = 1
+        self.protocols = protocols
+        self.varExpressions = varExpressions
         self.verb = "emit"
         self.framework = framework
         self.platform = platform

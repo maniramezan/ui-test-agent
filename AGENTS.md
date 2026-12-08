@@ -89,6 +89,19 @@ Rules that follow from this:
      - Every phase repeats the setup's check for a missing iOS entry, for the same `--allow-incomplete` reason.
      Checked with amoo `d0ecef0`: `generate test` from the `token-refresh` flows with a base class
      (`harnessOwnsApp`), on both platforms. Not compiled against a real harness yet.
+   - Protocol 2 of `emit` (amoo `3068130`, its `docs/flow-extensions.md` "Variables as code"): when the app's
+     test context maps a flow variable in `varExpressions`, a step's request names the argument values that
+     come from code, by JSON Pointer, with the code to write. Both extensions write that code where the
+     value's string literal would go (Swift `MoqJSONValue` slots, `equals`, `in` and the comparisons, as
+     `.string(…)`; `String` slots as it is), and answer `protocol: 2` whenever amoo reads it. A value the
+     step writes any other way (a mark's local name, part of a test-routes path, a number such as `times`,
+     a `distinct` key) is refused naming the argument, and so is a mapped `moq_config` or `auth_config`,
+     which the extensions read while the test is written. An `auth.*` step takes code only through its
+     `auth.generatedTests` template (piece 2); a template's `requires` come from the template, so code
+     that awaits needs `await` in the template too. Checked with amoo `3068130`: `token-refresh` with
+     `email` and `password` mapped to code generates and compiles on both platforms, the code at the
+     sign-in fills and in the `body` check's `equals`, `contains` and `fingerprint_of`. `launch_environment` from setup, the other half
+     of protocol 2, isn't used yet (What's next 6).
    - moqserver's request assertions are frozen (server `6b6c130`, clients `5b2ecf7`): `POST /_admin/requests/query`,
      `POST /_admin/requests/mark`, and `times` on the variant route. Specs: its `docs/ADMIN_API.md` ("Request
      queries"), `server/MoqTestSupport/README.md` and `clients/kotlin/README.md`.
@@ -198,8 +211,10 @@ Rules that follow from this:
      uses them declares them empty in `vars` (`"deleted_email": ""`), which keeps amoo's `flow check` quiet. A creation that fails
      fails `flow_start` with the email. Checked through amoo on the emulator: four parallel runs of one flow that
      disables then deletes `${deleted_email}` each got their own account and passed. A generated test doesn't get
-     these variables, and amoo refuses to generate from a flow that uses one without a value, so such a flow has
-     no generated test until amoo binds flow variables to expressions (requested).
+     these variables; map `<name>_email` and `<name>_password` in amoo's test context (`varExpressions`) to the
+     harness code that creates the test's own account. The `auth.*` steps then need an
+     `auth.generatedTests` template, which takes the code as `{{email}}`; the moq steps write it in place
+     (piece 1, protocol 2).
    - Declared `accounts` are for signing in. A flow that changes one (and so could undo a parallel run's) is
      refused by `uita lint` (`shared-account-changed`); the tool keeps no lock or hold of its own. An app that
      still changes a declared account in parallel runs gets whatever the runs leave, until the next start
@@ -702,8 +717,10 @@ In rough order. Each names where to start.
 5. **Recording path.** Works on both platforms with recorder 1.6.0 (piece 4 has what was checked). Left:
    no agent run has used it yet, and the third source, a bundle written from the app's code with
    `moq-author endpoint upsert`, is unexercised.
-6. **Android loose ends.** Generated Kotlin tests add their launch keys through a lifecycle callback; drop that if
-   amoo lets `emit` contribute launch extras. The auth extension assumes an emulator when it turns the backend's
+6. **Android loose ends.** Generated Kotlin tests add their launch keys through a lifecycle callback; amoo
+   `3068130` lets a setup reply return `launch_environment` instead, placed as launch-intent extras in the
+   test body (only members in scope there, so the session id must be a member). Move both extensions' launch
+   keys to it, drop the callback, and re-run the generated Android tests on devices. The auth extension assumes an emulator when it turns the backend's
    loopback host into `10.0.2.2`; a physical device needs `adb reverse` and a way to say so.
 7. **Pins.** moqserver's clients are pinned by commit (`apps/ios/project.yml`, `apps/android/gradle/libs.versions.toml`);
    move to version pins when moqserver tags a release.

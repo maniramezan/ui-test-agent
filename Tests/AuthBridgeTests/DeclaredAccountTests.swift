@@ -164,6 +164,39 @@ struct DeclaredAccountTests {
             framework: framework, phase: "step", step: .init(tool: tool, arguments: ["email": .string("a$b@example.com")]))
     }
 
+    @Test("A templated step takes code for its email, and a test-routes path, which encodes it, refuses code")
+    func templateExpressions() throws {
+        let (emitter, url) = try emitter(
+            #"""
+            {"provider":"firebase-emulator","projectId":"demo-example","generatedTests":{
+              "ios":{"delete_user":"try deleteTestAccount(email: {{email}})"},
+              "android":{"delete_user":"deleteTestAccount(email = {{email}})"}}}
+            """#)
+        defer { try? FileManager.default.removeItem(at: url) }
+        func request(_ framework: String, _ code: String) -> EmitRequest {
+            EmitRequest(
+                framework: framework, phase: "step",
+                step: .init(
+                    tool: "delete_user", arguments: ["email": .string("${own_email}")], expressions: ["/email": code]),
+                protocols: [1, 2], varExpressions: ["own_email": code])
+        }
+        let swift = emitter.handle(request("xcuitest", #"try runAccount("own").email"#))
+        #expect(swift.lines == [#"try deleteTestAccount(email: try runAccount("own").email)"#])
+        #expect(swift.protocol == 2)
+        let kotlin = emitter.handle(request("compose", #"runAccount("own").email"#))
+        #expect(kotlin.lines == [#"deleteTestAccount(email = runAccount("own").email)"#])
+
+        let routes = AuthEmitterTests.routesEmitter()
+        var disable = request("xcuitest", "account.email")
+        disable.step?.tool = "disable_user"
+        let refused = routes.handle(disable)
+        #expect(refused.ok == false)
+        #expect(refused.message?.contains("/email") == true, "\(refused.message ?? "")")
+        let mapped = emitter.handle(
+            EmitRequest(framework: "xcuitest", phase: "setup", protocols: [1, 2], varExpressions: ["auth_config": "x"]))
+        #expect(mapped.ok == false)
+    }
+
     @Test("A templated step becomes the app's helper call, with the email as a literal of the language")
     func templates() throws {
         let (emitter, url) = try emitter(

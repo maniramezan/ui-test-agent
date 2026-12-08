@@ -45,7 +45,10 @@ case, also load `mocking-with-moqserver`.
   `${<name>_password}`; on a backend, one whose config has a `sessionHeader`. `uita lint` refuses
   anything else (`shared-account-changed`): `uita repeat` runs copies of the flow at once. Declare
   the variables empty in `vars` (`"deleted_email": ""`, `"deleted_password": ""`); the run fills them.
-  Such a flow gets no generated test yet: report that as a `tool` finding, never a fixture value.
+  For its generated test, map those variables in the app's amoo test context (`varExpressions`) to
+  the harness code that creates the test's own account, and give each `auth.*` step an
+  `auth.generatedTests` template in the per-app config (`{{email}}` takes the code); without both,
+  `amoo generate` refuses the flow. Never put a fixture value there instead.
 - Sign-in: a test account that exists only in a backend on this machine or in the mock bundle (seed
   data, fixtures) goes in `vars` (`email`, `password`) and is typed with `fill_field`, so the flow and
   its generated test run unattended. An account on any shared or real system never goes in a flow:
