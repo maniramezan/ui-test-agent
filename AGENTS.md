@@ -602,15 +602,17 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   adb -s <serial> shell am instrument -w -e MOQ_PORT <port> \
     com.example.app.test/androidx.test.runner.AndroidJUnitRunner
   ```
-- Cases so far, each as a flow on both platforms, and all but `pull-to-refresh` as a generated test: `swipe-delete`
+- Cases so far, each as a flow on both platforms and as a generated test: `swipe-delete`
   (real, moq), `filter` (real, moq: the query string is checked by the bundle's value rules and by `query` on
   `moq.assert_request`), `delete-all` (real, moq: Edit, the confirmation alert, the empty state), `account-disabled`
   (real: `auth.disable_user` mid-session), `load-failure` (moq: a one-shot 500, then Try Again) and `token-refresh`
   (moq: a one-shot 401, then one refresh; `body` checks what sign-in sent, and the two list calls must carry
   `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
-  `pull-to-refresh` (moq) has flows only, no generated test yet (What's next 3): after a mark, a coordinate `swipe`
+  `pull-to-refresh` (moq): after a mark, `swipe_in_direction` `down` by 400 over 800 ms from the screen's centre
   pulls the list down, then one list request with a Bearer token, exactly one list request in all, and no refused
-  request. The first check waits for the request, so a retry has happened before the count.
+  request. The first check waits for the request, so a retry has happened before the count. It needs amoo
+  `a8e680d` or later: before it, the live iOS swipe ignored `distance` and `duration_ms`, and Android's live
+  `distance` was pixels while the generated test's is dp.
 - iOS reports each button of a SwiftUI alert twice, with the same id. A tap on one names its pick
   (`"first": true`). A tap that should bring the alert up states its outcome as the alert's text
   (`expect_contains_text`), not as a button's id: the flow accepts two matches of an `expect_id`, but the
@@ -707,14 +709,15 @@ In rough order. Each names where to start.
    runtime again to get it. From amoo `cf56c7e` a run may leave AutoFill on, since amoo answers the Save Password
    sheet; with an older amoo, start the simulator with `amoo env up --disable-password-autofill`, or the run
    measures the sheet, not the faults.
-3. **Pull-to-refresh generated tests.** The `pull-to-refresh` flows catch `drop-authorization-on-refresh`
-   on both platforms (2026-12-02, `uita faults`, at "The pull asked for the list exactly once"; 14 of 14
-   repeat runs passed on each platform), so every planted fault now has a flow that catches it. The pull
-   is a coordinate `swipe` from (0.5, 0.3) to (0.5, 0.75) in `normalized` units over 800 ms, which
-   refreshed 18 of 18 times across both platforms. `swipe_in_direction` from the list or its first row
-   refreshed 0 of 12 times, and `amoo generate test` refuses a coordinate swipe or drag, so the case has
-   no generated test. The gap went to amoo's owner as a general request on 2026-12-02. Once it lands,
-   switch the pull to the new gesture, regenerate both tests and re-run `uita faults`.
+3. **A system dialog in front of a gesture.** amoo answers the Save Password sheet before a `tap_element`
+   and after a failed step, but a `swipe_in_direction`, `swipe` or `drag` dispatched under the sheet counts
+   as passed, so nothing answers it. With AutoFill on, the iOS `pull-to-refresh` flow (a swipe right after
+   sign-in) failed 14 of 14 at the check after the pull on amoo `a8e680d`, the sheet in every failure
+   screenshot; on simulators started with `--disable-password-autofill` it passed 14 of 14 (2026-12-11).
+   Android passed 14 of 14 on one emulator. The generated tests answer the sheet themselves and passed 10
+   of 10 on each platform, two devices each, and `uita faults` caught `drop-authorization-on-refresh` on
+   both, at "The pull asked for the list exactly once", as on 2026-12-02. Until amoo looks for the sheet
+   before a gesture as it does before a tap, run that flow on iOS with AutoFill off.
 4. **`uita triage`, the rest of `uita`.** Approved as `uita triage <run-dir>… [--json]`, stdout only, no
    files. A first design was checked against the example's failed runs from `repeat`, `faults` and the
    eval, and sent every planted-fault catch the wrong way: "the mock refused a request" read as a mock-data

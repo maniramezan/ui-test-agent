@@ -51,8 +51,8 @@
     },
     {
       "name": "Pull the list down",
-      "tool": "swipe",
-      "arguments": { "from_x": "0.5", "from_y": "0.3", "to_x": "0.5", "to_y": "0.75", "duration_ms": "800", "unit": "normalized" }
+      "tool": "swipe_in_direction",
+      "arguments": { "direction": "down", "distance": "400", "duration_ms": "800" }
     },
     {
       "name": "The pull fetched the list with the bearer token",
