@@ -46,6 +46,7 @@ struct VocabularyTests {
         #expect(Token.amooTool("moq.assert_request").value == "moq.step")
         #expect(Token.amooTool("auth.zzleakmarkerzz").value == "auth.step")
         #expect(Token.failureKind("assertion_mismatch").value == "assertion_mismatch")
+        #expect(Token.failureKind("start_covered").value == "start_covered")
         #expect(Token.step("moq", "mark", known: ["mark"]).value == "moq.mark")
         #expect(Token.step("moq", "zzleakmarkerzz", known: ["mark"]) == .other)
         for dropped in [nil, "", "zzleakmarkerzz", "Tap Element", "/Users/someone/flow.json", "acme.do_thing", "tap_element\n"] {

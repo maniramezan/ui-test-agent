@@ -107,8 +107,8 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
 
     /// The failure kinds amoo's steps report.
     static let failureKinds: Set<String> = [
-        "assertion_mismatch", "expectation_not_met", "expectation_unverified", "observation_failed", "selector_miss",
-        "unsupported_property",
+        "assertion_mismatch", "checked_reports_selection", "expectation_not_met", "expectation_unverified",
+        "observation_failed", "selector_miss", "start_covered", "system_dialog_after_gesture", "unsupported_property",
     ]
 
     private static func shaped(_ raw: String) -> Bool {
