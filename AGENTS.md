@@ -642,7 +642,7 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   the offer, so a run that never meets the sheet proves nothing either way. An iOS flow that signs in sets
   `"dismiss_system_dialogs": true` at the top. amoo then finds the sheet in the process that draws it and
   presses Not Now. It does so after a failed step, and runs the step once more; a tap that landed isn't sent
-  again, only its `expect_*` is checked again. It also looks before a `tap_element` taps, and waits up to 2 s
+  again, only its `expect_*` is checked again. It also looks before a `tap_element` taps and before a gesture with no element (amoo `a73e279`), and waits up to 2 s
   when the sheet's process is in front with no sheet up yet (amoo `cf56c7e`). The test generated from that
   flow looks for the sheet 2 s into a wait, and before a wait for an element to be hittable when Safari's view
   service runs. It presses Not Now, once more if the sheet stays, and records each answer as an activity,
@@ -709,15 +709,18 @@ In rough order. Each names where to start.
    runtime again to get it. From amoo `cf56c7e` a run may leave AutoFill on, since amoo answers the Save Password
    sheet; with an older amoo, start the simulator with `amoo env up --disable-password-autofill`, or the run
    measures the sheet, not the faults.
-3. **A system dialog in front of a gesture.** From amoo `743d2f2`, a gesture with no element (swipe,
-   `swipe_in_direction`, scroll, drag, tap, pinch) looks for the Save Password sheet first when
-   `dismiss_system_dialogs` is on, and the test generated from it calls `answerSystemPasswordPrompt`
-   before the gesture. The generated `pull-to-refresh` test passed 10 of 10 on two simulators with AutoFill
-   on (amoo `8f31a24`, 2026-12-11). The live flow still failed 14 of 14 there: in 12 runs amoo answered the
-   sheet and the pull that followed moved nothing, and in 2 the sheet came up after amoo had looked. With
-   AutoFill off it passes 14 of 14. Sent back to amoo; until it lands, run that flow on iOS with AutoFill
-   off (`amoo env up --disable-password-autofill`). Android passed 14 of 14, and its generated test 10 of
-   10 on two emulators; `uita faults` caught `drop-authorization-on-refresh` on both platforms at "The
+3. **A system dialog in front of a gesture.** Done from amoo `a73e279`. With `dismiss_system_dialogs` on,
+   a gesture with no element (swipe, `swipe_in_direction`, scroll, drag, tap, pinch) answers the Save
+   Password sheet first, waits for it to clear (`system_dialog_precheck.settle_ms`), and looks again once
+   the gesture is sent. A swipe, scroll, drag or pinch that finds a sheet only then fails with
+   `system_dialog_after_gesture` and is never sent twice; running the step again reaches the app. The
+   generated test calls `answerSystemPasswordPrompt` before such a gesture (`743d2f2`). On two simulators
+   with AutoFill on (2026-12-11): the iOS `pull-to-refresh` flow passed 14 of 14, the sheet answered
+   before the pull every time with 462 to 949 ms of settling, and its generated test passed 10 of 10.
+   Before `a73e279` the flow failed 14 of 14 there: the companion skips XCTest's wait for the app to go
+   idle before an event, so a pull sent while the sheet was still sliding away was lost. A sheet that
+   arrives after the second look hasn't been seen yet. Android passed 14 of 14, and its generated test 10
+   of 10 on two emulators; `uita faults` caught `drop-authorization-on-refresh` on both platforms at "The
    pull asked for the list exactly once", as on 2026-12-02.
 4. **`uita triage`, the rest of `uita`.** Approved as `uita triage <run-dir>… [--json]`, stdout only, no
    files. A first design was checked against the example's failed runs from `repeat`, `faults` and the
