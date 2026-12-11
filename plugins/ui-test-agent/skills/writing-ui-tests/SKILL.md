@@ -65,7 +65,9 @@ case, also load `mocking-with-moqserver`.
 - Pull to refresh: `swipe_in_direction` `down` on the list (`element_id`) with `distance_fraction`
   0.7 and `duration_ms` 800, then a step that observes the refresh (`moq.assert_request` with
   `timeout_ms`). A share of the list's height fits every screen size, where a fixed `distance`
-  doesn't. Needs amoo `1b74c93` or later; `amoo generate test` refuses a coordinate `swipe`.
+  doesn't. A scroll view's frame can reach under the navigation bar, and a pull that starts there
+  moves nothing: if the refresh check fails while the swipe reports dispatched, use 0.5 (25% to
+  75%). Needs amoo `1b74c93` or later; `amoo generate test` refuses a coordinate `swipe`.
 - iOS reports each alert button twice: pick with `"first": true`.
 - Mocked: put `moq.assert_session_reached` after the app's first request and before any other
   request check; end with `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests` and
