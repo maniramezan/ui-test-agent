@@ -709,15 +709,16 @@ In rough order. Each names where to start.
    runtime again to get it. From amoo `cf56c7e` a run may leave AutoFill on, since amoo answers the Save Password
    sheet; with an older amoo, start the simulator with `amoo env up --disable-password-autofill`, or the run
    measures the sheet, not the faults.
-3. **A system dialog in front of a gesture.** amoo answers the Save Password sheet before a `tap_element`
-   and after a failed step, but a `swipe_in_direction`, `swipe` or `drag` dispatched under the sheet counts
-   as passed, so nothing answers it. With AutoFill on, the iOS `pull-to-refresh` flow (a swipe right after
-   sign-in) failed 14 of 14 at the check after the pull on amoo `a8e680d`, the sheet in every failure
-   screenshot; on simulators started with `--disable-password-autofill` it passed 14 of 14 (2026-12-11).
-   Android passed 14 of 14 on one emulator. The generated tests answer the sheet themselves and passed 10
-   of 10 on each platform, two devices each, and `uita faults` caught `drop-authorization-on-refresh` on
-   both, at "The pull asked for the list exactly once", as on 2026-12-02. Until amoo looks for the sheet
-   before a gesture as it does before a tap, run that flow on iOS with AutoFill off.
+3. **A system dialog in front of a gesture.** From amoo `743d2f2`, a gesture with no element (swipe,
+   `swipe_in_direction`, scroll, drag, tap, pinch) looks for the Save Password sheet first when
+   `dismiss_system_dialogs` is on, and the test generated from it calls `answerSystemPasswordPrompt`
+   before the gesture. The generated `pull-to-refresh` test passed 10 of 10 on two simulators with AutoFill
+   on (amoo `8f31a24`, 2026-12-11). The live flow still failed 14 of 14 there: in 12 runs amoo answered the
+   sheet and the pull that followed moved nothing, and in 2 the sheet came up after amoo had looked. With
+   AutoFill off it passes 14 of 14. Sent back to amoo; until it lands, run that flow on iOS with AutoFill
+   off (`amoo env up --disable-password-autofill`). Android passed 14 of 14, and its generated test 10 of
+   10 on two emulators; `uita faults` caught `drop-authorization-on-refresh` on both platforms at "The
+   pull asked for the list exactly once", as on 2026-12-02.
 4. **`uita triage`, the rest of `uita`.** Approved as `uita triage <run-dir>… [--json]`, stdout only, no
    files. A first design was checked against the example's failed runs from `repeat`, `faults` and the
    eval, and sent every planted-fault catch the wrong way: "the mock refused a request" read as a mock-data

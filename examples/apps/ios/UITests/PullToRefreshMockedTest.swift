@@ -59,6 +59,7 @@ nonisolated final class PullToRefreshMockedTest: XCTestCase {
         let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
         waitForHittability(count, named: "count", timeout: 5.0)
         let moqMarkBeforePull = try moq().mark()
+        _ = answerSystemPasswordPrompt(onlyWhileItsServiceRuns: true)
         swipe(from: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), by: CGVector(dx: 0, dy: 400), milliseconds: 800)
         _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer")], since: moqMarkBeforePull, timeout: 5)
         waitForHittability(count, named: "count", timeout: 5.0)

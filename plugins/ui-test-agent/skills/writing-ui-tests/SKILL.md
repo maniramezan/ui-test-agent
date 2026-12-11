@@ -65,7 +65,8 @@ case, also load `mocking-with-moqserver`.
 - Pull to refresh: `swipe_in_direction` `down` with `distance` 400 and `duration_ms` 800 and no
   element, then a step that observes the refresh (`moq.assert_request` with `timeout_ms`). Needs
   amoo `a8e680d` or later; `amoo generate test` refuses a coordinate `swipe`. On iOS, run it with
-  AutoFill off: amoo doesn't answer the Save Password sheet before a gesture yet.
+  AutoFill off: amoo answers the Save Password sheet before a gesture, but the gesture after
+  the answer can still be lost (What's next 3 in AGENTS.md).
 - iOS reports each alert button twice: pick with `"first": true`.
 - Mocked: put `moq.assert_session_reached` after the app's first request and before any other
   request check; end with `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests` and
