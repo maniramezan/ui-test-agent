@@ -62,10 +62,10 @@ case, also load `mocking-with-moqserver`.
 - Every tap states its outcome (`expect_id`, `expect_contains_text`, `expect_absent: true` for
   something that should close) or is followed by an assertion.
 - A dialog, alert or sheet: `wait_for` with `idle: true` before tapping inside it.
-- Pull to refresh: `swipe_in_direction` `down` with `distance` 400 and `duration_ms` 800 and no
-  element, then a step that observes the refresh (`moq.assert_request` with `timeout_ms`). Needs
-  amoo `a73e279` or later on iOS, where the Save Password sheet is answered and settled before
-  the pull; `amoo generate test` refuses a coordinate `swipe`.
+- Pull to refresh: `swipe_in_direction` `down` on the list (`element_id`) with `distance_fraction`
+  0.7 and `duration_ms` 800, then a step that observes the refresh (`moq.assert_request` with
+  `timeout_ms`). A share of the list's height fits every screen size, where a fixed `distance`
+  doesn't. Needs amoo `1b74c93` or later; `amoo generate test` refuses a coordinate `swipe`.
 - iOS reports each alert button twice: pick with `"first": true`.
 - Mocked: put `moq.assert_session_reached` after the app's first request and before any other
   request check; end with `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests` and

@@ -608,11 +608,11 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
   (real: `auth.disable_user` mid-session), `load-failure` (moq: a one-shot 500, then Try Again) and `token-refresh`
   (moq: a one-shot 401, then one refresh; `body` checks what sign-in sent, and the two list calls must carry
   `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
-  `pull-to-refresh` (moq): after a mark, `swipe_in_direction` `down` by 400 over 800 ms from the screen's centre
-  pulls the list down, then one list request with a Bearer token, exactly one list request in all, and no refused
-  request. The first check waits for the request, so a retry has happened before the count. It needs amoo
-  `a8e680d` or later: before it, the live iOS swipe ignored `distance` and `duration_ms`, and Android's live
-  `distance` was pixels while the generated test's is dp.
+  `pull-to-refresh` (moq): after a mark, `swipe_in_direction` `down` on `tasks.list` with `distance_fraction`
+  0.7 over 800 ms pulls the list down, from 15% to 85% of its height, so the pull fits any screen size. Then one
+  list request with a Bearer token, exactly one list request in all, and no refused request. The first check
+  waits for the request, so a retry has happened before the count. It needs amoo `1b74c93` or later for
+  `distance_fraction`.
 - iOS reports each button of a SwiftUI alert twice, with the same id. A tap on one names its pick
   (`"first": true`). A tap that should bring the alert up states its outcome as the alert's text
   (`expect_contains_text`), not as a button's id: the flow accepts two matches of an `expect_id`, but the
@@ -721,7 +721,11 @@ In rough order. Each names where to start.
    idle before an event, so a pull sent while the sheet was still sliding away was lost. A sheet that
    arrives after the second look hasn't been seen yet. Android passed 14 of 14, and its generated test 10
    of 10 on two emulators; `uita faults` caught `drop-authorization-on-refresh` on both platforms at "The
-   pull asked for the list exactly once", as on 2026-12-02.
+   pull asked for the list exactly once", as on 2026-12-02. From amoo `1b74c93` the pull is anchored to the
+   list (`element_id` with `distance_fraction`), so the generated iOS test waits for the list to be hittable,
+   and that wait answers the sheet. On 2026-12-11, with AutoFill on, the flow passed 14 of 14 on each platform,
+   the sheet answered in every iOS run. The generated tests passed 10 of 10 on each platform on two devices,
+   with one recorded answer in each iOS run.
 4. **`uita triage`, the rest of `uita`.** Approved as `uita triage <run-dir>… [--json]`, stdout only, no
    files. A first design was checked against the example's failed runs from `repeat`, `faults` and the
    eval, and sent every planted-fault catch the wrong way: "the mock refused a request" read as a mock-data

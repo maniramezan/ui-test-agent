@@ -53,7 +53,7 @@
     {
       "name": "Pull the list down",
       "tool": "swipe_in_direction",
-      "arguments": { "direction": "down", "distance": "400", "duration_ms": "800" }
+      "arguments": { "direction": "down", "element_id": "tasks.list", "distance_fraction": "0.7", "duration_ms": "800" }
     },
     {
       "name": "The pull fetched the list with the bearer token",
