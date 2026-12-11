@@ -20,6 +20,9 @@ actor StubAmoo: CommandRunner {
     private let exitsNonZero: Set<Int>
     private let withoutReport: Set<Int>
     private let garbageReport: Set<Int>
+    private let rendezvous: Int
+    private var arrived = 0
+    private var waiting: [CheckedContinuation<Void, Never>] = []
     private(set) var calls: [[String]] = []
 
     /// - Parameters:
@@ -28,15 +31,30 @@ actor StubAmoo: CommandRunner {
     ///   - exitsNonZero: runs that exit 1 whatever their steps say.
     ///   - withoutReport: runs that leave no `report.json`.
     ///   - garbageReport: runs whose `report.json` isn't JSON.
+    ///   - rendezvous: the first runs wait until this many have started, so each worker of a pool
+    ///     takes one before any finishes. A stub that answers at once otherwise lets one worker
+    ///     take every run.
     init(
         failing: [Int: String] = [:], extraSteps: [Int: String] = [:], exitsNonZero: Set<Int> = [],
-        withoutReport: Set<Int> = [], garbageReport: Set<Int> = []
+        withoutReport: Set<Int> = [], garbageReport: Set<Int> = [], rendezvous: Int = 1
     ) {
         self.failing = failing
         self.extraSteps = extraSteps
         self.exitsNonZero = exitsNonZero
         self.withoutReport = withoutReport
         self.garbageReport = garbageReport
+        self.rendezvous = rendezvous
+    }
+
+    /// Holds a run until `rendezvous` runs have started, then lets them all go.
+    private func meet() async {
+        arrived += 1
+        if arrived < rendezvous {
+            await withCheckedContinuation { waiting.append($0) }
+        } else if arrived == rendezvous {
+            waiting.forEach { $0.resume() }
+            waiting.removeAll()
+        }
     }
 
     func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
@@ -51,6 +69,7 @@ actor StubAmoo: CommandRunner {
         guard let index = arguments.firstIndex(of: "--output-dir") else {
             return CommandResult(status: 2, output: Data())
         }
+        await meet()
         let directory = URL(filePath: arguments[index + 1])
         let number = Int(directory.lastPathComponent.dropFirst(4)) ?? 0
         let kind = failing[number]
@@ -101,7 +120,7 @@ struct RepeatRunnerTests {
 
     @Test("Every run gets its own output directory and runtime, and the extra arguments")
     func spreadsRuns() async throws {
-        let amoo = StubAmoo()
+        let amoo = StubAmoo(rendezvous: 2)
         let output = directory()
         let summary = try await RepeatRunner(runner: amoo).run(
             flow: "flow.amoo.json", runs: 6, runtimes: ["runtime-a", "runtime-b"], outputDirectory: output,
