@@ -736,9 +736,11 @@ In rough order. Each names where to start.
    `moq-author endpoint upsert`, is unexercised.
 6. **Android loose ends.** The auth extension assumes an emulator when it turns the backend's loopback host
    into `10.0.2.2`; a physical device needs `adb reverse` and a way to say so. Launch keys from setup
-   (protocol 2) are built for Kotlin and checked: the example's nine generated Compose tests, regenerated
-   with amoo `3068130`, passed on two emulators in parallel with no lifecycle callback. XCUITest still sets
-   its keys on `app` in setup, which works without it.
+   (protocol 2) are built for Kotlin and checked: the example's nine generated Compose tests passed on two
+   emulators in parallel with no lifecycle callback. XCUITest still sets its keys on `app` in setup, which
+   works without it. Both platforms' generated tests were last regenerated with amoo `f82f9d8` (strict
+   duplicate checks, the text-input rule, lint-clean helpers) and passed 18 of 18 on each platform, two
+   simulators and two API 37 emulators in parallel (2026-12-10).
 7. **Pins.** moqserver's clients are pinned by commit (`apps/ios/project.yml`, `apps/android/gradle/libs.versions.toml`);
    move to version pins when moqserver tags a release.
 8. **Later.** Firebase sign-in in the example, and React Native, Kotlin Multiplatform and Flutter apps under

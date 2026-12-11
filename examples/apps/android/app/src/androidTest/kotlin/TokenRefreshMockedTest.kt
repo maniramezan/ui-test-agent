@@ -1,6 +1,10 @@
 import android.app.Activity
 import android.content.Intent
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -52,6 +56,33 @@ class TokenRefreshMockedTest {
 
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
+    // Whether either tree holds a node matching a test tag; see inUnmergedTreeOnly.
+    private fun anyTaggedNode(matcher: SemanticsMatcher): Boolean =
+        composeTestRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() ||
+            composeTestRule.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    // A test tag on a child that a merging parent hides exists only in the unmerged tree.
+    private fun inUnmergedTreeOnly(matcher: SemanticsMatcher): Boolean =
+        composeTestRule.onAllNodes(matcher).fetchSemanticsNodes().isEmpty()
+
+    private fun taggedNode(matcher: SemanticsMatcher): SemanticsNodeInteraction =
+        composeTestRule.onNode(matcher, useUnmergedTree = inUnmergedTreeOnly(matcher))
+
+    private fun taggedNodes(matcher: SemanticsMatcher): SemanticsNodeInteractionCollection =
+        composeTestRule.onAllNodes(matcher, useUnmergedTree = inUnmergedTreeOnly(matcher))
+
+    // The node set_text writes to: the matcher's one node, or among several the one that takes text.
+    private fun textInputNode(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        val unmerged = inUnmergedTreeOnly(matcher)
+        val inputs = matcher and hasSetTextAction()
+
+        fun count(of: SemanticsMatcher) =
+            composeTestRule.onAllNodes(of, useUnmergedTree = unmerged).fetchSemanticsNodes().size
+
+        val oneInput = count(matcher) > 1 && count(inputs) == 1
+        return composeTestRule.onNode(if (oneInput) inputs else matcher, useUnmergedTree = unmerged)
+    }
+
 
     @Test
     fun testTokenRefreshMocked() {
@@ -67,17 +98,17 @@ class TokenRefreshMockedTest {
 
         ActivityScenario.launch<Activity>(launchIntent).use {
             moq().selectVariant("unauthorized", "GET", "/v1/tasks", times = 1)
-            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.email"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.email"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
-            composeTestRule.onNode(hasTestTag("signIn.email"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.email")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performTextReplacement("user@example.com")
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.password")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.password"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.password"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.password")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performTextReplacement("example-password")
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("signIn.submit")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("signIn.submit"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("signIn.submit"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("signIn.submit")).fetchSemanticsNodes().isEmpty()).assertIsDisplayed().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 10000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count")).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.count"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onAllNodes(hasTestTag("tasks.count"), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.count")).fetchSemanticsNodes().isEmpty())[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).fetchSemanticsNodes().isNotEmpty() || composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("3 tasks", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            composeTestRule.onNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true), useUnmergedTree = composeTestRule.onAllNodes(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).fetchSemanticsNodes().isEmpty()).assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 10000L) { anyTaggedNode(hasTestTag("signIn.email")) }
+            taggedNode(hasTestTag("signIn.email")).assertIsDisplayed()
+            textInputNode(hasTestTag("signIn.email")).assertIsDisplayed().performTextReplacement("user@example.com")
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("signIn.password")) }
+            textInputNode(hasTestTag("signIn.password")).assertIsDisplayed().performTextReplacement("example-password")
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("signIn.submit")) }
+            taggedNode(hasTestTag("signIn.submit")).assertIsDisplayed().performClick()
+            composeTestRule.waitUntil(timeoutMillis = 10000L) { anyTaggedNode(hasTestTag("tasks.count")) }
+            taggedNodes(hasTestTag("tasks.count"))[0].assertIsDisplayed()
+            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)) }
+            taggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).assertIsDisplayed()
             moq().assertRequest(timeoutMillis = 5000)
             moq().assertRequest("POST /v1/session", times = 1, body = listOf(MoqBodyExpectation.equalTo("\$.email", "user@example.com"), MoqBodyExpectation.fingerprint("\$.password", "example-password")))
             moq().assertRequest("POST /v1/session/refresh", times = 1)
