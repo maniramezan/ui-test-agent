@@ -301,8 +301,12 @@ Rules that follow from this:
      Codex agent file: a `codex exec` prompt asks for the skill by name. No case has been run through Codex
      yet. Other harnesses copy or link the skill folders.
      `PluginManifestTests` keeps the manifests' name, description and version (`ToolInfo.version`) equal and both
-     marketplaces pointing at the plugin. Check the Claude files with `claude plugin validate plugins/ui-test-agent`
-     and `claude plugin validate .`.
+     marketplaces pointing at the plugin, and each skill's frontmatter in the spec's form (one key per line,
+     `description` and `compatibility` in double quotes with no escapes, so a strict YAML parser loads them)
+     with every file it names present. Check the Claude files with
+     `claude plugin validate --strict plugins/ui-test-agent` and `claude plugin validate --strict .`, and the
+     skills with the spec's reference validator, `agentskills validate <skill folder>` (skills-ref, pinned by
+     hash in `.github/skills-ref-requirements.txt`).
    - The skills hold all of the agent's behaviour, so any harness that reads Agent Skills runs a case the
      same way. `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run
      in parallel → list the hand edits a reviewer would ask for, by category. Its "Running a case for a
@@ -526,6 +530,11 @@ swift test --parallel
 swift test --filter SessionLifecycleTests
 swift test --filter AuthHandlerTests
 swift test --filter "Telemetry|Leak"
+swift test --filter PluginManifestTests
+claude plugin validate --strict plugins/ui-test-agent && claude plugin validate --strict .
+python3 -m venv <venv> && <venv>/bin/python -m pip install --require-hashes --only-binary :all: \
+  -r .github/skills-ref-requirements.txt
+for skill in plugins/ui-test-agent/skills/*/; do <venv>/bin/agentskills validate "$skill"; done
 .build/debug/amoo-ext-moq config check --config examples/moq.json
 .build/debug/uita config schema > schemas/app-config.schema.json
 (cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita lint flows/ios/*.amoo.json \
@@ -541,9 +550,10 @@ swift test --filter "Telemetry|Leak"
 .build/debug/amoo-ext-moq session end --config <app-repo>/moq.json --session <sessionId> --port <port>
 ```
 
-`.github/workflows/ci.yml` runs `swift test --parallel`, the example server's tests and `claude plugin
-validate` (Claude Code pinned by npm version) on `macos-26`, for every push and pull request to `main`;
-each push to `main` gets a run of its own.
+`.github/workflows/ci.yml` runs `swift test --parallel`, the example server's tests, `claude plugin
+validate --strict` (Claude Code pinned by npm version) and skills-ref's `agentskills validate` on each
+skill (pinned by hash) on `macos-26`, for every push and pull request to `main`; each push to `main` gets a
+run of its own.
 
 amoo 0.5.0, the current Homebrew release, has the extension steps but predates fixes this repo relies
 on: answering the Save Password sheet (`cf56c7e`), the Android swipe pace (`9e7c870`), parallel `env up`

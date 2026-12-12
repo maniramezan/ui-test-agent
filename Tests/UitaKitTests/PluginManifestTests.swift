@@ -78,6 +78,71 @@ struct PluginManifestTests {
         #expect(!category.isEmpty)
     }
 
+    @Test("Every skill's frontmatter follows the Agent Skills spec, in a form strict YAML parsers load")
+    func skillFrontmatter() throws {
+        let skills = try FileManager.default.contentsOfDirectory(
+            at: Self.plugin.appending(path: "skills"), includingPropertiesForKeys: nil
+        ).filter { $0.hasDirectoryPath }
+        #expect(skills.count == 3)
+        let allowed: Set<String> = ["name", "description", "license", "compatibility", "metadata", "allowed-tools"]
+        for skill in skills {
+            let folder = skill.lastPathComponent
+            let text = try String(contentsOf: skill.appending(path: "SKILL.md"), encoding: .utf8)
+            let lines = text.components(separatedBy: "\n")
+            #expect(lines.first == "---", "\(folder): SKILL.md must start with frontmatter")
+            let end = try #require(lines.dropFirst().firstIndex(of: "---"), "\(folder): frontmatter has no end")
+            var fields: [String: String] = [:]
+            for line in lines[1..<end] {
+                let parts = line.split(separator: ":", maxSplits: 1).map(String.init)
+                #expect(
+                    parts.count == 2 && !line.hasPrefix(" ") && parts[1].hasPrefix(" "),
+                    "\(folder): \(line) is not one `key: value` per line")
+                if parts.count == 2 {
+                    #expect(fields[parts[0]] == nil, "\(folder): \(parts[0]) appears twice")
+                    fields[parts[0]] = parts[1].trimmingCharacters(in: .whitespaces)
+                }
+            }
+            #expect(Set(fields.keys).subtracting(allowed).isEmpty, "\(folder): only \(allowed.sorted()) are allowed")
+            #expect(fields["name"] == folder, "\(folder): name must match the folder")
+            #expect(folder.count <= 64 && folder.wholeMatch(of: /[a-z0-9]+(-[a-z0-9]+)*/) != nil)
+            for (key, limit) in [("description", 1024), ("compatibility", 500)] {
+                guard let value = fields[key] else {
+                    #expect(key != "description", "\(folder): description is required")
+                    continue
+                }
+                #expect(value.count >= 2 && value.hasPrefix("\"") && value.hasSuffix("\""), "\(folder): quote \(key)")
+                let inner = value.dropFirst().dropLast()
+                #expect(!inner.contains("\"") && !inner.contains("\\"), "\(folder): \(key) needs no escapes")
+                #expect(!inner.isEmpty && inner.count <= limit, "\(folder): \(key) is 1 to \(limit) characters")
+            }
+            let lineCount = text.hasSuffix("\n") ? lines.count - 1 : lines.count
+            #expect(lineCount < 500, "\(folder): keep SKILL.md under 500 lines")
+        }
+    }
+
+    @Test("Every file a skill names under references/, assets/ or scripts/ exists")
+    func skillReferencesExist() throws {
+        let skills = try FileManager.default.contentsOfDirectory(
+            at: Self.plugin.appending(path: "skills"), includingPropertiesForKeys: nil
+        ).filter { $0.hasDirectoryPath }
+        var named = 0
+        for skill in skills {
+            let documents = [skill.appending(path: "SKILL.md")] + ((try? FileManager.default.contentsOfDirectory(
+                at: skill.appending(path: "references"), includingPropertiesForKeys: nil)) ?? [])
+            for document in documents where document.pathExtension == "md" {
+                let text = try String(contentsOf: document, encoding: .utf8)
+                for match in text.matches(of: /(?:references|assets|scripts)\/[A-Za-z0-9._-]+\.[a-z]+/) {
+                    named += 1
+                    let path = String(match.output)
+                    #expect(
+                        FileManager.default.fileExists(atPath: skill.appending(path: path).path),
+                        "\(skill.lastPathComponent)/\(document.lastPathComponent) names \(path), which doesn't exist")
+                }
+            }
+        }
+        #expect(named > 3)
+    }
+
     @Test("The report example in references/report.md is valid against assets/report.schema.json")
     func reportExampleIsValid() throws {
         let schema = try reportSchema()
@@ -170,10 +235,13 @@ struct PluginManifestTests {
             let unknown = Set(node.keys).subtracting(SchemaSubsetCheck.keywords)
             #expect(unknown.isEmpty, "\(path) uses \(unknown.sorted()), which the check ignores")
             if node["$ref"] != nil {
-                #expect(Set(node.keys).subtracting(["$ref", "description"]).isEmpty, "\(path) has keywords beside $ref, which the check ignores")
+                #expect(
+                    Set(node.keys).subtracting(["$ref", "description"]).isEmpty,
+                    "\(path) has keywords beside $ref, which the check ignores")
             }
             if node["properties"] != nil {
-                #expect(SchemaSubsetCheck.types(of: node).contains("object"), "\(path) has properties but no object type")
+                #expect(
+                    SchemaSubsetCheck.types(of: node).contains("object"), "\(path) has properties but no object type")
             }
         }
     }

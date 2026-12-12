@@ -35,6 +35,17 @@ jobs:
 
       - name: Validate the plugin and the marketplace
         run: |
-          npm install --global @anthropic-ai/claude-code@2.1.335
-          claude plugin validate plugins/ui-test-agent
-          claude plugin validate .
+          npm install --global @anthropic-ai/claude-code@2.1.346
+          claude plugin validate --strict plugins/ui-test-agent
+          claude plugin validate --strict .
+
+      # skills-ref is the Agent Skills spec's reference validator; it parses frontmatter as strict YAML.
+      - name: Validate the skills against the Agent Skills spec
+        run: |
+          python3 --version
+          python3 -m venv "$RUNNER_TEMP/skills-ref"
+          "$RUNNER_TEMP/skills-ref/bin/python" -m pip install --require-hashes --only-binary :all: \
+            -r .github/skills-ref-requirements.txt
+          for skill in plugins/ui-test-agent/skills/*/; do
+            "$RUNNER_TEMP/skills-ref/bin/agentskills" validate "$skill"
+          done
