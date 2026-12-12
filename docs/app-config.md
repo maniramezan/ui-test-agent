@@ -1,0 +1,33 @@
+# The per-app config
+
+A JSON file kept in the app's repo (`examples/moq.json` shows the format), read by both extensions and by
+`uita lint`. Code: `Sources/MoqBridge/AppConfig.swift`, `Sources/AuthBridge/AuthConfig.swift`, their
+`+Schema.swift` files, and `ConfigSchema` in `Sources/ExtensionKit`.
+
+Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in the same commit.
+
+## Sections
+
+- `app`: a name for messages.
+- `server`: port, admin host, readiness path and timeout, admin auth by env var name.
+- `platforms.<platform>`: `appHost`, `requireSession` and `launchEnvironment`, whose values may use
+  `{{baseURL}}` (built from `appHost`, e.g. `10.0.2.2` on an Android emulator) and `{{sessionId}}`.
+- `generatedTests`: who owns the session in generated tests ([amoo-ext-moq](moq-extension.md)).
+- `auth`: the provider and its accounts or routes ([amoo-ext-auth](auth-extension.md)).
+
+`schemas/app-config.schema.json` describes every key. Add fields with the steps that use them.
+
+## Rules
+
+- Unknown keys are refused when a config loads, at any depth: `amoo-ext-moq` checks the top level and its
+  sections, `amoo-ext-auth` the top level and `auth`, so a misspelt key can't leave a default in force. Each
+  type describes its keys in `ConfigSchema` (`ExtensionKit`) through an exhaustive switch over its
+  `CodingKeys`, so a key without a description doesn't compile. `$schema` is allowed at the top.
+- `uita config schema` prints the JSON Schema those descriptions make; it is checked in as
+  `schemas/app-config.schema.json`, and a test fails until the file is regenerated after a change. An app
+  points `$schema` at it by commit
+  (`https://raw.githubusercontent.com/maniramezan/ui-test-agent/<commit>/schemas/app-config.schema.json`)
+  until releases are tagged. It covers keys and types; the extensions' own checks stay in Swift.
+- Facts only the agent reads (lifecycle reasons, the product's account states, run commands, boundaries) stay
+  as prose in the app's own AGENTS.md, and tool pins in the app's pin file: an app-profile file was proposed
+  and declined, since most of it repeated amoo's context or this config and no tool would read the rest.

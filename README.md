@@ -56,7 +56,8 @@ Working on a public example, not yet released. What exists:
 - The plugin: three skills any Agent Skills harness can load, packaged for Claude Code (with a subagent) and Codex.
 - `examples/`: a fictional tasks app for iOS and Android with its own backend, API spec and mock bundle, seven cases as flows, and the tests generated from them.
 
-Build the tools with `swift build`. [AGENTS.md](AGENTS.md) has the commands, what each piece does, and what's next.
+Build the tools with `swift build`. [AGENTS.md](AGENTS.md) has the commands, what each piece does, and what's next;
+[docs/](docs) has each piece's spec.
 
 ## Telemetry
 

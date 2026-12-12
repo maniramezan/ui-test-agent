@@ -1,0 +1,64 @@
+# The plugin and its skills
+
+The agent and lean skills, packaged as a plugin in `plugins/ui-test-agent/`. Discovery once; anything
+repeatable becomes an amoo flow that runs on the CLI at no model cost.
+
+Restated in: README.md ("Install the skills"). Change it in the same commit.
+
+## Packaging
+
+- The plugin is `plugins/ui-test-agent/` (version `0.1.0`): one `skills/` folder, with a manifest per harness.
+  Claude Code reads `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` at the repo root.
+  Codex reads `plugin.json` at the plugin's root (a portable Agent Plugins 1.0.0 manifest, as amoo ships),
+  listed by `.agents/plugins/marketplace.json`. Checked with Codex CLI 0.177.1 in an isolated `CODEX_HOME`: it
+  reads the Codex marketplace and the portable manifest first (with neither, the Claude files), installs the
+  plugin and lists the skills as `ui-test-agent:<skill>`. There is no Codex agent file: a `codex exec` prompt
+  asks for the skill by name. No case has been run through Codex yet. Other harnesses copy or link the skill
+  folders.
+- `PluginManifestTests` keeps the manifests' name, description and version (`ToolInfo.version`) equal and both
+  marketplaces pointing at the plugin, and each skill's frontmatter in the spec's form (one key per line,
+  `description` and `compatibility` in double quotes with no escapes, so a strict YAML parser loads them)
+  with every file it names present. Check the Claude files with
+  `claude plugin validate --strict plugins/ui-test-agent` and `claude plugin validate --strict .`, and the
+  skills with the spec's reference validator, `agentskills validate <skill folder>` (skills-ref, pinned by
+  hash in `.github/skills-ref-requirements.txt`).
+
+## The skills
+
+The skills hold all of the agent's behaviour, so any harness that reads Agent Skills runs a case the same
+way. A skill is installed without this repo, so it restates what a run needs and never links into `docs/`.
+
+- `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run in parallel →
+  list the hand edits a reviewer would ask for, by category. Its "Running a case for a caller" section
+  applies when a caller hands over one case (the fields of `examples/cases/<case>.md`), an app repo, a
+  platform, a backend, a device hint and an output directory: preflight, ask nothing (an app without its
+  per-app config is `blocked`, onboarding first), write only flows, generated tests, the mock bundle and the
+  output directory (never app source, amoo's test context or the per-app config), and end with only the
+  JSON report.
+  - `references/report.md` is that report (schema 2): `versions` (amoo's commit from `amoo doctor --json`), the
+    flow, bundle changes, lint and repeat counts, one `generated_test` with its device result and `hand_edits`
+    (counts by category and one item per edit: flow step, the code as amoo wrote it, what a reviewer would
+    write, and whether it is fixed in amoo, the test context or the per-app config), findings, and the passed,
+    failed and blocked rules. `assets/report.schema.json` is the same contract as a JSON Schema in the subset
+    strict structured outputs take (every key required, `null` where it doesn't apply), so `codex exec
+    --output-schema` can enforce it. An `amoo` item plus `versions` is a complete codegen report; whoever
+    forwards it makes the generic copy. `references/reporting-a-tool-gap.md` is the item format for a gap
+    sent on to a tool's owner, with evidence levels and retractions.
+- `skills/mocking-with-moqserver`: a bundle from a spec, a recording or code, variants, and the `moq.*`
+  checks.
+- `skills/onboarding-an-app`: what an app and its repo need before the first flow, the questions only a
+  person can settle (asked after reading the code, each answer kept in the one file its reader uses), and the
+  platform facts a harness must state (XCUITest out of process, Android instrumentation inside it).
+- `agents/ui-test-agent.md` is the Claude Code subagent: a thin wrapper that loads `writing-ui-tests`,
+  follows its caller section and outputs only the report. The one Claude-only rule, delegating a screen
+  the code doesn't explain to amoo's own agent on a cheap model, lives there, not in the skills.
+- Keep the skills to what a run needs and what was verified on the example.
+
+## The eval
+
+Each case, platform and backend runs as a headless session in a scratch copy of `examples/` with every flow
+and generated test removed, with the tools on `PATH`:
+`claude -p "<case fields>" --plugin-dir plugins/ui-test-agent --agent ui-test-agent:ui-test-agent
+--model <model> --permission-mode auto --max-budget-usd 10 --output-format stream-json --verbose`, with
+`CLAUDE_CODE_SUBAGENT_MODEL` set to the same model. Measure pass rate, cost, turns and wall time per run, and
+run `uita faults` on the flows the agent wrote. A comparison with doing the cases by hand hasn't run.

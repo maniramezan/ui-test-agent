@@ -1,0 +1,155 @@
+# uita
+
+`uita` (`Sources/Uita`, over the `Sources/UitaKit` library) is what the agent, or a person, runs around amoo
+with no model cost. It works on any flow, mocked or not.
+
+Restated in: the `writing-ui-tests` skill (steps 2, 3 and 4), the `mocking-with-moqserver` skill ("In a
+flow", `uita coverage`) and the `onboarding-an-app` skill ("The per-app config"). Change them in the same
+commit.
+
+`uita config schema` prints the per-app config's JSON Schema ([per-app config](app-config.md)), and `uita
+telemetry` shows, turns on or off, and deletes the usage records ([telemetry](telemetry.md)).
+
+## lint
+
+`uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--json]
+[-- <amoo flow check arguments>]` checks flows without a device. Errors exit 1; warnings don't. Run it
+from the directory amoo runs in. Rules:
+
+- `terminate-app-at-end`: an app is launched and not ended (error with a mock session, else warning).
+- `session-reached`: a mocked flow that launches an app has no `moq.assert_session_reached` (error), or runs
+  a request check before it (warning).
+- `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`
+  entry starts that extension.
+- `config-missing`: a config variable's path doesn't exist.
+- `shared-account-changed`: an `auth.*` step changes an account other runs can use: on the emulator, any
+  `email` but a `runAccounts` entry's `${<name>_email}`; on a backend, any step when the auth section has
+  no `sessionHeader`. Parallel runs of such a flow collide.
+- `config-invalid`: the config has an unknown key, or a problem either extension would refuse at start.
+  Both sections are checked, whichever extensions the flow uses; a file both variables name is checked
+  once.
+- `launch-key-conflict`: a `device_launch_app` or `start_session` environment, with its `${name}`s
+  filled, sets a key that an extension the flow starts also sets (the moq config's
+  `platforms.<platform>.launchEnvironment`, a `test-routes` auth section's `launchEnvironment`). The
+  flow's value wins, at run time and in a generated test: an error when the extension's value is made
+  per run (`{{sessionId}}`, `{{baseURL}}`), since the app would launch without the run's session or
+  port, else a warning. Also an error when a flow starts both extensions and both set a key: one value
+  silently wins in Swift, and amoo refuses to generate the Kotlin test.
+- `undefined-mark`: `since` names no earlier `moq.mark`.
+- `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
+  `moq-author endpoint list`; the message gives the closest key.
+- `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.
+- `amoo-check`: whatever `amoo flow check --json` finds: unknown top-level and
+  step keys, unknown tools, arguments a tool doesn't take and values it would refuse, undefined
+  `${name}`s, and steps an extension's `describe` doesn't list. amoo's own severity is kept (an
+  undefined variable in a flow with an extension is a warning), and each message ends with amoo's
+  code in parentheses. Give lint the amoo that runs the flows, with `AMOO_EXTENSION_PATH` set as
+  for a run; an amoo without `flow check` fails lint. Arguments after `--` go to every `flow check`
+  call: a `${name}` given only with `--var` at run time takes the same `-- --var name=value`, or
+  a default in `vars`. An argument `flow check` doesn't take fails lint.
+- `unknown-argument`: a `moq.*` or `auth.*` step passes an argument it doesn't take, which the
+  extension finds only when the step runs and amoo can't see. Checked against `StepCatalog` in
+  `ExtensionKit`; a step that passes its catalog entry to `StepArguments` trips an assertion in
+  tests when it reads an argument the catalog doesn't list.
+- `invalid-argument`: a `moq.*` or `auth.*` argument has a value its extension would refuse (a
+  `headers` object where an array goes, `times: 0` on `select_variant`, an empty `email`). Each
+  step is parsed by the extension's own code (`MoqArgumentCheck`, `AuthArgumentCheck`): a moq step
+  runs against a stand-in server that refuses every call, so whatever parsing finds before the
+  first call is what a run would find on a server with the step's capabilities. Only the first
+  problem of a step is reported, as a run reports it. `${name}`s are filled from `vars` and any
+  `--var` given after `--`, as amoo fills them (always as text, so a `${flag}` inside `headers`
+  is the string `"true"`, which a run refuses too); a step with a `${name}` left is skipped.
+  Unknown names and a `since` naming no mark are left to the rules above.
+- A flow with amoo `call` steps (amoo `64f59c7`) is checked as a run sees it: every rule reads the
+  `expanded` steps `amoo flow check --json` prints (amoo `4a86f2f`), where a called flow's own
+  variables are already filled in, and step numbers are amoo's flat ones. A called flow's
+  `extensions` count too: uita takes `expanded.extensions` (amoo `28e54ad`), and with an older
+  amoo reads them from the called files `groups` lists. `coverage` (which takes
+  `--amoo` for this), `faults` and `repeat --expect-system-dialog` read flows the same way; a flow
+  without a call step is read without asking amoo. When amoo gives no expanded flow (an older amoo,
+  or a call it can't expand), lint skips uita's own rules for that flow with one
+  `call-not-expanded` warning, and the other commands stop. amoo masks values in what it prints
+  (amoo `6f53d77`): every `--var` value and every secret-named variable's value becomes
+  `<redacted>` wherever its text appears. So uita takes the flow's own steps from its file, asks
+  for the expansion without `--var`, and treats a value that still holds `<redacted>` as known
+  only at run time.
+- The `<name>_email` and `<name>_password` of each `runAccounts` entry count as known only at run
+  time, so `invalid-argument` skips a step that uses one, though the flow declares them empty.
+
+Add a rule when a mistake has cost a run; each one names what goes wrong, not a style.
+
+## repeat
+
+`uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo <command>]
+[--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with `amoo flow`, one
+worker per runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in `amoo.log`. `amoo flow`
+takes `--runtime-id` only as proof of ownership, so uita looks each id up in `amoo env list --json` and passes
+its `--device` and `--port` too; an id that isn't listed as running fails before any run. `--failure-rate`
+works the count out: n ≥ ln(0.05) / ln(1 − p), at least 10 (0.2 → 14, 0.1 → 29). The summary gives the pass
+rate, flow times, the failure rate the passes rule out, and failures grouped by step, tool and amoo's
+`failure_kind`, never by message text. It also lists runs whose `moq-session.json` shows unmatched or refused
+requests, and, from each run's `report.json`, the runs where amoo answered a system dialog (a step's result has
+`dismissed_dialog`) and the runs where a step failed with one in front (`blocking_dialog`, on a step that
+didn't pass). An optional step that fails doesn't look for a dialog, so only a required step carries
+it. Either counts unless its `system` is false, which marks the app's own alert. A run can be in
+both; a run with no readable report is in neither. uita reads only that the field is there and its `system`
+value: a dialog's title and buttons stay in `report.json`, and neither count goes into telemetry. Exits 1
+unless every run passed. With `--expect-system-dialog` it also exits 1 unless amoo answered a system dialog in
+at least one run, since passes that never met the dialog say nothing about it, and says so on stderr. With the
+flag, a flow that never sets `dismiss_system_dialogs` is refused before any run. An invalid option exits 64.
+
+## faults
+
+`uita faults <flow>… --fault <name>… --output-dir <dir> [--fault-var <var>] [--runtime-id <id>]… [--amoo
+<command>] [--json] [-- <amoo flow arguments>]` measures the kill rate: which faults an app can be
+launched with that no flow notices. Every flow runs once with the fault variable empty
+(`<dir>/baseline/<folder>-<flow>`); one that fails there is left out. Each remaining flow then runs once
+per fault with `--var <var>=<fault>` (`<dir>/faults/<fault>/<folder>-<flow>`), spread over the runtimes
+like `repeat`. A fault survives when every flow passed with it. The variable defaults to `app_fault`;
+each flow sets it to `""` in `vars` and puts it in every `device_launch_app` environment under the app's
+own key, so uita never knows that key. Before any run it refuses a flow that never uses the variable
+(every fault would survive it), flows of more than one platform, and fault names other than letters,
+digits, `.`, `_` and `-`, and a runtime of another platform. A fault is `inconclusive` when no step
+failed but a run stopped before its first step (a runtime or server went away), since that run
+proves nothing. A misspelt fault name survives, because the app ignores names it doesn't know. One
+run per pair, so a flaky flow can catch a fault by chance: the summary
+names the failed step of every catch, and `repeat` on that flow tells a flake from a catch. Exits 1
+unless every flow passed its baseline and every fault was caught; a usage mistake exits 64.
+
+## coverage
+
+`uita coverage <flow>… --bundle <bundle.moqproj> [--moq-author <command>] [--amoo <command>] [--json]`
+lists the bundle's endpoint and variant pairs no flow selects or checks, with no device. A pair is covered when a flow
+selects it with `moq.select_variant` (by name or reference name, one-shot or not), or when it is the
+endpoint's default and a `moq.assert_request` expects at least one request while no untimed
+selection is in force for that endpoint; steps are walked in order, `reset_variant` clears a
+selection and `activate_scenario` all of them. The default is the declared one, else the first
+variant without a condition, as the server picks it. Variants the server serves on its own, by
+`request_match` or `call_count`, are listed apart and left out of the count unless selected,
+since coverage can't tell whether a run got them. Also lists endpoints no `moq.assert_request`
+names, selections the bundle doesn't have, steps with an endpoint or variant only known at run
+time, and `activate_scenario` steps, whose pairs aren't counted (`moq-author` can't list a
+scenario's variants yet). GraphQL operations of one endpoint count as one endpoint. The bundle is
+read with `moq-author endpoint list` and `endpoint get`; `${name}`s are filled from `vars`. Exits 0
+whatever the coverage.
+
+## Not built: triage
+
+Approved as `uita triage <run-dir>… [--json]`, stdout only, no files. A first design was checked against
+failed runs from `repeat`, `faults` and the eval, and sent every planted-fault catch the wrong way: "the mock
+refused a request" read as a mock-data gap (every one was an `omit-cookie` catch) and "the same step passed in
+another run" read as flow timing (every fault catch has a passing baseline). What the next design needs:
+
+- Siblings only among `run-NNN` dirs of one `uita repeat` with identical steps. Under `faults/`, apply
+  only the environment rules and leave the verdict to `uita faults`.
+- `mock-data` only for `unmatched > 0`.
+- Classify on amoo's closed `result.code` before anything else (`invalid_argument`,
+  `no_credentials`, … go to lint or setup), and a blocking dialog before "inconclusive".
+- Rename `flow-timing` to something like `intermittent` ("failed k of n at this step"), since the real
+  cases were amoo's swipe pacing. The class names need the user's yes.
+- Requests for a tool's owner: closed `Token` lists for every field (a regex checks shape, not
+  membership), plus `code`, `failure_scope` and `amoo_commit`. Drop extension steps until the
+  bridge puts a closed error class in a failed reply's `result`.
+- Exit 0 when triage ran, like `coverage`.
+
+The request renderer isn't built either.
