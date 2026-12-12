@@ -292,8 +292,17 @@ Rules that follow from this:
      and declined, since most of it repeated amoo's context or this config and no tool would read the rest.
 4. **The agent and lean skills**, packaged as a plugin. Discovery once; anything repeatable becomes an amoo flow that
    runs on the CLI at no model cost.
-   - The plugin is `plugins/ui-test-agent/` (version `0.1.0`), listed by `.claude-plugin/marketplace.json` at the
-     repo root. Check both with `claude plugin validate plugins/ui-test-agent` and `claude plugin validate .`.
+   - The plugin is `plugins/ui-test-agent/` (version `0.1.0`): one `skills/` folder, with a manifest per harness.
+     Claude Code reads `.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json` at the repo root.
+     Codex reads `plugin.json` at the plugin's root (a portable Agent Plugins 1.0.0 manifest, as amoo ships),
+     listed by `.agents/plugins/marketplace.json`. Checked with Codex CLI
+     0.177.1 in an isolated `CODEX_HOME`: it reads the Codex marketplace and the portable manifest first (with
+     neither, the Claude files), installs the plugin and lists the skills as `ui-test-agent:<skill>`. There is no
+     Codex agent file: a `codex exec` prompt asks for the skill by name. No case has been run through Codex
+     yet. Other harnesses copy or link the skill folders.
+     `PluginManifestTests` keeps the manifests' name, description and version (`ToolInfo.version`) equal and both
+     marketplaces pointing at the plugin. Check the Claude files with `claude plugin validate plugins/ui-test-agent`
+     and `claude plugin validate .`.
    - The skills hold all of the agent's behaviour, so any harness that reads Agent Skills runs a case the
      same way. `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run
      in parallel → list the hand edits a reviewer would ask for, by category. Its "Running a case for a

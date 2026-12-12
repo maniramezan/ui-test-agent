@@ -16,16 +16,34 @@ its admin routes. moqserver is the app's mocked API: it only reads the token the
 by claim and to record who made each call. Neither talks to the other, and an app that doesn't sign in through
 Firebase needs no emulator.
 
-## Install the agent and skills
+## Install the skills
 
-In Claude Code:
+Three [Agent Skills](https://agentskills.io) hold the agent's behaviour: `writing-ui-tests`, `mocking-with-moqserver` and
+`onboarding-an-app`, in `plugins/ui-test-agent/skills/`. Every harness reads the same folder. They drive the
+command-line tools this repo builds (`swift build`) and amoo.
+
+Claude Code, which also gets the `ui-test-agent` subagent:
 
 ```
-/plugin install ui-test-agent --marketplace maniramezan/ui-test-agent
+/plugin marketplace add maniramezan/ui-test-agent
+/plugin install ui-test-agent@ui-test-agent
 ```
 
-This adds the `ui-test-agent` subagent and three skills: `writing-ui-tests`, `mocking-with-moqserver` and
-`onboarding-an-app`. They drive the command-line tools this repo builds (`swift build`) and amoo.
+Codex:
+
+```
+codex plugin marketplace add maniramezan/ui-test-agent
+codex plugin add ui-test-agent@ui-test-agent
+```
+
+Start a new session afterwards. In `codex exec`, ask for the skill by name in the prompt
+(`ui-test-agent:writing-ui-tests`).
+
+Any other harness that reads Agent Skills: copy or link each folder under `plugins/ui-test-agent/skills/` into
+the harness's skills folder.
+
+To run one case unattended and get a JSON report back, hand `writing-ui-tests` the case's fields, as its
+"Running a case for a caller" section lists them; the Claude Code subagent does exactly that.
 
 ## Status
 
@@ -35,7 +53,7 @@ Working on a public example, not yet released. What exists:
 - `amoo-ext-auth`: `auth.*` steps that disable, delete or revoke accounts and put them back at flow end, on a Firebase Auth emulator or through the app backend's own test routes. With test routes it can also give each run its own data set on the backend, so real-backend runs go in parallel.
 - Both write the matching test code when amoo generates an XCUITest or a Compose/Espresso test from a flow.
 - `uita`: checks flows without a device (`uita lint`), runs one many times across devices, grouping the failures (`uita repeat`), runs flows against an app launched with each of its planted faults to show which ones no flow catches (`uita faults`), and lists the mock variants no flow selects or checks (`uita coverage`).
-- The plugin: the `ui-test-agent` subagent and three skills.
+- The plugin: three skills any Agent Skills harness can load, packaged for Claude Code (with a subagent) and Codex.
 - `examples/`: a fictional tasks app for iOS and Android with its own backend, API spec and mock bundle, seven cases as flows, and the tests generated from them.
 
 Build the tools with `swift build`. [AGENTS.md](AGENTS.md) has the commands, what each piece does, and what's next.

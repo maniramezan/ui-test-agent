@@ -1,11 +1,14 @@
 import Foundation
+import TelemetryKit
 import Testing
 
 @Suite("Plugin and skills")
 struct PluginManifestTests {
     static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
-    static let writingSkill = root.appending(path: "plugins/ui-test-agent/skills/writing-ui-tests")
+    static let plugin = root.appending(path: "plugins/ui-test-agent")
+    static let writingSkill = plugin.appending(path: "skills/writing-ui-tests")
+    static let agentPluginsSchema = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 
     private func json(at url: URL) throws -> Any {
         try JSONSerialization.jsonObject(with: Data(contentsOf: url), options: [.fragmentsAllowed])
@@ -21,6 +24,58 @@ struct PluginManifestTests {
         let end = try #require(text.range(of: "\n```", range: start.upperBound..<text.endIndex))
         let fenced = Data(text[start.upperBound..<end.lowerBound].utf8)
         return try #require(JSONSerialization.jsonObject(with: fenced) as? [String: Any])
+    }
+
+    @Test("The portable and Claude manifests describe the same plugin, at the tools' version")
+    func manifestsAgree() throws {
+        let portable = try #require(json(at: Self.plugin.appending(path: "plugin.json")) as? [String: Any])
+        let claude = try #require(json(at: Self.plugin.appending(path: ".claude-plugin/plugin.json")) as? [String: Any])
+        #expect(portable["$schema"] as? String == Self.agentPluginsSchema)
+        let portableKeys: Set<String> = [
+            "$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords",
+            "extensions",
+        ]
+        #expect(Set(portable.keys).subtracting(portableKeys).isEmpty, "Agent Plugins 1.0.0 refuses any other key")
+        for key in ["name", "version", "description", "homepage", "repository", "license"] {
+            let value = try #require(portable[key] as? String, "the portable manifest has no \(key)")
+            #expect(claude[key] as? String == value, "\(key) differs between the manifests")
+        }
+        let keywords = try #require(portable["keywords"] as? [String])
+        #expect(claude["keywords"] as? [String] == keywords)
+        let author = try #require(portable["author"] as? [String: String])
+        #expect(claude["author"] as? [String: String] == author)
+        #expect(portable["version"] as? String == ToolInfo.version)
+        let name = try #require(portable["name"] as? String)
+        #expect(name.wholeMatch(of: /[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?/) != nil)
+        #expect(!name.contains("--") && !name.contains("..") && name.count <= 64)
+    }
+
+    @Test("Claude Code's and Codex's marketplaces both list the plugin at its folder")
+    func marketplacesPointAtThePlugin() throws {
+        let portable = try #require(json(at: Self.plugin.appending(path: "plugin.json")) as? [String: Any])
+        let claudeMarket = try #require(
+            json(at: Self.root.appending(path: ".claude-plugin/marketplace.json")) as? [String: Any])
+        let claudeEntries = try #require(claudeMarket["plugins"] as? [[String: Any]])
+        #expect(claudeEntries.count == 1)
+        let claudeEntry = try #require(claudeEntries.first)
+        #expect(claudeEntry["name"] as? String == portable["name"] as? String)
+        #expect(claudeEntry["source"] as? String == "./plugins/ui-test-agent")
+        let description = try #require(portable["description"] as? String)
+        #expect(claudeEntry["description"] as? String == description)
+
+        let codexMarket = try #require(
+            json(at: Self.root.appending(path: ".agents/plugins/marketplace.json")) as? [String: Any])
+        #expect(codexMarket["name"] as? String == claudeMarket["name"] as? String)
+        let codexEntries = try #require(codexMarket["plugins"] as? [[String: Any]])
+        #expect(codexEntries.count == 1)
+        let codexEntry = try #require(codexEntries.first)
+        #expect(codexEntry["name"] as? String == portable["name"] as? String)
+        let source = try #require(codexEntry["source"] as? [String: String])
+        #expect(source == ["source": "local", "path": "./plugins/ui-test-agent"])
+        let policy = try #require(codexEntry["policy"] as? [String: String])
+        #expect(policy == ["installation": "AVAILABLE", "authentication": "ON_INSTALL"])
+        let category = try #require(codexEntry["category"] as? String)
+        #expect(!category.isEmpty)
     }
 
     @Test("The report example in references/report.md is valid against assets/report.schema.json")
