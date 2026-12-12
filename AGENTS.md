@@ -555,12 +555,14 @@ validate --strict` (Claude Code pinned by npm version) and skills-ref's `agentsk
 skill (pinned by hash) on `macos-26`, for every push and pull request to `main`; each push to `main` gets a
 run of its own.
 
-amoo 0.5.0, the current Homebrew release, has the extension steps but predates fixes this repo relies
-on: answering the Save Password sheet (`cf56c7e`), the Android swipe pace (`9e7c870`), parallel `env up`
-(`f3b3077`) and the Kotlin `package` line (`59aa5b1`). Until a newer release, build amoo from source and
-pass the same build to every uita command with `--amoo <path>`, `uita lint` included: it runs that
-amoo's `flow check` (`7978ba4`), and tools gain arguments between versions. A flow with a `call` step
-needs amoo `4a86f2f` or later for uita to read it; `coverage` takes `--amoo` too.
+amoo 0.6.0, the current Homebrew release (`d0ecef0`), has the fixes 0.5.0 lacked and `flow check`
+(`7978ba4`), but predates what the flows, generated tests and skills here use: `call` steps (`64f59c7`;
+uita reads them from `4a86f2f`, and a called flow's `extensions` from `28e54ad`), protocol 2 of `emit`
+(`3068130`), the harness launch through `launchWrapper` (`1da5c33`), the sized pull (`distance_fraction`,
+`1b74c93`), answering the Save Password sheet before a gesture (`a73e279`, `743d2f2` in generated tests)
+and the refused covered start (`start_covered`, `b440aab`). Until a newer release, build amoo from source
+and pass the same build to every uita command with `--amoo <path>`, `uita lint` and `coverage` included:
+lint runs that amoo's `flow check`, and tools gain arguments between versions.
 
 In an amoo flow, point amoo at the local build and give the flow `moq_config` and `moq_port` vars:
 
