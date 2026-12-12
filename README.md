@@ -6,7 +6,7 @@ A UI test agent for iOS and Android apps, built on [amoo](https://github.com/man
 
 | For | Tool | Get it |
 | --- | --- | --- |
-| Every flow | amoo | `brew install arjangconsulting/tap/amoo` |
+| Every flow | amoo | `brew install arjangconsulting/tap/amoo` gives 0.6.0. The example's flows, generated tests and the skills use newer amoo commits (AGENTS.md, after "Commands", lists them), so until the next release, build amoo from source |
 | `moq.*` steps | moqserver, and `moq-author` to build a mock bundle | Release archives; see moqserver's README, "Install And Update" |
 | `auth.*` steps with the `firebase-emulator` provider only | Firebase Auth emulator, part of the Firebase CLI (needs Node.js) | `brew install firebase-cli` or `npm install -g firebase-tools`, then `firebase emulators:start --only auth --project <projectId>` |
 
