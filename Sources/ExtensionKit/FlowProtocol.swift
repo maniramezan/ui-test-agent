@@ -1,6 +1,6 @@
 import Foundation
 
-/// One request from amoo's flow-extension protocol, version 1 (mobile-testing docs/flow-extensions.md).
+/// One request from amoo's flow-extension protocol, version 1 (amoo's docs/flow-extensions.md).
 /// `State` is the extension's own per-run data, which amoo stores and sends back unread.
 public struct FlowRequest<State: Codable & Sendable>: Decodable, Sendable {
     public struct Run: Decodable, Sendable {

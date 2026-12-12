@@ -1,13 +1,13 @@
 # ui-test-agent
 
-A UI test agent for iOS and Android apps, built on [amoo](https://github.com/maniramezan/mobile-testing) and [moqserver](https://github.com/maniramezan/moqserver). See [AGENTS.md](AGENTS.md) for the plan and how the repos split the work.
+A UI test agent for iOS and Android apps, built on [amoo](https://github.com/ArjangConsulting/amoo-ai) and [moqserver](https://github.com/ArjangConsulting/moqserver). See [AGENTS.md](AGENTS.md) for what each piece does and how the repos split the work.
 
 ## What you need
 
 | For | Tool | Get it |
 | --- | --- | --- |
-| Every flow | amoo | `brew install arjangconsulting/tap/amoo` gives 0.6.0. The example's flows, generated tests and the skills use newer amoo commits (AGENTS.md, after "Commands", lists them), so until the next release, build amoo from source |
-| `moq.*` steps | moqserver, and `moq-author` to build a mock bundle | Release archives; see moqserver's README, "Install And Update" |
+| Every flow | amoo | `brew install arjangconsulting/tap/amoo` gives 0.6.0. The example's flows, generated tests and the skills need amoo `b440aab` or later, so until the next release, build amoo from source |
+| `moq.*` steps | moqserver, and `moq-author` to build a mock bundle | moqserver has no release yet: `make build` in its repo leaves `moqserver` and `moq-author` in `server/.build/debug/` |
 | `auth.*` steps with the `firebase-emulator` provider only | Firebase Auth emulator, part of the Firebase CLI (needs Node.js) | `brew install firebase-cli` or `npm install -g firebase-tools`, then `firebase emulators:start --only auth --project <projectId>` |
 
 moqserver and the Firebase Auth emulator are separate programs with separate jobs. The emulator is the identity

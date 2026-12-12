@@ -1,7 +1,7 @@
 # ui-test-agent
 
-A UI test agent for iOS and Android apps, plus the bridge that lets [amoo](https://github.com/maniramezan/mobile-testing)
-flows drive a [moqserver](https://github.com/maniramezan/moqserver) mock server. Given a feature or screen, the agent
+A UI test agent for iOS and Android apps, plus the bridge that lets [amoo](https://github.com/ArjangConsulting/amoo-ai)
+flows drive a [moqserver](https://github.com/ArjangConsulting/moqserver) mock server. Given a feature or screen, the agent
 reads the app's code, gets mock data, drives the app with amoo against an isolated moqserver session, asserts UI state,
 requests and accessibility, and leaves a checked-in flow, a generated test, bundle changes and a compact JSON report.
 
@@ -11,8 +11,8 @@ This file is the shared instruction set for any coding agent working in this rep
 
 | Repo | Owns | Knows about the others? |
 | --- | --- | --- |
-| [amoo](https://github.com/maniramezan/mobile-testing) | Device driving, flows, test generation, a general external-step hook (`prefix.step` → `amoo-ext-<prefix>`) | No |
-| [moqserver](https://github.com/maniramezan/moqserver) | Mock server, admin API, `MoqClient` (Swift, Kotlin), `moq-author` | No |
+| [amoo](https://github.com/ArjangConsulting/amoo-ai) | Device driving, flows, test generation, a general external-step hook (`prefix.step` → `amoo-ext-<prefix>`) | No |
+| [moqserver](https://github.com/ArjangConsulting/moqserver) | Mock server, admin API, `MoqClient` (Swift, Kotlin), `moq-author` | No |
 | **ui-test-agent** (this repo) | `amoo-ext-moq`, `amoo-ext-auth`, `uita`, the per-app config format, the agent + skills plugin, the eval | Yes: uses both, through their CLIs and public APIs only |
 | Each app under test | Its own per-app config, mock bundle, flows and tests | Uses this repo's tools |
 
@@ -30,13 +30,17 @@ Rules that follow from this:
   this repo answers each with a verdict and the owner it went to. The user approves each batch sent to a tool's
   owner; a correction to an item already approved goes without asking.
 
-## Planned pieces
+## Pieces
+
+All built but `uita triage` and the request renderer (piece 6).
 
 1. **`amoo-ext-moq`** (Swift executable). amoo calls it for `moq.*` flow steps and for their generated test code:
    - Steps: `moq.activate_scenario`, `moq.select_variant`, `moq.reset_variant`, `moq.mark`, `moq.assert_request`,
-     `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests`, `moq.assert_all_requests_carry_session`.
-   - Lifecycle: at flow start, attach to or start moqserver and create an isolated session (`POST /_admin/sessions`),
-     returning launch-env keys amoo merges into app launches; release the session at flow end.
+     `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests`, `moq.assert_all_requests_carry_session`,
+     `moq.assert_session_reached`.
+   - Lifecycle: at flow start, attach to a running moqserver and create an isolated session
+     (`POST /_admin/sessions`), returning launch-env keys amoo merges into app launches; release the session at
+     flow end.
    - Codegen: emit `MoqClient` calls for XCUITest (Swift) and for Espresso and Compose (Kotlin); names and
      predicates match moqserver's clients exactly.
    - The wire contract with amoo is amoo's `docs/flow-extensions.md` (protocol 1, amoo `2579744`): verbs
@@ -116,8 +120,8 @@ Rules that follow from this:
      `POST /_admin/requests/mark`, and `times` on the variant route. Specs: its `docs/ADMIN_API.md` ("Request
      queries"), `server/MoqTestSupport/README.md` and `clients/kotlin/README.md`.
    - Built: the four protocol verbs; attach (wait on the config's readiness path), one session per run, launch keys
-     returned as `launch_environment` plus `${moq_session}`; all nine steps. Starting moqserver is not built; the
-     app's own serve script does that. `session start|end` and `config check` remain for use outside amoo.
+     returned as `launch_environment` plus `${moq_session}`; all nine steps. The bridge never starts moqserver;
+     the app's own serve script does. `session start|end` and `config check` remain for use outside amoo.
    - Each request check sends the same query body as the `MoqClient` call of the same name, so a flow step and a
      generated test get the same verdict from the server. Keep it that way: never evaluate a predicate in the bridge.
      `assert_no_unmatched_requests` sends `{"unmatched": true, "times": 0}`, which needs moqserver `8091415` or later.
@@ -132,6 +136,7 @@ Rules that follow from this:
    - Step arguments (snake_case; numbers and booleans may be strings after `${…}` substitution; unknown arguments
      fail the step):
      - `select_variant {endpoint, variant, operation?, times?}`, where `times` makes a one-shot override.
+     - `reset_variant {endpoint, operation?}` and `activate_scenario {name}`.
      - `mark {name}` stores the server time in the run state.
      - `assert_request {endpoint?, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?,
        timeout_ms?}`. Without `endpoint` it checks every request of the session, as `MoqClient.assertRequest`
@@ -163,7 +168,7 @@ Rules that follow from this:
        `failedComparisons` and `undecided` reach `report.json` in the step's result, and the message has their
        lines. `distinct: ["header:Authorization"]` with `times: 2` proves a retry after a token refresh sent
        another token; don't also list `claim:sub`, which repeats for the same user.
-     - `assert_no_rejected_requests {since?}`.
+     - `assert_no_rejected_requests {since?}`; `assert_no_unmatched_requests` takes none.
      - `assert_all_requests_carry_session {claims?, include_unattributed?, since?}`.
      - `assert_session_reached {timeout_ms?}` passes once any request reaches this run's session; put it right after
        the app's launch. A launch without the session key sends the app to its real backend, and every other check
@@ -272,12 +277,12 @@ Rules that follow from this:
        other than `ios` and `android`, unknown steps and placeholders, and multi-line templates are refused when
        the config loads, so a bad template fails `flow_start` too. A binding of extension steps in amoo itself
        is requested, not built.
-3. **Per-app config**, a JSON file kept in the app's repo (`examples/moq.json` shows the format): how to start or
-   attach moqserver, admin auth by reference, launch-env keys for base URL and session, sign-in profile, id catalog
-   and test target locations. Today it holds the server (port, admin host, readiness path, admin auth by env var
-   name) and per-platform launch keys; values may use `{{baseURL}}` (built from the platform's `appHost`, e.g.
-   `10.0.2.2` on an Android emulator) and `{{sessionId}}`. `generatedTests` (piece 1) says who owns the session
-   in generated tests. Add the other fields with the steps that use them.
+3. **Per-app config**, a JSON file kept in the app's repo (`examples/moq.json` shows the format). Its sections:
+   `app` (a name for messages); `server` (port, admin host, readiness path and timeout, admin auth by env var
+   name); `platforms.<platform>` (`appHost`, `requireSession`, `launchEnvironment`, whose values may use
+   `{{baseURL}}`, built from `appHost`, e.g. `10.0.2.2` on an Android emulator, and `{{sessionId}}`);
+   `generatedTests` (piece 1), who owns the session in generated tests; and `auth` (piece 2).
+   `schemas/app-config.schema.json` describes every key. Add fields with the steps that use them.
    - Unknown keys are refused when a config loads, at any depth: `amoo-ext-moq` checks the top level and its
      sections, `amoo-ext-auth` the top level and `auth`, so a misspelt key can't leave a default in force. Each
      type describes its keys in `ConfigSchema` (`ExtensionKit`) through an exhaustive switch over its
@@ -365,7 +370,8 @@ Rules that follow from this:
      test session (drop it); and variants are named `success`, `success 2`, for renaming.
    - moqserver has no record or pass-through (proxy) mode, by the user's decision, and this repo doesn't propose
      one. Recording belongs in the app, where it sees exactly what the app sends; moqserver stays "not a recorder".
-5. **Eval**: run the agent on the first targets and compare against doing them by hand (tokens, wall time, pass rate).
+5. **Eval**: run the agent on each case of the example, headless, and measure pass rate, cost, turns and wall
+   time ("What's next" 1). A comparison with doing the cases by hand hasn't run.
 6. **`uita`** (Swift executable over the `UitaKit` library): what the agent, or a person, runs around amoo with no
    model cost. It works on any flow, mocked or not.
    - `uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--json]
@@ -555,10 +561,10 @@ validate --strict` (Claude Code pinned by npm version) and skills-ref's `agentsk
 skill (pinned by hash) on `macos-26`, for every push and pull request to `main`; each push to `main` gets a
 run of its own.
 
-amoo 0.6.0, the current Homebrew release (`d0ecef0`), has the fixes 0.5.0 lacked and `flow check`
-(`7978ba4`), but predates what the flows, generated tests and skills here use: `call` steps (`64f59c7`;
-uita reads them from `4a86f2f`, and a called flow's `extensions` from `28e54ad`), protocol 2 of `emit`
-(`3068130`), the harness launch through `launchWrapper` (`1da5c33`), the sized pull (`distance_fraction`,
+The flows, generated tests and skills here need amoo `b440aab` or later. amoo 0.6.0, the current Homebrew
+release (`d0ecef0`), predates `call` steps (`64f59c7`; uita reads them from `4a86f2f`, and a called flow's
+`extensions` from `28e54ad`), protocol 2 of `emit` (`3068130`), the harness launch through `launchWrapper`
+(`1da5c33`), the main-actor `makeApplication()` override (`df3c471`), the sized pull (`distance_fraction`,
 `1b74c93`), answering the Save Password sheet before a gesture (`a73e279`, `743d2f2` in generated tests)
 and the refused covered start (`start_covered`, `b440aab`). Until a newer release, build amoo from source
 and pass the same build to every uita command with `--amoo <path>`, `uita lint` and `coverage` included:

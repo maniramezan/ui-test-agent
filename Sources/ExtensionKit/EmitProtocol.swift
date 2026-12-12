@@ -1,6 +1,6 @@
 import Foundation
 
-/// amoo's `emit` request (mobile-testing docs/flow-extensions.md, "Generated tests"): asks an
+/// amoo's `emit` request (docs/flow-extensions.md in amoo's repo, "Generated tests"): asks an
 /// extension for the test code of its setup, its teardown, or one of its steps.
 public struct EmitRequest: Decodable, Sendable {
     public struct Step: Decodable, Sendable {
