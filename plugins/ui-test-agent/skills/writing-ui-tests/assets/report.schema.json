@@ -1,0 +1,140 @@
+{
+  "description": "What one run of one case returns to its caller. Every key is always present; null where it doesn't apply. references/report.md describes each field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "status",
+    "case",
+    "platform",
+    "backend",
+    "versions",
+    "flow",
+    "bundle_changes",
+    "lint",
+    "repeat",
+    "generated_test",
+    "findings",
+    "blocked_by"
+  ],
+  "properties": {
+    "schema": { "type": "integer", "enum": [2] },
+    "status": { "type": "string", "enum": ["passed", "failed", "blocked"] },
+    "case": { "type": ["string", "null"] },
+    "platform": { "type": ["string", "null"], "enum": ["ios", "android", null] },
+    "backend": { "type": ["string", "null"], "enum": ["real", "moq", null] },
+    "versions": { "$ref": "#/$defs/versions" },
+    "flow": { "type": ["string", "null"] },
+    "bundle_changes": { "type": "array", "items": { "type": "string" } },
+    "lint": { "anyOf": [{ "$ref": "#/$defs/lint" }, { "type": "null" }] },
+    "repeat": { "anyOf": [{ "$ref": "#/$defs/counts_run" }, { "type": "null" }] },
+    "generated_test": { "anyOf": [{ "$ref": "#/$defs/generated_test" }, { "type": "null" }] },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "blocked_by": { "type": ["string", "null"] }
+  },
+  "$defs": {
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amoo", "ui_test_agent", "moqserver"],
+      "properties": {
+        "amoo": { "type": ["string", "null"] },
+        "ui_test_agent": { "type": ["string", "null"] },
+        "moqserver": { "type": ["string", "null"] }
+      }
+    },
+    "lint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["errors", "warnings"],
+      "properties": {
+        "errors": { "type": "integer" },
+        "warnings": { "type": "integer" }
+      }
+    },
+    "counts_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runs", "passed"],
+      "properties": {
+        "runs": { "type": "integer" },
+        "passed": { "type": "integer" }
+      }
+    },
+    "device_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["devices", "passed"],
+      "properties": {
+        "devices": { "type": "integer" },
+        "passed": { "type": "integer" }
+      }
+    },
+    "generated_test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "framework", "run", "hand_edits"],
+      "properties": {
+        "file": { "type": "string" },
+        "framework": { "type": "string", "enum": ["xcuitest", "compose", "espresso"] },
+        "run": { "anyOf": [{ "$ref": "#/$defs/device_run" }, { "type": "null" }] },
+        "hand_edits": { "$ref": "#/$defs/hand_edits" }
+      }
+    },
+    "hand_edits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["counts", "items"],
+      "properties": {
+        "counts": { "$ref": "#/$defs/hand_edit_counts" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/hand_edit" } }
+      }
+    },
+    "hand_edit_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selectors", "waits", "timeouts", "names", "setup", "isolation", "lint"],
+      "properties": {
+        "selectors": { "type": "integer" },
+        "waits": { "type": "integer" },
+        "timeouts": { "type": "integer" },
+        "names": { "type": "integer" },
+        "setup": { "type": "integer" },
+        "isolation": { "type": "integer" },
+        "lint": { "type": "integer" }
+      }
+    },
+    "hand_edit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "flow_step", "step_tool", "occurrences", "generated", "expected", "fix_in", "evidence"],
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": ["selectors", "waits", "timeouts", "names", "setup", "isolation", "lint"]
+        },
+        "flow_step": { "type": ["integer", "null"] },
+        "step_tool": { "type": ["string", "null"] },
+        "occurrences": { "type": "integer" },
+        "generated": { "type": "string" },
+        "expected": { "type": "string" },
+        "fix_in": { "type": "string", "enum": ["amoo", "test-context", "app-config"] },
+        "evidence": { "type": "string" }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "summary", "evidence", "evidence_level"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["app", "flow", "mock-data", "tool", "environment"] },
+        "summary": { "type": "string" },
+        "evidence": { "type": ["string", "null"] },
+        "evidence_level": {
+          "type": ["string", "null"],
+          "enum": ["reproduced-clean", "reproduced-modified", "observed-once", "inferred", null]
+        }
+      }
+    }
+  }
+}

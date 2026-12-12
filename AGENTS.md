@@ -26,7 +26,7 @@ Rules that follow from this:
   or the names of agent sessions here, in code, docs, tests, examples or commit messages. App-specific material lives
   in the app's own repo. Examples and tests use the fictional app in `examples/`.
 - App teams bring their gaps in amoo or moqserver here, or go straight to the owning tool. A gap comes as one
-  self-contained item with its evidence level (`plugins/ui-test-agent/skills/writing-ui-tests/reporting-a-tool-gap.md`);
+  self-contained item with its evidence level (`plugins/ui-test-agent/skills/writing-ui-tests/references/reporting-a-tool-gap.md`);
   this repo answers each with a verdict and the owner it went to. The user approves each batch sent to a tool's
   owner; a correction to an item already approved goes without asking.
 
@@ -294,17 +294,30 @@ Rules that follow from this:
    runs on the CLI at no model cost.
    - The plugin is `plugins/ui-test-agent/` (version `0.1.0`), listed by `.claude-plugin/marketplace.json` at the
      repo root. Check both with `claude plugin validate plugins/ui-test-agent` and `claude plugin validate .`.
-   - `agents/ui-test-agent.md`: takes one case (the fields of `examples/cases/<case>.md`), an app repo, a
-     platform and a backend, and returns only a JSON report: the flow, the generated test, bundle changes,
-     lint and repeat counts, the generated test's result per device, and findings. It writes flows, generated
-     tests and the mock bundle, never app source.
-   - `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run in parallel →
-     count the hand edits a reviewer would ask for, by category. `reporting-a-tool-gap.md` beside it is the item
-     format for a gap sent on to a tool's owner, with evidence levels and retractions.
+   - The skills hold all of the agent's behaviour, so any harness that reads Agent Skills runs a case the
+     same way. `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run
+     in parallel → list the hand edits a reviewer would ask for, by category. Its "Running a case for a
+     caller" section applies when a caller hands over one case (the fields of `examples/cases/<case>.md`),
+     an app repo, a platform, a backend, a device hint and an output directory: preflight, ask nothing
+     (an app without its per-app config is `blocked`, onboarding first), write only flows,
+     generated tests, the mock bundle and the output directory (never app source, amoo's test context or
+     the per-app config), and end with only the JSON report. `references/report.md` is that report
+     (schema 2): `versions` (amoo's commit from `amoo doctor --json`), the flow, bundle changes, lint and
+     repeat counts, one `generated_test` with its device result and `hand_edits` (counts by category and
+     one item per edit: flow step, the code as amoo wrote it, what a reviewer would write, and whether it
+     is fixed in amoo, the test context or the per-app config), findings, and the passed, failed and
+     blocked rules. `assets/report.schema.json` is the same contract as a JSON Schema in the subset strict
+     structured outputs take (every key required, `null` where it doesn't apply), so `codex exec
+     --output-schema` can enforce it. An `amoo` item plus `versions` is a complete codegen report; whoever
+     forwards it makes the generic copy. `references/reporting-a-tool-gap.md` is the item format for a gap
+     sent on to a tool's owner, with evidence levels and retractions.
      `skills/mocking-with-moqserver`: a bundle from a spec, a recording or code, variants, and the `moq.*`
      checks. `skills/onboarding-an-app`: what an app and its repo need before the first flow, the questions only a person
      can settle (asked after reading the code, each answer kept in the one file its reader uses), and the
      platform facts a harness must state (XCUITest out of process, Android instrumentation inside it).
+   - `agents/ui-test-agent.md` is the Claude Code subagent: a thin wrapper that loads `writing-ui-tests`,
+     follows its caller section and outputs only the report. The one Claude-only rule, delegating a screen
+     the code doesn't explain to amoo's own agent on a cheap model, lives there, not in the skills.
    - Keep the skills to what a run needs and what was verified on the example; when a rule here changes (a
      step's arguments, a tool's flag), change the skill in the same commit.
    - The eval (piece 5) ran on 2026-12-02; "What's next" 1 has how and what it found.

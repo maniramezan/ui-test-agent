@@ -1,0 +1,250 @@
+import Foundation
+import Testing
+
+@Suite("Plugin and skills")
+struct PluginManifestTests {
+    static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+    static let writingSkill = root.appending(path: "plugins/ui-test-agent/skills/writing-ui-tests")
+
+    private func json(at url: URL) throws -> Any {
+        try JSONSerialization.jsonObject(with: Data(contentsOf: url), options: [.fragmentsAllowed])
+    }
+
+    private func reportSchema() throws -> [String: Any] {
+        try #require(json(at: Self.writingSkill.appending(path: "assets/report.schema.json")) as? [String: Any])
+    }
+
+    private func reportExample() throws -> [String: Any] {
+        let text = try String(contentsOf: Self.writingSkill.appending(path: "references/report.md"), encoding: .utf8)
+        let start = try #require(text.range(of: "```json\n"))
+        let end = try #require(text.range(of: "\n```", range: start.upperBound..<text.endIndex))
+        let fenced = Data(text[start.upperBound..<end.lowerBound].utf8)
+        return try #require(JSONSerialization.jsonObject(with: fenced) as? [String: Any])
+    }
+
+    @Test("The report example in references/report.md is valid against assets/report.schema.json")
+    func reportExampleIsValid() throws {
+        let schema = try reportSchema()
+        let check = SchemaSubsetCheck(defs: schema["$defs"] as? [String: Any] ?? [:])
+        #expect(check.problems(try reportExample(), schema, at: "$") == [])
+    }
+
+    @Test("The report example's hand-edit counts are the sums of its items' occurrences")
+    func handEditCountsAddUp() throws {
+        let example = try reportExample()
+        let generated = try #require(example["generated_test"] as? [String: Any])
+        let handEdits = try #require(generated["hand_edits"] as? [String: Any])
+        let counts = try #require(handEdits["counts"] as? [String: Int])
+        let items = try #require(handEdits["items"] as? [[String: Any]])
+        var sums: [String: Int] = counts.mapValues { _ in 0 }
+        for item in items {
+            let category = try #require(item["category"] as? String)
+            sums[category, default: 0] += try #require(item["occurrences"] as? Int)
+        }
+        #expect(sums == counts)
+    }
+
+    @Test("A blocked report, with null wherever nothing ran, is valid")
+    func blockedReportIsValid() throws {
+        let schema = try reportSchema()
+        let check = SchemaSubsetCheck(defs: schema["$defs"] as? [String: Any] ?? [:])
+        let blocked: [String: Any] = [
+            "schema": 2, "status": "blocked", "case": "filter", "platform": "android", "backend": "real",
+            "versions": ["amoo": NSNull(), "ui_test_agent": "0.1.0", "moqserver": NSNull()],
+            "flow": NSNull(), "bundle_changes": [Any](), "lint": NSNull(), "repeat": NSNull(),
+            "generated_test": NSNull(), "findings": [Any](), "blocked_by": "the app has no per-app config",
+        ]
+        #expect(check.problems(blocked, schema, at: "$") == [])
+
+        var noInput = blocked
+        noInput["case"] = NSNull()
+        noInput["platform"] = NSNull()
+        noInput["backend"] = NSNull()
+        noInput["blocked_by"] = "the input names no platform"
+        #expect(check.problems(noInput, schema, at: "$") == [])
+    }
+
+    @Test("A wrong report fails the check, so the check can fail")
+    func wrongReportFails() throws {
+        let schema = try reportSchema()
+        let check = SchemaSubsetCheck(defs: schema["$defs"] as? [String: Any] ?? [:])
+        var example = try reportExample()
+        example["status"] = "skipped"
+        example["extra"] = true
+        example.removeValue(forKey: "blocked_by")
+        let problems = check.problems(example, schema, at: "$")
+        #expect(problems.contains("$.status: \"skipped\" is not one of the allowed values"))
+        #expect(problems.contains("$: unexpected key extra"))
+        #expect(problems.contains("$: missing key blocked_by"))
+
+        var wrongFramework = try reportExample()
+        var generated = try #require(wrongFramework["generated_test"] as? [String: Any])
+        generated["framework"] = "uiautomator"
+        wrongFramework["generated_test"] = generated
+        #expect(check.problems(wrongFramework, schema, at: "$") == [
+            "$.generated_test.framework: \"uiautomator\" is not one of the allowed values"
+        ])
+    }
+
+    @Test("The report schema is in the subset strict structured outputs take")
+    func reportSchemaIsStrict() throws {
+        let schema = try reportSchema()
+        var objects: [(String, [String: Any])] = []
+        collectObjects(schema, at: "$", into: &objects)
+        for (name, def) in schema["$defs"] as? [String: Any] ?? [:] {
+            collectObjects(def, at: "$defs.\(name)", into: &objects)
+        }
+        #expect(objects.count > 5)
+        for (path, object) in objects {
+            let properties = Set((object["properties"] as? [String: Any] ?? [:]).keys)
+            let required = Set(object["required"] as? [String] ?? [])
+            #expect(object["additionalProperties"] as? Bool == false, "\(path) must set additionalProperties to false")
+            #expect(required == properties, "\(path) must require every key it has")
+        }
+        #expect(SchemaSubsetCheck.types(of: schema) == ["object"])
+    }
+
+    @Test("The report schema uses only the keywords the check understands")
+    func reportSchemaKeywords() throws {
+        let schema = try reportSchema()
+        var nodes: [(String, [String: Any])] = []
+        collectNodes(schema, at: "$", into: &nodes)
+        #expect(nodes.count > 30)
+        for (path, node) in nodes {
+            let unknown = Set(node.keys).subtracting(SchemaSubsetCheck.keywords)
+            #expect(unknown.isEmpty, "\(path) uses \(unknown.sorted()), which the check ignores")
+            if node["$ref"] != nil {
+                #expect(Set(node.keys).subtracting(["$ref", "description"]).isEmpty, "\(path) has keywords beside $ref, which the check ignores")
+            }
+            if node["properties"] != nil {
+                #expect(SchemaSubsetCheck.types(of: node).contains("object"), "\(path) has properties but no object type")
+            }
+        }
+    }
+
+    private func collectNodes(_ schema: Any, at path: String, into nodes: inout [(String, [String: Any])]) {
+        guard let schema = schema as? [String: Any] else { return }
+        nodes.append((path, schema))
+        for (key, value) in schema["properties"] as? [String: Any] ?? [:] {
+            collectNodes(value, at: "\(path).\(key)", into: &nodes)
+        }
+        for (key, value) in schema["$defs"] as? [String: Any] ?? [:] {
+            collectNodes(value, at: "\(path).$defs.\(key)", into: &nodes)
+        }
+        if let items = schema["items"] {
+            collectNodes(items, at: "\(path)[]", into: &nodes)
+        }
+        for (index, branch) in (schema["anyOf"] as? [Any] ?? []).enumerated() {
+            collectNodes(branch, at: "\(path)|\(index)", into: &nodes)
+        }
+    }
+
+    private func collectObjects(_ schema: Any, at path: String, into objects: inout [(String, [String: Any])]) {
+        guard let schema = schema as? [String: Any] else { return }
+        if SchemaSubsetCheck.types(of: schema).contains("object") {
+            objects.append((path, schema))
+        }
+        for (key, value) in schema["properties"] as? [String: Any] ?? [:] {
+            collectObjects(value, at: "\(path).\(key)", into: &objects)
+        }
+        if let items = schema["items"] {
+            collectObjects(items, at: "\(path)[]", into: &objects)
+        }
+        for (index, branch) in (schema["anyOf"] as? [Any] ?? []).enumerated() {
+            collectObjects(branch, at: "\(path)|\(index)", into: &objects)
+        }
+    }
+}
+
+/// Checks a JSON value against the JSON Schema keywords the report schema uses: `$ref` into
+/// `$defs`, `anyOf`, `type`, `enum`, `properties`, `required`, `additionalProperties: false` and
+/// `items`. Anything else in a schema is ignored.
+struct SchemaSubsetCheck {
+    let defs: [String: Any]
+
+    static let keywords: Set<String> = [
+        "$defs", "$ref", "additionalProperties", "anyOf", "description", "enum", "items", "properties",
+        "required", "type",
+    ]
+
+    static func types(of schema: [String: Any]) -> [String] {
+        if let type = schema["type"] as? String { return [type] }
+        return schema["type"] as? [String] ?? []
+    }
+
+    func problems(_ value: Any, _ schema: [String: Any], at path: String) -> [String] {
+        if let ref = schema["$ref"] as? String {
+            let name = String(ref.dropFirst("#/$defs/".count))
+            guard ref.hasPrefix("#/$defs/"), let target = defs[name] as? [String: Any] else {
+                return ["\(path): unresolved \(ref)"]
+            }
+            return problems(value, target, at: path)
+        }
+        if let branches = schema["anyOf"] as? [[String: Any]] {
+            let results = branches.map { problems(value, $0, at: path) }
+            if results.contains(where: \.isEmpty) { return [] }
+            return results.min { $0.count < $1.count } ?? ["\(path): no branch of anyOf matches"]
+        }
+        let types = Self.types(of: schema)
+        if !types.isEmpty, !types.contains(where: { matches(value, type: $0) }) {
+            return ["\(path): expected \(types.joined(separator: " or "))"]
+        }
+        if let allowed = schema["enum"] as? [Any], !allowed.contains(where: { same($0, value) }) {
+            return ["\(path): \(describe(value)) is not one of the allowed values"]
+        }
+        var found: [String] = []
+        if let object = value as? [String: Any] {
+            let properties = schema["properties"] as? [String: Any] ?? [:]
+            for key in (schema["required"] as? [String] ?? []).sorted() where object[key] == nil {
+                found.append("\(path): missing key \(key)")
+            }
+            if schema["additionalProperties"] as? Bool == false {
+                for key in object.keys.sorted() where properties[key] == nil {
+                    found.append("\(path): unexpected key \(key)")
+                }
+            }
+            for key in object.keys.sorted() {
+                if let property = properties[key] as? [String: Any], let member = object[key] {
+                    found += problems(member, property, at: "\(path).\(key)")
+                }
+            }
+        }
+        if let array = value as? [Any], let items = schema["items"] as? [String: Any] {
+            for (index, element) in array.enumerated() {
+                found += problems(element, items, at: "\(path)[\(index)]")
+            }
+        }
+        return found
+    }
+
+    private func matches(_ value: Any, type: String) -> Bool {
+        switch type {
+        case "null": return value is NSNull
+        case "string": return value is String
+        case "object": return value is [String: Any]
+        case "array": return value is [Any]
+        case "boolean": return isBoolean(value)
+        case "integer":
+            guard let number = value as? NSNumber, !isBoolean(value) else { return false }
+            return number.doubleValue.rounded() == number.doubleValue
+        case "number": return value is NSNumber && !isBoolean(value)
+        default: return false
+        }
+    }
+
+    private func isBoolean(_ value: Any) -> Bool {
+        guard let number = value as? NSNumber else { return false }
+        return CFGetTypeID(number) == CFBooleanGetTypeID()
+    }
+
+    private func same(_ lhs: Any, _ rhs: Any) -> Bool {
+        guard let lhs = lhs as? NSObject, let rhs = rhs as? NSObject else { return false }
+        return lhs.isEqual(rhs) && isBoolean(lhs) == isBoolean(rhs)
+    }
+
+    private func describe(_ value: Any) -> String {
+        if let string = value as? String { return "\"\(string)\"" }
+        return "\(value)"
+    }
+}
