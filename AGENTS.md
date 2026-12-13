@@ -169,8 +169,10 @@ amoo flow flows/ios/swipe-delete.moq.amoo.json \
 
 In rough order.
 
-1. **Release.** A proposal for the first release (version, tag, binaries, a Homebrew formula and its tap)
-   awaits the user's decisions; it also waits on an amoo release at `b440aab` or later.
+1. **Release.** The plan is approved: 0.1.0 under a bare tag, a universal macOS tarball and a
+   `ui-test-agent` formula in amoo's Homebrew tap. It is held until a full app suite generated through amoo
+   passes its gates with no hand edits, the amoo gaps that suite finds are closed, and amoo releases at
+   `b440aab` or later.
 2. **Codex eval.** The first eval's 16 case, platform and backend pairs through `codex exec`, with a Haiku rerun on
    the same commit; the plan awaits the user's approval for device runs and quota.
 3. **`uita triage`.** Design constraints in [docs/uita.md](docs/uita.md); the class names need the user's yes.
