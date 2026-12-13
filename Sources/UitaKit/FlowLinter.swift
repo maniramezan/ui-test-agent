@@ -49,17 +49,20 @@ public struct FlowLinter: Sendable {
     private let endpoints: Set<String>?
     /// Where relative paths in the flow's variables resolve: amoo's working directory.
     private let workingDirectory: URL
+    private let forGeneration: Bool
     private let environment: [String: String]
     private let fileExists: @Sendable (String) -> Bool
 
     public init(
         endpoints: Set<String>? = nil,
         workingDirectory: URL = URL(filePath: FileManager.default.currentDirectoryPath),
+        forGeneration: Bool = false,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
         self.endpoints = endpoints.map { Set($0.map(Self.normalized)) }
         self.workingDirectory = workingDirectory
+        self.forGeneration = forGeneration
         self.environment = environment
         self.fileExists = fileExists
     }
@@ -98,14 +101,20 @@ public struct FlowLinter: Sendable {
             Self.logger.infoPublic("Skipped a flow with call steps amoo didn't expand")
             return [
                 Finding(
-                    rule: "call-not-expanded", severity: .warning, step: first,
+                    rule: "call-not-expanded", severity: forGeneration ? .error : .warning, step: first,
                     message: "uita's own rules didn't check this flow: " + AmooFlowCheck.notExpanded("it"))
             ]
         }
         var findings: [Finding] = []
-        findings += appLifetime(flow)
-        findings += sessionReached(flow)
-        findings += preLaunchSteps(flow)
+        if let launch = flow.steps.firstIndex(where: \.launchesApp) {
+            findings += appLifetime(flow)
+            findings += sessionReached(flow, after: launch)
+            findings += preLaunchSteps(flow, before: launch)
+        } else if forGeneration {
+            findings.append(Finding(
+                rule: "missing-launch", severity: .error,
+                message: "Generated tests launch the app. Use a flow with an explicit app launch so the test runs the same steps."))
+        }
         findings += extensionsStarted(flow)
         findings += configFiles(flow)
         findings += sharedAccounts(flow)
@@ -130,14 +139,10 @@ public struct FlowLinter: Sendable {
             .map(\.element)
     }
 
-    private func launches(_ flow: Flow) -> Bool {
-        flow.steps.contains { $0.tool == "device_launch_app" }
-    }
-
     /// An app left running keeps sending its released session id, and other runs' session checks
     /// on a shared server see it.
     private func appLifetime(_ flow: Flow) -> [Finding] {
-        guard launches(flow), flow.terminateAppAtEnd != true else {
+        guard flow.terminateAppAtEnd != true else {
             return []
         }
         let mocked = flow.uses(extension: "moq")
@@ -152,13 +157,13 @@ public struct FlowLinter: Sendable {
 
     /// A launch that never joined the session leaves an empty history, on which every request
     /// check passes.
-    private func sessionReached(_ flow: Flow) -> [Finding] {
-        guard flow.uses(extension: "moq"), launches(flow) else {
+    private func sessionReached(_ flow: Flow, after launch: Int) -> [Finding] {
+        guard flow.uses(extension: "moq") else {
             return []
         }
         let moqSteps = flow.steps.enumerated().filter { $0.element.extensionPrefix == "moq" }
         guard let reached = moqSteps.first(where: {
-            $0.element.localTool == "assert_session_reached" && $0.element.optional != true
+            $0.offset > launch && $0.element.localTool == "assert_session_reached" && $0.element.optional != true
         }) else {
             return [
                 Finding(
@@ -179,14 +184,11 @@ public struct FlowLinter: Sendable {
         ]
     }
 
-    private func preLaunchSteps(_ flow: Flow) -> [Finding] {
-        guard let launch = flow.steps.firstIndex(where: { $0.tool == "device_launch_app" }) else {
-            return []
-        }
-        return flow.steps[..<launch].enumerated().compactMap { index, step in
+    private func preLaunchSteps(_ flow: Flow, before launch: Int) -> [Finding] {
+        flow.steps[..<launch].enumerated().compactMap { index, step in
             guard step.extensionPrefix == "moq" || step.extensionPrefix == "auth" else { return nil }
             return Finding(
-                rule: "pre-launch-step", severity: .warning, step: index + 1,
+                rule: "pre-launch-step", severity: forGeneration ? .error : .warning, step: index + 1,
                 message: "amoo generates \(step.tool) after the first app launch. Move it after launch only if startup cannot depend on it. Otherwise keep the flow and block generation.")
         }
     }

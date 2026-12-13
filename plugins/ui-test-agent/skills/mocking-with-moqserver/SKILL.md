@@ -67,7 +67,7 @@ The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config th
 | `moq.reset_variant {endpoint}` | Back to the server's own choice for that endpoint. |
 | `moq.activate_scenario {name}` | Select every variant a bundle scenario names, replacing all selections. |
 | `moq.mark {name}` | Remember "now", for `since` in later checks. |
-| `moq.assert_session_reached {timeout_ms?}` | The app is talking to this run's session. Require it before other request checks. An optional failure lets the run pass on empty history. |
+| `moq.assert_session_reached {timeout_ms?}` | The app is talking to this run's session. Require it after launch and before other request checks. An optional failure lets the run pass on empty history. |
 | `moq.assert_request {endpoint?, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?, timeout_ms?}` | What the app sent; without `endpoint`, any request of the session. `headers`: `{name}` plus one of `present`, `scheme`, `fingerprint_of`, `equals`. `query`: `{name}` plus one of `present`, `equals`, `fingerprint_of`. `body`, `distinct`, `increasing`: below. |
 | `moq.assert_no_rejected_requests` | No request broke an auth, cookie or value rule. |
 | `moq.assert_no_unmatched_requests` | No request missed the bundle. |
@@ -75,7 +75,8 @@ The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config th
 
 Select variants after launch and before the action that sends the request. Generated tests execute
 extension steps after launch. If a startup request needs an earlier selection, preserve the
-pre-launch step in the flow and report generation blocked.
+pre-launch step in the flow and report generation blocked. `uita lint --for-generation` rejects
+such steps before either `device_launch_app` or `start_session`.
 
 For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the
 tap, then check `times: 1` with `since` and again without it to catch extra requests. Use a unique

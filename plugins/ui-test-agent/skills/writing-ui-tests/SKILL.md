@@ -1,7 +1,7 @@
 ---
 name: writing-ui-tests
 description: "Turn a UI test case for an iOS or Android app into an amoo flow that passes repeatedly and the XCUITest or Compose/Espresso test generated from it, using uita lint, uita repeat and amoo generate, and report the result as JSON when a caller asks for it. Use when asked to write, automate or generate a UI test from steps and expected results, with or without a mock server."
-compatibility: "macOS with Xcode for iOS or the Android SDK for Android; amoo at commit b440aab or later (a source build until the release after 0.6.0); uita on PATH, and amoo-ext-moq and amoo-ext-auth where amoo finds them (AMOO_EXTENSION_PATH or PATH); moqserver for mocked cases. Drives simulators or emulators and servers on this machine, so it needs loopback network access and writes outside the working directory."
+compatibility: "macOS with Xcode for iOS or the Android SDK for Android; Python 3 for report validation; amoo at commit b440aab or later (a source build until the release after 0.6.0); uita on PATH, and amoo-ext-moq and amoo-ext-auth where amoo finds them (AMOO_EXTENSION_PATH or PATH); moqserver for mocked cases. Drives simulators or emulators and servers on this machine, so it needs loopback network access and writes outside the working directory."
 ---
 
 # From a case to a flow and a generated test
@@ -32,7 +32,7 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
 - Ask nothing. A field you can't derive, or a tool missing at the preflight, ends the run as
   `blocked`. So does an app without its per-app config: the report says `onboarding-an-app` comes
   first, and the run doesn't start it, since onboarding asks a person.
-- Preflight, from `app_repo`: `uita --version` and `amoo doctor --json` (its `cli.commit` is the
+- From `app_repo`, run `python3 --version`, `uita --version` and `amoo doctor --json` (its `cli.commit` is the
   amoo commit the report names). An amoo older than the minimum above blocks the run, and
   `blocked_by` says to upgrade it. amoo looks for an extension in each directory of
   `AMOO_EXTENSION_PATH`, then `PATH`: a real-backend case needs `amoo-ext-auth` there, and a mocked
@@ -50,7 +50,7 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
 - Never use a backend that isn't on this machine, real accounts or real credentials.
 - Stop after two identical failures of the same step, and report what blocked.
 - End with the report in `references/report.md` and nothing else: one JSON object, valid against
-  `assets/report.schema.json`.
+  `assets/report.schema.json`. Validate the draft as described in step 6.
 
 ## 1. Read before touching a device
 
@@ -93,7 +93,12 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   its generated test run unattended. An account on any shared or real system never goes in a flow:
   sign in with an amoo credential profile (`credential="<profile>#password"`), which a person adds
   once with `amoo credentials add`; without one, report the case as blocked.
-- Select by accessibility id. Use visible text only for system-owned controls.
+- Select by accessibility id. Use visible text as a selector only for system-owned controls.
+- For accessibility expectations, check `amoo capabilities --platform <platform>` and the
+  assertion's tool schema. Assert the expected label, value, enabled or selected state on the
+  intended control. An id alone proves none of those. A conditional assertion needs the property
+  on that element. Check that the generated code tests the same property. If a required check
+  cannot run, report `blocked` with evidence. Never count a skipped assertion as coverage.
 - Check an expected result by its value, not its presence: "the cart shows only in-stock items"
   is `assert_visible` with `contains_text` on the count the data gives (or `assert_value` with
   `expected`), not `assert_visible` on the count's id, which passes whatever it says. Ask of each
@@ -119,18 +124,20 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
 ## 3. Check it without a device
 
 ```bash
-uita lint <flow> [--bundle <bundle.moqproj>] [--amoo <path>] [-- --var <name>=<value>]
+uita lint <flow> --for-generation --json [--bundle <bundle.moqproj>] [--amoo <path>] [-- --var <name>=<value>]
 ```
 
-Use the same environment for lint, execution and generation. Lint also checks the active
+Save stdout under `output_dir` for the report. Use the same flow path, environment and variable
+values for lint, execution and generation. Lint also checks the active
 extensions' fallback configs (`AMOO_EXT_AUTH_CONFIG` and `AMOO_EXT_MOQ_CONFIG`).
 
 Give it `--amoo <path>` when the runs use an amoo other than the one on `PATH`, and
 `AMOO_EXTENSION_PATH` as for a run: lint runs that amoo's `flow check`, which reports unknown keys,
 tools and arguments, refused values and undefined variables (rule `amoo-check`). A variable you pass
 only with `--var` at run time needs a default in `vars`, or the same `-- --var name=value` on the
-lint command. Fix every error; each is a run amoo would refuse or a step that would fail. A warning
-needs a reason to stay. For a tool's arguments, `amoo capabilities --tool <tool>`; for a `moq.*` or
+lint command. Resolve errors before using a device. For `pre-launch-step`, follow step 5 now.
+If amoo cannot expand a call, stop until you can check the full flow. A warning needs a reason
+to stay. For a tool's arguments, `amoo capabilities --tool <tool>`; for a `moq.*` or
 `auth.*` step, the `unknown-argument` finding lists them, and `invalid-argument` names a value the
 extension would refuse (a `headers` or `query` object where a list of items goes).
 
@@ -138,7 +145,7 @@ extension would refuse (a `headers` or `query` object where a list of items goes
 
 ```bash
 amoo env up --platform ios --device <udid> --app <build> --app-id <id> --json
-uita repeat <flow> --failure-rate 0.2 --runtime-id <id> [--runtime-id <id2>] --output-dir <dir> \
+uita repeat <flow> --json --failure-rate 0.2 --runtime-id <id> [--runtime-id <id2>] --output-dir <dir> \
   [-- --var moq_port=<port>]
 amoo env down --runtime-id <id>
 ```
@@ -149,7 +156,8 @@ from the working directory. `env up` calls started together each get their own d
 
 `--failure-rate 0.2` runs 14 times. Use 0.1 (29 runs) for a flow that will gate merges. Give each
 `--runtime-id` once. Distinct runtimes run in parallel. Both `repeat` and `faults` refuse duplicates.
-The summary groups failures by step, tool and failure kind. Open one failing run's `report.json`
+Save stdout under `output_dir`. The summary groups failures by step, tool and failure kind.
+Open one failing run's `report.json`
 for the failed step's message and result, fix the cause, and repeat the whole count. Do not add
 sleeps or retries to hide a failure.
 
@@ -177,7 +185,8 @@ What a failure usually means:
 
 ## 5. Generate the test and run it
 
-Check for `pre-launch-step` warnings, including steps from called flows. amoo runs generated
+Require a clean `uita lint --for-generation` exit for the final flow. It requires an explicit
+launch and rejects `pre-launch-step`, including steps from called flows. amoo runs generated
 `moq.*` and `auth.*` steps after the first launch. If the app's code proves the affected request
 waits for a later action, move the step after launch and before that action and repeat steps 3
 and 4. If startup depends on it or the order is uncertain, keep the flow, skip generation and
@@ -185,11 +194,12 @@ report `blocked` with a `tool` finding naming the step.
 
 ```bash
 amoo generate plan --from-flow <flow> --out <dir>
-amoo generate test --plan <dir>/plan.json --test-name <Name> --out <staging-test-dir> [--ui-toolkit compose]
+amoo generate test --plan <dir>/plan.json --test-name <Name> --out <staging-test-dir> [--ui-toolkit compose] [--var <name>=<value>]
 ```
 
 Run from the directory the flow's config path is relative to, with `AMOO_EXTENSION_PATH` pointing
-at `amoo-ext-moq` and `amoo-ext-auth`. Generate the plan and test in a fresh directory under
+at `amoo-ext-moq` and `amoo-ext-auth`. Pass the same extension config overrides with `--var` to
+`generate test` that you passed to the flow. Generate the plan and test in a fresh directory under
 `output_dir`. Mirror the target's source tree there, including `src/androidTest/kotlin/<package-path>`
 for Kotlin. Only after generation succeeds and the expected file exists, move that file into
 the test target, replacing only the corresponding generated test. Preserve the previous file
@@ -204,19 +214,27 @@ push in a caller run. In an interactive session, commit only when explicitly req
 ("could not be compiled"). Never pass `--allow-incomplete`: keep the flow, report no generated
 test, and add a `tool` finding naming the step.
 
-Run the generated tests in parallel on several devices, never one:
+Run the named test concurrently on at least two distinct available devices. Start one command
+per device with its own build and result paths. Use the project's scheme and test identifiers.
+Keep each result under `output_dir`. On a real backend omit the mock port.
 
 ```bash
 TEST_RUNNER_MOQ_PORT=<port> xcodebuild test -scheme <Scheme> \
-  -destination 'platform=iOS Simulator,id=<a>' -destination 'platform=iOS Simulator,id=<b>' \
-  -parallel-testing-enabled YES -parallel-testing-worker-count 2
+  -destination 'platform=iOS Simulator,id=<udid>' -parallel-testing-enabled NO \
+  -derivedDataPath <device-build-dir> -resultBundlePath <device-result>.xcresult \
+  -only-testing:<target>/<GeneratedClass>/<method>
 
-adb -s <serial> shell am instrument -w -e MOQ_PORT <port> <test-package>/androidx.test.runner.AndroidJUnitRunner
+adb -s <serial> shell am instrument -w -e class <package>.<GeneratedClass> -e MOQ_PORT <port> \
+  <test-package>/androidx.test.runner.AndroidJUnitRunner
 ```
 
 A mocked test reads the moqserver port at run time and falls back to the config's port when it
 gets none, so pass the port you serve on: `TEST_RUNNER_MOQ_PORT` in xcodebuild's environment (as
 above, before the command, never as a build setting after it), `-e MOQ_PORT` to `am instrument`.
+
+Verify each result names the test and shows it ran. A build, an empty selection, a skipped
+test or a successful shell exit alone cannot establish a pass. If any requested device lacks a
+result, explain the gap in a finding. Report `blocked` for incomplete coverage unless a run failed.
 
 On Android, name each device; a bare `connectedAndroidTest` also runs on emulators that belong to
 someone else.
@@ -230,6 +248,17 @@ or the per-app config does. Outside a caller's run, add a missing binding and re
 generation fits the app.
 
 ## 6. Report
+
+For a caller, save the draft under `output_dir`. From this skill's folder, validate it with
+the saved JSON outputs. Use absolute paths and omit an option only if that command never ran.
+
+```bash
+python3 scripts/validate_report.py <draft> --lint <lint-json> --repeat <repeat-json>
+```
+
+Exit 0 means the report is consistent, including reports of a failure or blocker. Correct
+discrepancies from the evidence. Never change a measured result to pass validation. Return
+only the validated JSON. If Python 3 is unavailable, report that preflight blocker.
 
 Say what was written, the lint result, the repeat counts, the generated test's result per device,
 the hand edits, and each finding with its evidence path; `references/report.md` has the fields, the

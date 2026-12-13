@@ -109,7 +109,7 @@ Snake_case; numbers and booleans may be strings after `${…}` substitution; unk
 amoo emits extension steps in the test body, after the initial app launch, even when the flow used
 them before launch. This applies to both session owners. For a request triggered by a later action,
 select the variant after launch and before that action. If startup itself needs a variant, keep the
-flow and report generation blocked. See [the lint warning](uita.md).
+flow and report generation blocked. Run [`uita lint --for-generation`](uita.md) before generating.
 
 - `emit` is built for all three frameworks. For XCUITest, `amoo generate test` gets `import MoqTestSupport`,
   a `moqSession` member with a `moq()` accessor, setup lines that open one session per test and set the

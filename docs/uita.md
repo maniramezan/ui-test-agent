@@ -12,16 +12,21 @@ telemetry` shows, turns on or off, and deletes the usage records ([telemetry](te
 
 ## lint
 
-`uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--json]
+`uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--for-generation] [--json]
 [-- <amoo flow check arguments>]` checks flows without a device. Errors exit 1; warnings don't. Run it
-from the directory amoo runs in. Rules:
+from the directory amoo runs in. Both `device_launch_app` and `start_session` count as launches.
+
+Before generating a native test, add `--for-generation`. It makes `pre-launch-step` and
+`call-not-expanded` errors. It also reports `missing-launch` when the flow has no explicit launch,
+because the generated test would add one. Ordinary lint still accepts device-free extension flows.
+These checks cover launch order. The generator itself decides whether it can compile each step.
 
 - `terminate-app-at-end`: an app is launched and not ended (error with a mock session, else warning).
 - `session-reached`: a mocked flow that launches an app has no required
-  `moq.assert_session_reached` (error), or runs a request check before the first required one (warning).
+  `moq.assert_session_reached` after launch (error), or runs a request check before the first required one (warning).
   An optional failure still lets amoo pass a run with an empty session.
 - `pre-launch-step` (warning) identifies each `moq.*` or `auth.*` step before the first
-  `device_launch_app`. Generated tests execute these steps after launch. Keep the original flow and
+  launch. Generated tests execute these steps after launch. Keep the original flow and
   block generation if startup depends on their effects or ordering is uncertain.
 - `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`
   entry starts that extension.
@@ -112,8 +117,9 @@ launched with that no flow notices. Every flow runs once with the fault variable
 (`<dir>/baseline/<folder>-<flow>`); one that fails there is left out. Each remaining flow then runs once
 per fault with `--var <var>=<fault>` (`<dir>/faults/<fault>/<folder>-<flow>`), spread over the runtimes
 like `repeat`. A fault survives when every flow passed with it. The variable defaults to `app_fault`;
-each flow sets it to `""` in `vars` and puts it in every `device_launch_app` environment under the app's
-own key, so uita never knows that key. Before any run it refuses a flow that never uses the variable
+each flow sets it to `""` in `vars` and puts it in every launch environment (including
+`start_session`) under the app's own key. Before any run uita refuses a flow
+that omits the variable from any launch
 (every fault would survive it), flows of more than one platform, and fault names other than letters,
 digits, `.`, `_` and `-`, and a runtime of another platform. A fault is `inconclusive` when no step
 failed but a run stopped before its first step (a runtime or server went away), since that run

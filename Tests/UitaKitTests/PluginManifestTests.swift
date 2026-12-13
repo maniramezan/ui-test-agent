@@ -1,6 +1,7 @@
 import Foundation
 import TelemetryKit
 import Testing
+import UitaKit
 
 @Suite("Plugin and skills")
 struct PluginManifestTests {
@@ -143,6 +144,69 @@ struct PluginManifestTests {
         #expect(named > 3)
     }
 
+    private func validateReport(
+        _ report: [String: Any], lint: [String: Any]? = nil, repeatSummary: [String: Any]? = nil
+    ) async throws -> Int32 {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func write(_ value: [String: Any], _ name: String) throws -> String {
+            let file = directory.appending(path: name)
+            try JSONSerialization.data(withJSONObject: value).write(to: file)
+            return file.path
+        }
+        let script = Self.writingSkill.appending(path: "scripts/validate_report.py")
+        var arguments = [script.path, try write(report, "report.json")]
+        if let lint { arguments += ["--lint", try write(lint, "lint.json")] }
+        if let repeatSummary { arguments += ["--repeat", try write(repeatSummary, "repeat.json")] }
+        return try await ProcessRunner().run("python3", arguments, output: nil).status
+    }
+
+    @Test("The installed validator rejects false passes and inconsistent report fields")
+    func reportVerdicts() async throws {
+        let example = try reportExample()
+        #expect(try await validateReport(example) == 0)
+        for (key, value): (String, Any) in [
+            ("lint", NSNull()), ("lint", ["errors": 1, "warnings": 0]), ("repeat", ["runs": 1, "passed": 1]),
+            ("repeat", ["runs": 14, "passed": 13]), ("repeat", ["runs": 2, "passed": 3]),
+            ("generated_test", NSNull()), ("platform", "android"), ("status", "blocked"),
+            ("status", "failed"), ("schema", true), ("extra", "unexpected"),
+        ] {
+            var invalid = example
+            invalid[key] = value
+            #expect(try await validateReport(invalid) == 1)
+        }
+        var test = try #require(example["generated_test"] as? [String: Any])
+        var report = example
+        for run: Any in [NSNull(), ["devices": 0, "passed": 0], ["devices": 1, "passed": 1], ["devices": 2, "passed": 1]] {
+            test["run"] = run
+            report["generated_test"] = test
+            #expect(try await validateReport(report) == 1)
+        }
+        var blocked = report
+        blocked["status"] = "blocked"
+        blocked["blocked_by"] = "A device went away"
+        #expect(try await validateReport(blocked) == 1)
+        report["status"] = "failed"
+        #expect(try await validateReport(report) == 0)
+        var edits = try #require(test["hand_edits"] as? [String: Any])
+        edits["items"] = []
+        test["hand_edits"] = edits
+        report["generated_test"] = test
+        #expect(try await validateReport(report) == 1)
+    }
+
+    @Test("A caller can verify reported counts against the same flow's uita output")
+    func reportSummaries() async throws {
+        let report = try reportExample()
+        let flow = try #require(report["flow"] as? String)
+        let summary: [String: Any] = ["flow": flow, "runs": 14, "passed": 14]
+        #expect(try await validateReport(report, lint: [flow: []], repeatSummary: summary) == 0)
+        #expect(try await validateReport(report, lint: [flow: [["severity": "warning"]]]) == 1)
+        #expect(try await validateReport(report, repeatSummary: ["flow": flow, "runs": 14, "passed": 13]) == 1)
+        #expect(try await validateReport(report, repeatSummary: ["flow": "other", "runs": 14, "passed": 14]) == 1)
+    }
+
     @Test("The report example in references/report.md is valid against assets/report.schema.json")
     func reportExampleIsValid() throws {
         let schema = try reportSchema()
@@ -166,7 +230,7 @@ struct PluginManifestTests {
     }
 
     @Test("A blocked report, with null wherever nothing ran, is valid")
-    func blockedReportIsValid() throws {
+    func blockedReportIsValid() async throws {
         let schema = try reportSchema()
         let check = SchemaSubsetCheck(defs: schema["$defs"] as? [String: Any] ?? [:])
         let blocked: [String: Any] = [
@@ -177,12 +241,14 @@ struct PluginManifestTests {
         ]
         #expect(check.problems(blocked, schema, at: "$") == [])
 
+        #expect(try await validateReport(blocked) == 0)
         var noInput = blocked
         noInput["case"] = NSNull()
         noInput["platform"] = NSNull()
         noInput["backend"] = NSNull()
         noInput["blocked_by"] = "the input names no platform"
         #expect(check.problems(noInput, schema, at: "$") == [])
+        #expect(try await validateReport(noInput) == 0)
     }
 
     @Test("A wrong report fails the check, so the check can fail")

@@ -43,7 +43,17 @@ Any other harness that reads Agent Skills: copy or link each folder under `plugi
 the harness's skills folder.
 
 To run one case unattended and get a JSON report back, hand `writing-ui-tests` the case's fields, as its
-"Running a case for a caller" section lists them; the Claude Code subagent does exactly that.
+"Running a case for a caller" section lists them. The Claude Code subagent follows the same steps.
+Before accepting the result, check the named test's result on each device and run the skill's
+report validator with Python 3. Omit a summary option when that command never ran.
+
+```bash
+python3 plugins/ui-test-agent/skills/writing-ui-tests/scripts/validate_report.py <report> \
+  --lint <lint-json> --repeat <repeat-json>
+```
+
+The validator checks consistency, including whether the reported counts match the tool outputs.
+Exit 0 means the report is consistent. Read its `status` for the test verdict.
 
 ## Status
 
@@ -52,7 +62,7 @@ Working on a public example, not yet released. What exists:
 - `amoo-ext-moq`: lets `amoo flow` open an isolated moqserver session per run and drive it with `moq.*` steps (variants, marks, checks on what the app sent: headers, query, token claims).
 - `amoo-ext-auth`: `auth.*` steps that disable, delete or revoke accounts and put them back at flow end, on a Firebase Auth emulator or through the app backend's own test routes. With test routes it can also give each run its own data set on the backend, so real-backend runs go in parallel.
 - Both write the matching test code when amoo generates an XCUITest or a Compose/Espresso test from a flow.
-- `uita`: checks flows without a device (`uita lint`), runs one many times across devices, grouping the failures (`uita repeat`), runs flows against an app launched with each of its planted faults to show which ones no flow catches (`uita faults`), and lists the mock variants no flow selects or checks (`uita coverage`).
+- `uita`: checks flows without a device (`uita lint`, with `--for-generation` to check launch order before code generation), runs one many times across devices, grouping the failures (`uita repeat`), runs flows against an app launched with each of its planted faults to show which ones no flow catches (`uita faults`), and lists the mock variants no flow selects or checks (`uita coverage`).
 - The plugin: three skills any Agent Skills harness can load, packaged for Claude Code (with a subagent) and Codex.
 - `examples/`: a fictional tasks app for iOS and Android with its own backend, API spec and mock bundle, seven cases as flows, and the tests generated from them.
 

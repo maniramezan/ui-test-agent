@@ -36,6 +36,9 @@ way. A skill is installed without this repo, so it restates what a run needs and
   generated tests, the mock bundle and the output directory (never app source, amoo's test context or the per-app
   config), and end with only the JSON report. If a case requires an extension step before launch
   and generation would change that order, keep the flow and report generation blocked.
+  Use `uita lint --for-generation` before generation. Check accessibility expectations against
+  the platform's supported assertions and inspect the emitted checks. Count a device only when
+  its result names the generated test. Keep per-device evidence in the output directory.
   Generate into a fresh directory and replace only the matching generated test on success.
   A caller run never commits or pushes. Interactive sessions commit only on explicit request.
   - `references/report.md` is that report (schema 2): `versions` (amoo's commit from `amoo doctor --json`), the
@@ -44,8 +47,12 @@ way. A skill is installed without this repo, so it restates what a run needs and
     write, and whether it is fixed in amoo, the test context or the per-app config), findings, and the passed,
     failed and blocked rules. `assets/report.schema.json` is the same contract as a JSON Schema in the subset
     strict structured outputs take (every key required, `null` where it doesn't apply), so `codex exec
-    --output-schema` can enforce it. An `amoo` item plus `versions` is a complete codegen report; whoever
-    forwards it makes the generic copy. `references/reporting-a-tool-gap.md` is the item format for a gap
+    --output-schema` can enforce it. The skill's `scripts/validate_report.py` also checks the
+    verdict, counts, hand edits and evidence levels with Python 3's standard library. Give it
+    `--lint` and `--repeat` with the respective JSON outputs when those commands ran. It compares
+    the summaries for the reported flow. The caller still verifies the native device results.
+    An `amoo` item plus `versions` is a complete codegen report. Whoever forwards it makes
+    the generic copy. `references/reporting-a-tool-gap.md` is the item format for a gap
     sent on to a tool's owner, with evidence levels and retractions.
 - `skills/mocking-with-moqserver`: a bundle from a spec, a recording or code, variants, and the `moq.*`
   checks.

@@ -59,14 +59,19 @@ there, with `null` (or `[]` for a list) where it doesn't apply.
 - `findings`: what a person or a tool's owner should know, each with the path of its evidence.
 - `blocked_by`: one sentence on what blocked the run, `null` unless `status` is `blocked`.
 
-Never report a count you didn't read from a tool's output.
+Never report a count you didn't read from a tool's output. Use the same flow path in the report
+and both commands. The skill's `scripts/validate_report.py` checks the JSON structure and verdict
+and compares the supplied `--lint` and `--repeat` summaries. Verify native results separately.
 
 ## Status
 
-- `passed` only when lint has no errors, every repeat run passed, and the generated test ran and
-  passed on every device it ran on.
+- `passed` requires a flow, lint with zero errors, all requested repeats passing (more than one),
+  and the named generated test passing on every requested device (at least two distinct devices).
+  Count only actual executions. A skipped or unselected test does not count.
 - `blocked` when the run couldn't go on, with `blocked_by` saying why:
   - a missing input field, or a tool missing at the preflight;
+  - missing device results, too few devices or a required accessibility check that cannot run.
+    Record the missing coverage in a finding. An observed repeat or test failure takes precedence.
   - an amoo older than the minimum in the skill: `blocked_by` says to upgrade amoo;
   - an app without its per-app config: `blocked_by` says `onboarding-an-app` comes first, and the
     run doesn't start it;

@@ -148,6 +148,6 @@ them beyond this machine.
 
 ## Done when
 
-A flow that launches the app, signs in and asserts the first screen passes `uita lint` and
+A flow that launches the app, signs in and asserts the first screen passes `uita lint --for-generation` and
 `uita repeat` on two devices, once against the real backend and, if mocks are used, once against
 moqserver.

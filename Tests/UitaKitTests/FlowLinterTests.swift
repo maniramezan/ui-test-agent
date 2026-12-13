@@ -240,6 +240,46 @@ struct FlowLinterTests {
         #expect(result.first?.step == 1)
     }
 
+    @Test("Both launch tools need cleanup and a required session check after launch")
+    func launchBoundaries() {
+        let linter = FlowLinter(environment: [:])
+        for tool in ["device_launch_app", "start_session"] {
+            let check = Flow.Step(tool: "moq.assert_session_reached")
+            var flow = Flow(steps: [check, .init(tool: tool)])
+            let findings = linter.lint(flow)
+            #expect(findings.filter { $0.severity == .error }.map(\.rule) == ["session-reached", "terminate-app-at-end"])
+            flow.terminateAppAtEnd = true
+            flow.steps = [.init(tool: tool), check]
+            #expect(linter.lint(flow).isEmpty)
+        }
+    }
+
+    @Test("Generation refuses reordered steps, unexpanded calls and implicit launches")
+    func generationChecks() async throws {
+        let strict = FlowLinter(forGeneration: true, environment: [:], fileExists: { _ in true })
+        let caller = try flow(Self.caller)
+        let skipped = strict.lint(caller)
+        #expect(skipped.map(\.rule) == ["call-not-expanded"])
+        #expect(skipped.first?.severity == .error)
+        let mark = Flow.Step(tool: "moq.mark", arguments: ["name": .string("start")])
+        let missing = strict.lint(Flow(steps: [mark]))
+        #expect(missing.map(\.rule) == ["missing-launch"])
+        #expect(missing.first?.severity == .error)
+        for tool in ["start_session", "device_launch_app"] {
+            var root = caller
+            root.terminateAppAtEnd = true
+            let launch = Flow.Step(tool: tool)
+            let reached = Flow.Step(tool: "moq.assert_session_reached")
+            let findings = await strict.findings(
+                for: root, at: "caller.amoo.json",
+                amoo: .init(findings: [], expandedSteps: [mark, launch, reached]))
+            #expect(findings.map(\.rule) == ["pre-launch-step"])
+            #expect(findings.first?.severity == .error)
+            #expect(findings.first?.step == 1)
+            #expect(strict.lint(root.replacingSteps(with: [launch, mark, reached])).isEmpty)
+        }
+    }
+
     @Test("Variables alone don't start an extension")
     func extensionNotStarted() throws {
         let moq = try lint(#"{"vars": {"moq_port": "8095"}, "steps": [{"tool": "screenshot"}]}"#)

@@ -242,6 +242,9 @@ struct FaultRunnerTests {
     func launches() {
         let wired = Flow.Step(tool: "device_launch_app", arguments: ["environment": .string("K=${v}")])
         let bare = Flow.Step(tool: "device_launch_app", arguments: ["app_id": .string("com.example.app")])
+        let session = Flow.Step(tool: "start_session", arguments: wired.arguments)
+        #expect(Flow(steps: [session]).launchesWith(variable: "v"))
+        #expect(!Flow(steps: [wired, .init(tool: "start_session")]).launchesWith(variable: "v"))
         #expect(Flow(steps: [wired]).launchesWith(variable: "v"))
         #expect(!Flow(steps: [wired, bare]).launchesWith(variable: "v"))
         #expect(!Flow(steps: [wired]).launchesWith(variable: "w"))

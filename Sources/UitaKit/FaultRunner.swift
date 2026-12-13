@@ -270,7 +270,7 @@ public struct FaultRunner: Sendable {
             guard flow.launchesWith(variable: variable) else {
                 throw UitaError.invalidOption(
                     name: "flows",
-                    reason: "\(path) has a device_launch_app without ${\(variable)} in its environment, so a fault would not reach the app")
+                    reason: "\(path) must launch the app and include ${\(variable)} in every launch environment")
             }
             if let platform = flow.platform {
                 platforms.insert(platform)

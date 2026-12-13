@@ -17,6 +17,10 @@ public struct Flow: Decodable, Sendable, Equatable {
             self.arguments = arguments
         }
 
+        var launchesApp: Bool {
+            tool == "device_launch_app" || tool == "start_session"
+        }
+
         /// The extension a `prefix.step` tool belongs to; nil for amoo's own tools.
         public var extensionPrefix: String? {
             guard let dot = tool.firstIndex(of: "."), dot != tool.startIndex else {
@@ -130,7 +134,7 @@ public struct Flow: Decodable, Sendable, Equatable {
     /// The keys a launch step's `environment` sets, read as amoo reads it once its `${name}`s are
     /// filled: one `KEY=value` per line, or comma-separated on one line. Empty for any other step.
     public func launchEnvironmentKeys(of step: Step) -> [String] {
-        guard ["device_launch_app", "start_session"].contains(step.tool),
+        guard step.launchesApp,
             case .string(let raw) = step.arguments?["environment"]
         else {
             return []
@@ -214,10 +218,10 @@ public struct Flow: Decodable, Sendable, Equatable {
         return copy
     }
 
-    /// Whether every `device_launch_app` step has `${name}` in its `environment`, and there is
+    /// Whether every launch step has `${name}` in its `environment`, and there is
     /// at least one.
     public func launchesWith(variable name: String) -> Bool {
-        let launches = steps.filter { $0.tool == "device_launch_app" }
+        let launches = steps.filter(\.launchesApp)
         return !launches.isEmpty && launches.allSatisfy { step in
             guard case .string(let environment) = step.arguments?["environment"] else {
                 return false

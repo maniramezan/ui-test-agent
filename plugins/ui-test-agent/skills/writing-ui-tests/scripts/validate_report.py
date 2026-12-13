@@ -1,0 +1,134 @@
+"""Check a schema 2 report and its claims against the run summaries."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def unique_keys(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "Duplicate JSON key")
+    return result
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+
+
+def check_shape(value, node, definitions, path="$"):
+    if "$ref" in node:
+        node = definitions[node["$ref"].split("/")[-1]]
+    if "anyOf" in node:
+        for branch in node["anyOf"]:
+            if value is None and branch.get("type") == "null":
+                return
+        node = next(branch for branch in node["anyOf"] if branch.get("type") != "null")
+        return check_shape(value, node, definitions, path)
+    types = {dict: "object", list: "array", str: "string", int: "integer", type(None): "null"}
+    allowed = node["type"]
+    require(types.get(type(value)) in (allowed if isinstance(allowed, list) else [allowed]),
+            f"{path} has the wrong type")
+    if "enum" in node:
+        require(value in node["enum"], f"{path} has an unsupported value")
+    if isinstance(value, dict):
+        require(value.keys() == set(node["required"]), f"{path} has missing or unexpected fields")
+        for key, item in value.items():
+            check_shape(item, node["properties"][key], definitions, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            check_shape(item, node["items"], definitions, f"{path}[{index}]")
+    elif isinstance(value, int):
+        require(value >= 0, f"{path} cannot be negative")
+    elif isinstance(value, str):
+        require(value.strip(), f"{path} cannot be blank")
+
+
+def check_test(test, platform):
+    require((test["framework"] == "xcuitest") == (platform == "ios"),
+            "Generated framework disagrees with platform")
+    edits = test["hand_edits"]
+    totals = dict.fromkeys(edits["counts"], 0)
+    for item in edits["items"]:
+        require(item["occurrences"] > 0, "An edit needs at least one occurrence")
+        require(len(item["generated"].splitlines()) <= 15, "Generated excerpt exceeds 15 lines")
+        require((item["flow_step"] is None) == (item["step_tool"] is None) and item["flow_step"] != 0,
+                "Supply both the one-based step and its tool, or neither")
+        totals[item["category"]] += item["occurrences"]
+    require(totals == edits["counts"], "Hand edit counts disagree with the items")
+    return test["run"]
+
+
+def check_result(report):
+    status = report["status"]
+    require((status == "blocked") == (report["blocked_by"] is not None),
+            "Only blocked reports need a reason")
+    if status != "blocked":
+        require(all(report[key] for key in ("case", "platform", "backend", "flow")),
+                "A completed run needs its case, platform, backend and flow")
+    if report["backend"] == "real":
+        require(report["versions"]["moqserver"] is None and not report["bundle_changes"],
+                "Real backend reports must omit mock versions and changes")
+    for finding in report["findings"]:
+        require((finding["kind"] == "tool") == (finding["evidence_level"] is not None),
+                "Only tool findings require an evidence level")
+    lint, repeat, test = report["lint"], report["repeat"], report["generated_test"]
+    run = check_test(test, report["platform"]) if test else None
+    for counts, total in ((repeat, "runs"), (run, "devices")):
+        if counts:
+            require(0 < counts[total] and counts["passed"] <= counts[total],
+                    f"Invalid {total} or passed count")
+    repeat_failed = repeat and repeat["passed"] < repeat["runs"]
+    test_failed = run and run["passed"] < run["devices"]
+    if status == "blocked":
+        require(not (repeat_failed or test_failed), "A failed run takes precedence over a blocker")
+    if status == "passed":
+        require(lint and lint["errors"] == 0, "A pass needs lint with zero errors")
+        require(repeat and repeat["runs"] >= 2 and not repeat_failed, "A pass needs repeated successes")
+        require(run and run["devices"] >= 2 and not test_failed, "A pass needs success on multiple devices")
+    if status == "failed":
+        require(repeat_failed or test_failed, "A failure needs a failed repeat or device run")
+        require(report["findings"], "Include the failures in findings")
+
+
+def check_summaries(report, lint_path, repeat_path):
+    if lint_path:
+        findings = read(lint_path).get(report["flow"])
+        require(isinstance(findings, list), "Lint output lacks this flow")
+        counts = {"errors": 0, "warnings": 0}
+        for finding in findings:
+            counts[finding["severity"] + "s"] += 1
+        require(report["lint"] == counts, "Lint counts disagree with uita")
+    if repeat_path:
+        summary = read(repeat_path)
+        require(summary["flow"] == report["flow"], "Repeat output is for another flow")
+        counts = {key: summary[key] for key in ("runs", "passed")}
+        require(all(type(value) is int for value in counts.values()) and report["repeat"] == counts,
+                "Repeat counts disagree with uita")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("--lint", type=Path)
+    parser.add_argument("--repeat", type=Path)
+    args = parser.parse_args()
+    try:
+        schema = read(Path(__file__).resolve().parents[1] / "assets/report.schema.json")
+        report = read(args.report)
+        check_shape(report, schema, schema["$defs"])
+        check_result(report)
+        check_summaries(report, args.lint, args.repeat)
+    except (OSError, ValueError, RecursionError) as error:
+        sys.exit(str(error))
+    except (KeyError, TypeError, AttributeError):
+        sys.exit("Invalid summary format")
+
+
+if __name__ == "__main__":
+    main()
