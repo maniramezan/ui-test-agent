@@ -28,13 +28,13 @@ Restated in: README.md ("Install the skills"). Change it in the same commit.
 The skills hold all of the agent's behaviour, so any harness that reads Agent Skills runs a case the same
 way. A skill is installed without this repo, so it restates what a run needs and never links into `docs/`.
 
-- `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run in parallel →
-  list the hand edits a reviewer would ask for, by category. Its "Running a case for a caller" section
-  applies when a caller hands over one case (the fields of `examples/cases/<case>.md`), an app repo, a
-  platform, a backend, a device hint and an output directory: preflight, ask nothing (an app without its
-  per-app config is `blocked`, onboarding first), write only flows, generated tests, the mock bundle and the
-  output directory (never app source, amoo's test context or the per-app config), and end with only the
-  JSON report.
+- `skills/writing-ui-tests`: case → flow → `uita lint` → `uita repeat` → `amoo generate` → run in parallel → list
+  the hand edits a reviewer would ask for, by category. Its "Running a case for a caller" section applies when a
+  caller hands over one case (the fields of `examples/cases/<case>.md`), an app repo, a platform, a backend, a
+  device hint and an output directory: preflight (an amoo older than the minimum blocks the run with a request to
+  upgrade it), ask nothing (an app without its per-app config is `blocked`, onboarding first), write only flows,
+  generated tests, the mock bundle and the output directory (never app source, amoo's test context or the per-app
+  config), and end with only the JSON report.
   - `references/report.md` is that report (schema 2): `versions` (amoo's commit from `amoo doctor --json`), the
     flow, bundle changes, lint and repeat counts, one `generated_test` with its device result and `hand_edits`
     (counts by category and one item per edit: flow step, the code as amoo wrote it, what a reviewer would

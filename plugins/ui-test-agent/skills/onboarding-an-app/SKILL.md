@@ -1,7 +1,7 @@
 ---
 name: onboarding-an-app
 description: "Prepare an iOS or Android app's repo for flow-based UI tests with amoo, uita and optionally moqserver: the per-app config, launch keys, an id catalog, the UI test target's dependencies, backend test sessions and simulator or emulator settings. Use once per app, before writing its first flow, or when a flow fails for a setup reason."
-compatibility: "macOS with Xcode for iOS or the Android SDK for Android; the amoo CLI; uita, amoo-ext-moq and amoo-ext-auth; moqserver when the app's tests use mocks. Works in the app's own repo."
+compatibility: "macOS with Xcode for iOS or the Android SDK for Android; amoo at commit b440aab or later (a source build until the release after 0.6.0); uita, amoo-ext-moq and amoo-ext-auth; moqserver when the app's tests use mocks. Works in the app's own repo."
 ---
 
 # Onboarding an app
@@ -52,15 +52,15 @@ What to settle, because each one changes the generated code or whether a run can
 
 - **iOS (XCUITest).** The test runs in its own runner process and drives the app from there. A
   relaunch is a new app process; launch environment set before `launch()` reaches it. Generated XCUITest code configures
-  the app on the main actor: from amoo `df3c471` the generated override is `@MainActor override func
+  the app on the main actor: the generated override is `@MainActor override func
   makeApplication()`, so a harness's hook (or its class) must be `@MainActor` too, or the test doesn't
   compile.
 - **Android (instrumentation).** The test runs inside the app's own process, and a generated test
   never stops that process, so a relaunch keeps it and its in-memory state. The instrumentation
   lives in that process too: an app that restarts its own process (for a launch key, say) ends the
   test run. Generated Kotlin tests pass their launch keys as extras of the test's own launch (a
-  harness's `launchWrapper` takes them through `{{extras}}`). With an older amoo, a wrapper without
-  `{{extras}}` or a `relaunchHelper`, an `ActivityLifecycleCallback` adds them before the Activity's
+  harness's `launchWrapper` takes them through `{{extras}}`). With a wrapper without `{{extras}}`,
+  or a `relaunchHelper`, an `ActivityLifecycleCallback` adds them before the Activity's
   `onCreate` reads its intent; a harness with its own callback for the same keys must say so.
 
 ## What the app must do
@@ -136,9 +136,7 @@ them beyond this machine.
 
 - iOS: a flow that signs in sets `"dismiss_system_dialogs": true` at the top; amoo, and the test
   generated from the flow, answer the Save Password sheet with Not Now. Leave password AutoFill on,
-  as users' devices have it; this needs amoo `cf56c7e` or later. With an older amoo the first tap
-  after sign-in can land on the sheet: turn AutoFill off (`amoo env up --platform ios
-  --disable-password-autofill`, before the simulator boots).
+  as users' devices have it.
 - Android: an app that targets API 37 can't reach `10.0.2.2` on Android 17 until the local-network
   permission is granted; a test build that only talks to the development machine can target 36.
 - Use devices no other session is using (`amoo env list`).

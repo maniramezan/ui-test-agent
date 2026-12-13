@@ -121,14 +121,14 @@ validate --strict` (Claude Code pinned by npm version) and skills-ref's `agentsk
 skill (pinned by hash) on `macos-26`, for every push and pull request to `main`; each push to `main` gets a
 run of its own.
 
-The flows, generated tests and skills here need amoo `b440aab` or later. amoo 0.6.0, the current Homebrew
-release (`d0ecef0`), predates `call` steps (`64f59c7`; uita reads them from `4a86f2f`, and a called flow's
-`extensions` from `28e54ad`), protocol 2 of `emit` (`3068130`), the harness launch through `launchWrapper`
-(`1da5c33`), the main-actor `makeApplication()` override (`df3c471`), the sized pull (`distance_fraction`,
-`1b74c93`), answering the Save Password sheet before a gesture (`a73e279`, `743d2f2` in generated tests)
-and the refused covered start (`start_covered`, `b440aab`). Until a newer release, build amoo from source
-and pass the same build to every uita command with `--amoo <path>`, `uita lint` and `coverage` included:
-lint runs that amoo's `flow check`, and tools gain arguments between versions.
+The flows, generated tests and skills here need amoo `b440aab` or later (a build of amoo's `main` reports
+`0.6.0+87` or more). amoo 0.6.0, the current Homebrew release (`d0ecef0`), predates `call` steps (`64f59c7`; uita
+reads them from `4a86f2f`, and a called flow's `extensions` from `28e54ad`), protocol 2 of `emit` (`3068130`), the
+harness launch through `launchWrapper` (`1da5c33`), the main-actor `makeApplication()` override (`df3c471`), the
+sized pull (`distance_fraction`, `1b74c93`), answering the Save Password sheet before a gesture (`a73e279`,
+`743d2f2` in generated tests) and the refused covered start (`start_covered`, `b440aab`). Until a newer release,
+build amoo from source and pass the same build to every uita command with `--amoo <path>`, `uita lint` and
+`coverage` included: lint runs that amoo's `flow check`, and tools gain arguments between versions.
 
 In an amoo flow, point amoo at the local build and give the flow `moq_config` and `moq_port` vars:
 

@@ -1,7 +1,7 @@
 ---
 name: mocking-with-moqserver
 description: "Get and shape mock data for UI tests with moqserver: build a bundle from an OpenAPI spec, a recorded HAR or the app's code, add failure and filter variants, and check what the app sent (headers, query, body, claims) and how repeated requests differ from amoo flows. Use when a UI test case runs against a mock server instead of the real backend, or when a mocked flow needs a new response or request check."
-compatibility: "moqserver and moq-author; amoo with amoo-ext-moq for flows, and uita for lint and coverage. moqserver serves on loopback on this machine."
+compatibility: "moqserver and moq-author; amoo at commit b440aab or later (a source build until the release after 0.6.0) with amoo-ext-moq for flows, and uita for lint and coverage. moqserver serves on loopback on this machine."
 ---
 
 # Mock data and request checks with moqserver

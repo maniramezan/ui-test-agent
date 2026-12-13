@@ -100,9 +100,5 @@ How to start the servers, build the apps and run a flow is under "Commands" in [
   only on some simulators, and a tap while it slides in can be dropped. Generated Android tests don't answer system
   dialogs.
 
-  Leave AutoFill on, as users' devices have it. With an amoo older than 0.6.0 the first tap after sign-in can land
-  on the sheet, and 0.6.0 itself doesn't answer it before a gesture; turn AutoFill off there. `amoo env up
-  --disable-password-autofill` does it before the simulator boots; a running simulator is left on and says so in
-  `password_autofill` (`left_on`). Or set the `restrictedBool.allowPasswordAutoFill` value in the simulator's
-  `UserSettings.plist` with it shut down. When measuring a flow against the sheet, run `uita repeat
+  Leave AutoFill on, as users' devices have it. When measuring a flow against the sheet, run `uita repeat
   --expect-system-dialog`: a pass with no answered sheet says nothing about the sheet.

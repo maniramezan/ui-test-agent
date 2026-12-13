@@ -176,6 +176,42 @@ struct RepoDocsTests {
         }
     }
 
+    /// Text with every run of spaces and line breaks made one space, so a match can span a wrapped line.
+    private func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: { $0 == " " || $0 == "\n" }).joined(separator: " ")
+    }
+
+    @Test("AGENTS.md, the README and every skill name the same amoo minimum, and no other amoo commit")
+    func amooMinimumAgrees() throws {
+        let agents = try oneLine(text("AGENTS.md"))
+        let minimum = /need amoo `([0-9a-f]{7,})` or later \(a build of amoo's `main` reports `0\.6\.0\+(\d+)`/
+        let match = try #require(agents.firstMatch(of: minimum))
+        let commit = String(match.1)
+        let build = String(match.2)
+        let readme = try oneLine(text("README.md"))
+        #expect(readme.contains("amoo `\(commit)` or later"), "README.md names another amoo minimum")
+        let writing = try oneLine(text("plugins/ui-test-agent/skills/writing-ui-tests/SKILL.md"))
+        #expect(
+            writing.contains("need amoo `\(commit)` or later"), "writing-ui-tests' intro names another amoo minimum")
+        #expect(writing.contains("with `<n>` \(build) or more"), "writing-ui-tests' intro names another build")
+        let names = try FileManager.default.contentsOfDirectory(atPath: Self.skills.path(percentEncoded: false))
+        for name in names where !name.hasPrefix(".") {
+            let skill = try text("plugins/ui-test-agent/skills/\(name)/SKILL.md")
+            let compatibility = skill.split(separator: "\n").first { $0.hasPrefix("compatibility:") }
+            #expect(
+                compatibility?.contains("amoo at commit \(commit) or later") == true,
+                "\(name)'s compatibility line names another amoo minimum")
+        }
+        let plugin = Self.root.appending(path: "plugins/ui-test-agent")
+        let walker = try #require(FileManager.default.enumerator(at: plugin, includingPropertiesForKeys: nil))
+        for case let file as URL in walker where file.pathExtension == "md" {
+            let body = try oneLine(String(contentsOf: file, encoding: .utf8))
+            for named in body.matches(of: /amoo `([0-9a-f]{7,})`/) where String(named.1) != commit {
+                Issue.record("\(file.lastPathComponent) names amoo `\(named.1)`; the plugin names only the minimum")
+            }
+        }
+    }
+
     @Test("Every repo path that AGENTS.md and docs/ write in backticks exists")
     func backtickedPathsExist() throws {
         let placeholders: Set<Character> = ["<", ">", "*", "{", "}", "…"]

@@ -67,6 +67,7 @@ Never report a count you didn't read from a tool's output.
   passed on every device it ran on.
 - `blocked` when the run couldn't go on, with `blocked_by` saying why:
   - a missing input field, or a tool missing at the preflight;
+  - an amoo older than the minimum in the skill: `blocked_by` says to upgrade amoo;
   - an app without its per-app config: `blocked_by` says `onboarding-an-app` comes first, and the
     run doesn't start it;
   - the same step failing twice in the same way while you make the flow pass, before `uita repeat`;

@@ -1,7 +1,7 @@
 ---
 name: writing-ui-tests
 description: "Turn a UI test case for an iOS or Android app into an amoo flow that passes repeatedly and the XCUITest or Compose/Espresso test generated from it, using uita lint, uita repeat and amoo generate, and report the result as JSON when a caller asks for it. Use when asked to write, automate or generate a UI test from steps and expected results, with or without a mock server."
-compatibility: "macOS with Xcode for iOS or the Android SDK for Android; the amoo CLI; uita on PATH, and amoo-ext-moq and amoo-ext-auth where amoo finds them (AMOO_EXTENSION_PATH or PATH); moqserver for mocked cases. Drives simulators or emulators and servers on this machine, so it needs loopback network access and writes outside the working directory."
+compatibility: "macOS with Xcode for iOS or the Android SDK for Android; amoo at commit b440aab or later (a source build until the release after 0.6.0); uita on PATH, and amoo-ext-moq and amoo-ext-auth where amoo finds them (AMOO_EXTENSION_PATH or PATH); moqserver for mocked cases. Drives simulators or emulators and servers on this machine, so it needs loopback network access and writes outside the working directory."
 ---
 
 # From a case to a flow and a generated test
@@ -16,6 +16,12 @@ case, also load `mocking-with-moqserver`. Installed as a plugin, these skills ca
 plugin's prefix (`ui-test-agent:mocking-with-moqserver`). Read the app's `AGENTS.md`, if it has one,
 before its code; not every harness loads it for you.
 
+These skills need amoo `b440aab` or later. Check `cli.version` in `amoo doctor --json` first: any
+version from 0.6.1 up, or a build of amoo's `main` that reports `0.6.0+<n>.g<sha>` with `<n>` 87 or
+more. A source build (`cli.binary` outside Homebrew) that reports a version below 0.6.0 with no
+`+<n>` was built from a clone without tags and can't be judged: ask for amoo to be rebuilt from a
+clone with its tags. With an older amoo, stop and ask for amoo to be upgraded; don't work around it.
+
 ## Running a case for a caller
 
 This section applies when a person or another agent hands over one case and wants a report back,
@@ -27,7 +33,8 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   `blocked`. So does an app without its per-app config: the report says `onboarding-an-app` comes
   first, and the run doesn't start it, since onboarding asks a person.
 - Preflight, from `app_repo`: `uita --version` and `amoo doctor --json` (its `cli.commit` is the
-  amoo commit the report names). amoo looks for an extension in each directory of
+  amoo commit the report names). An amoo older than the minimum above blocks the run, and
+  `blocked_by` says to upgrade it. amoo looks for an extension in each directory of
   `AMOO_EXTENSION_PATH`, then `PATH`: a real-backend case needs `amoo-ext-auth` there, and a mocked
   case `amoo-ext-moq` (and `amoo-ext-auth` when the case has `auth.*` steps) and a moqserver that
   answers on the per-app config's port.
@@ -98,11 +105,9 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   0.7 and `duration_ms` 800, then a step that observes the refresh (`moq.assert_request` with
   `timeout_ms`). A share of the list's height fits every screen size, where a fixed `distance`
   doesn't. A scroll view's frame can reach under the navigation bar, and a pull that starts there
-  moves nothing. From amoo `b440aab` iOS refuses such a start before sending anything
-  (`failure_kind` `start_covered`) and gives the largest clear fraction as
-  `suggested_distance_fraction`: use that. With an older amoo the swipe reports dispatched and the
-  refresh check fails; use 0.5 (25% to 75%). Needs amoo `1b74c93` or later; `amoo generate test`
-  refuses a coordinate `swipe`.
+  moves nothing. iOS refuses such a start before sending anything (`failure_kind`
+  `start_covered`) and gives the largest clear fraction as `suggested_distance_fraction`: use that.
+  `amoo generate test` refuses a coordinate `swipe`.
 - iOS reports each alert button twice: pick with `"first": true`.
 - Mocked: put `moq.assert_session_reached` after the app's first request and before any other
   request check; end with `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests` and
@@ -116,15 +121,13 @@ uita lint <flow> [--bundle <bundle.moqproj>] [--amoo <path>] [-- --var <name>=<v
 ```
 
 Give it `--amoo <path>` when the runs use an amoo other than the one on `PATH`, and
-`AMOO_EXTENSION_PATH` as for a run: lint runs that amoo's `flow check` (amoo `7978ba4` or later),
-which reports unknown keys, tools and arguments, refused values and undefined variables (rule
-`amoo-check`). A variable you pass only with `--var` at run time needs a default in `vars`, or the same
-`-- --var name=value` on the lint command. Fix
-every error; each is a run amoo would refuse or a step that would fail. A warning needs a reason to
-stay. For a
-tool's arguments, `amoo capabilities --tool <tool>`; for a `moq.*` or `auth.*` step, the
-`unknown-argument` finding lists them, and `invalid-argument` names a value the extension would
-refuse (a `headers` or `query` object where a list of items goes).
+`AMOO_EXTENSION_PATH` as for a run: lint runs that amoo's `flow check`, which reports unknown keys,
+tools and arguments, refused values and undefined variables (rule `amoo-check`). A variable you pass
+only with `--var` at run time needs a default in `vars`, or the same `-- --var name=value` on the
+lint command. Fix every error; each is a run amoo would refuse or a step that would fail. A warning
+needs a reason to stay. For a tool's arguments, `amoo capabilities --tool <tool>`; for a `moq.*` or
+`auth.*` step, the `unknown-argument` finding lists them, and `invalid-argument` names a value the
+extension would refuse (a `headers` or `query` object where a list of items goes).
 
 ## 4. Make it pass, then prove it is stable
 
@@ -137,8 +140,7 @@ amoo env down --runtime-id <id>
 
 Run every `amoo` and `uita` command from the app's repo, even for a scratch flow kept in the
 output directory: amoo finds `amoo.config.json`, and with it the screenshot scale, by walking up
-from the working directory. From amoo `f3b3077`, `env up` calls started together each get their
-own device and port; with an older amoo, start runtimes one at a time.
+from the working directory. `env up` calls started together each get their own device and port.
 
 `--failure-rate 0.2` runs 14 times; use 0.1 (29 runs) for a flow that will gate merges. Several
 `--runtime-id` values run in parallel. Read the summary: failures are grouped by step, tool and
@@ -162,7 +164,7 @@ What a failure usually means:
 | Seen | Likely cause |
 | --- | --- |
 | A selector matches several elements | An id on a container that lands on its children, or an alert's doubled buttons. Fix the app's id, or name the match. |
-| A step after sign-in can't find its element, the tree shows only the app element, or the first tap after sign-in is sent but its `expect_*` isn't met | The Save Password sheet is in front. Set `"dismiss_system_dialogs": true` at the top of the flow and use amoo `cf56c7e` or later; with an older amoo, turn AutoFill off on the simulator (see `onboarding-an-app`, Devices). |
+| A step after sign-in can't find its element, the tree shows only the app element, or the first tap after sign-in is sent but its `expect_*` isn't met | The Save Password sheet is in front. Set `"dismiss_system_dialogs": true` at the top of the flow. |
 | A request check finds 0 | The action didn't reach the app, the endpoint key is wrong, or the server isn't capturing headers or query. |
 | Every request times out on Android | The app targets API 37 and is kept off local-network addresses. |
 | Passes alone, fails in parallel | Runs share data. Use a mock session or a backend session per run. |
@@ -178,9 +180,8 @@ Run from the directory the flow's config path is relative to, with `AMOO_EXTENSI
 at `amoo-ext-moq` and `amoo-ext-auth`. amoo doesn't overwrite a file: delete the old one first.
 amoo appends `Test` to the name: pass the case's name in UpperCamelCase, with `Mocked` for a mocked
 case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`). A Kotlin test takes its
-`package` from the folders below `androidTest/kotlin/` (amoo `59aa5b1`): write it into the app's
-package folder and run it as `-e class <package>.<Name>`. With an older amoo, which writes no
-`package` line, write it to the root of `androidTest/kotlin/` and run it by its bare class name.
+`package` from the folders below `androidTest/kotlin/`: write it into the app's package folder and
+run it as `-e class <package>.<Name>`.
 Commit the generated file unedited; if it needs a change, change the flow and regenerate.
 `amoo generate test` refuses a step it can't compile, such as a coordinate `swipe` or `drag`
 ("could not be compiled"). Never pass `--allow-incomplete`: keep the flow, report no generated
