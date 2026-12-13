@@ -138,11 +138,14 @@ Give it `--amoo <path>` when the runs use an amoo other than the one on `PATH`, 
 `AMOO_EXTENSION_PATH` as for a run: lint runs that amoo's `flow check`, which reports unknown keys,
 tools and arguments, refused values and undefined variables (rule `amoo-check`). A variable you pass
 only with `--var` at run time needs a default in `vars`, or the same `-- --var name=value` on the
-lint command. Fix every error before using a device; each is a run amoo would refuse or a step
-that would fail. An error you can't fix ends the run as `blocked`. If amoo can't expand a `call`,
-uita's own rules don't check the flow: stop until they can. A warning needs a reason to stay. For a tool's arguments, `amoo capabilities --tool <tool>`; for a `moq.*` or
-`auth.*` step, the `unknown-argument` finding lists them, and `invalid-argument` names a value the
-extension would refuse (a `headers` or `query` object where a list of items goes).
+lint command. Fix every error before using a device; each is a run amoo would refuse or a step that
+would fail. An error you can't fix ends the run as `blocked`. If amoo can't expand a `call`, uita's
+own rules don't check the flow: stop until they can. A warning needs a reason to stay. When the
+app's config sets `"lint": {"warningsAsErrors": true}`, lint reports every warning as an error, so
+none can stay with a reason. For a tool's arguments,
+`amoo capabilities --tool <tool>`; for a `moq.*` or `auth.*` step, the `unknown-argument` finding
+lists them, and `invalid-argument` names a value the extension would refuse (a `headers` or `query`
+object where a list of items goes).
 
 ## 4. Make it pass, then prove it is stable
 
@@ -218,7 +221,8 @@ generated test runs inside the app's process and its relaunch keeps that process
 app sends once per process isn't sent again. Find in the app's code where the request is sent.
 Before the relaunch: move the check before the terminate. By an action after the relaunch: move the
 mark after the relaunch's launch. After moving either, repeat steps 3 and 4. Each time an Activity
-starts: keep the warning, with that code as its reason. Once per process (the `Application`, or a
+starts: keep the warning, with that code as its reason; when the app's config makes warnings errors,
+report `blocked` instead, naming that code. Once per process (the `Application`, or a
 process-wide object that fetches once), or you can't tell: don't generate; report `blocked`
 (`references/report.md`). A newer `amoo generate test` also warns at an Android relaunch. With or
 without that warning, check each step after a relaunch the same way, a request check without

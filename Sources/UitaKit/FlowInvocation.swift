@@ -160,7 +160,8 @@ public struct Runtime: Sendable, Equatable, Decodable {
         }
         let result = try await runner.run(amoo, ["env", "list", "--json"], output: nil)
         guard result.status == 0 else {
-            throw UitaError.toolFailed(tool: amoo, reason: "env list exited \(result.status)")
+            throw UitaError.notFound(amoo, status: result.status, option: "--amoo")
+                ?? .toolFailed(tool: amoo, reason: "env list exited \(result.status)")
         }
         struct Listing: Decodable {
             let runtimes: [Runtime]

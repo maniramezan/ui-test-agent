@@ -183,6 +183,12 @@ public struct FaultRunner: Sendable {
                 directory: outputDirectory.appending(path: "baseline").appending(path: names[flow] ?? "flow"))
         }
         let baseline = await run(baselineJobs, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
+        if baseline.allSatisfy({ [126, 127].contains($0.exitStatus) }),
+            let error = baseline.first.flatMap({ UitaError.notFound(amoo, status: $0.exitStatus, option: "--amoo") })
+        {
+            Self.logger.error("amoo didn't start", error: error, context: "feature=faults")
+            throw error
+        }
         let usable = baseline.filter(\.passed).map(\.flow)
         Self.logger.infoPublic("Baseline finished passed=\(usable.count) of=\(flows.count)")
 

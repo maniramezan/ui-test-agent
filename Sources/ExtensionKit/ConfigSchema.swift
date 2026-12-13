@@ -184,9 +184,11 @@ public enum PerAppConfig {
     public static let schemaKey = "$schema"
     /// The section `amoo-ext-auth` reads.
     public static let authKey = "auth"
+    /// The section `uita lint` reads.
+    public static let lintKey = "lint"
     /// Every top-level key a per-app config may hold. A test keeps it equal to the moq keys plus
-    /// `auth` and `$schema`.
-    public static let topLevelKeys: Set<String> = [schemaKey, "app", "server", "platforms", "generatedTests", authKey]
+    /// `auth`, `lint` and `$schema`.
+    public static let topLevelKeys: Set<String> = [schemaKey, "app", "server", "platforms", "generatedTests", authKey, lintKey]
 
     /// Unknown top-level keys, as messages.
     public static func unknownTopLevelKeys(in value: JSONValue) -> [String] {

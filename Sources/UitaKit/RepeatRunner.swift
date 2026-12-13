@@ -226,6 +226,14 @@ public struct RepeatRunner: Sendable {
                 flow: flow, number: number, runtime: runtime, outputDirectory: outputDirectory,
                 extraArguments: extraArguments)
         }
+        // Every run exiting as `env` does for a command it can't start means amoo never ran; one such
+        // run among others (amoo replaced mid-repeat) leaves the summary to tell.
+        if outcomes.allSatisfy({ [126, 127].contains($0.exitStatus) }),
+            let error = outcomes.first.flatMap({ UitaError.notFound(amoo, status: $0.exitStatus, option: "--amoo") })
+        {
+            Self.logger.error("amoo didn't start", error: error, context: "feature=repeat")
+            throw error
+        }
         let summary = RepeatSummary(flow: flow, outcomes: outcomes, wallSeconds: Date().timeIntervalSince(started))
         Self.logger.infoPublic("Repeated a flow runs=\(summary.runs) passed=\(summary.passed)")
         return summary

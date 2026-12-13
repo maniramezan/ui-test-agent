@@ -70,7 +70,8 @@ struct Uita: AsyncParsableCommand {
                 Run it from the directory amoo runs in, so relative config paths resolve the same way. \
                 Each flow is also checked with `amoo flow check`; arguments after -- go to every such \
                 call, e.g. -- --var name=value for a variable given only at run time. Exits 1 when \
-                any flow has an error; warnings alone exit 0.
+                any flow has an error; warnings alone exit 0, unless --warnings-as-errors is given or \
+                a config file the flow uses sets "lint": {"warningsAsErrors": true}.
                 """
         )
 
@@ -89,11 +90,31 @@ struct Uita: AsyncParsableCommand {
         @Flag(name: .long, help: "Check a flow before generating a test from it: require a launch, and refuse steps before it that this amoo's generated tests would move after it.")
         var forGeneration = false
 
+        @Flag(name: .long, help: "Report every warning as an error, so it fails lint.")
+        var warningsAsErrors = false
+
         @Flag(name: .long, help: "Print the findings as JSON.")
         var json = false
 
         func run() async throws {
             try await Uita.recorded(Name("lint")) { span in try await lint(into: &span) }
+        }
+
+        /// `path` without its `.` segments and `name/..` pairs, read as text, so a link in it stays a
+        /// link: an install's directory keeps the name an upgrade doesn't change.
+        static func withoutDotSegments(_ path: String) -> String {
+            var parts: [Substring] = []
+            for part in path.split(separator: "/") {
+                switch part {
+                case ".":
+                    continue
+                case "..":
+                    _ = parts.popLast()
+                default:
+                    parts.append(part)
+                }
+            }
+            return "/" + parts.joined(separator: "/")
         }
 
         private func lint(into span: inout Span) async throws {
@@ -105,7 +126,8 @@ struct Uita: AsyncParsableCommand {
             let codegen = forGeneration ? await AmooCapabilities(amoo: amoo).codegen() : AmooCapabilities.Codegen()
             let linter = FlowLinter(
                 endpoints: endpoints, forGeneration: forGeneration, preLaunchStepsSupported: codegen.preLaunchSteps,
-                memberDedupe: codegen.memberDedupe, environment: ProcessInfo.processInfo.environment)
+                memberDedupe: codegen.memberDedupe, warningsAsErrors: warningsAsErrors,
+                environment: ProcessInfo.processInfo.environment)
             var loaded: [String: Flow] = [:]
             for path in flows {
                 loaded[path] = try Flow.load(from: URL(filePath: path)).overriding(with: amooArguments)
@@ -145,6 +167,14 @@ struct Uita: AsyncParsableCommand {
                         print("  \(finding.severity.rawValue) [\(finding.rule)] \(place): \(finding.message)")
                     }
                 }
+            }
+            let executable = Bundle.main.executableURL.map { URL(filePath: Self.withoutDotSegments($0.path)) }
+            let uitaDirectories = [executable, executable?.resolvingSymlinksInPath()].compactMap { $0?.deletingLastPathComponent() }
+            if let hint = AmooFlowCheck.extensionHint(
+                missing: checked.values.map(\.unavailableExtensions), uitaDirectories: uitaDirectories,
+                environment: ProcessInfo.processInfo.environment)
+            {
+                FileHandle.standardError.write(Data((hint + "\n").utf8))
             }
             UitaSpans.lint(flows: flows.count, findings: byFlow.values.flatMap { $0 }, into: &span)
             if byFlow.values.contains(where: { $0.contains { $0.severity == .error } }) {

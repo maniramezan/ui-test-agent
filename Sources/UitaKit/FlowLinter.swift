@@ -52,6 +52,7 @@ public struct FlowLinter: Sendable {
     private let forGeneration: Bool
     private let preLaunchStepsSupported: Bool
     private let memberDedupe: Bool
+    private let warningsAsErrors: Bool
     private let environment: [String: String]
     private let fileExists: @Sendable (String) -> Bool
 
@@ -61,6 +62,7 @@ public struct FlowLinter: Sendable {
         forGeneration: Bool = false,
         preLaunchStepsSupported: Bool = false,
         memberDedupe: Bool = false,
+        warningsAsErrors: Bool = false,
         environment: [String: String] = [:],
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
@@ -69,16 +71,30 @@ public struct FlowLinter: Sendable {
         self.forGeneration = forGeneration
         self.preLaunchStepsSupported = preLaunchStepsSupported
         self.memberDedupe = memberDedupe
+        self.warningsAsErrors = warningsAsErrors
         self.environment = environment
         self.fileExists = fileExists
     }
 
     /// Every finding for one flow file: uita's rules, run on the steps a run takes (with each
-    /// `call` expanded by amoo), and amoo's own check.
+    /// `call` expanded by amoo), and amoo's own check. Each warning is an error when lint was asked
+    /// for that, or when a config file the flow uses sets `lint.warningsAsErrors`.
     /// - Parameters:
     ///   - amoo: `amoo flow check`'s answer for the same file and `--var` arguments.
     ///   - path: the flow's file, which called flows are relative to.
     public func findings(for flow: Flow, at path: String, amoo: AmooFlowCheck.Result) async -> [Finding] {
+        let found = await checked(flow, at: path, amoo: amoo)
+        guard warningsAsErrors || configAsksWarningsAsErrors(flow) else {
+            return found
+        }
+        return found.map { finding in
+            var finding = finding
+            finding.severity = .error
+            return finding
+        }
+    }
+
+    private func checked(_ flow: Flow, at path: String, amoo: AmooFlowCheck.Result) async -> [Finding] {
         var target = flow
         if !flow.callSteps.isEmpty {
             guard let expanded = amoo.expanding(flow, at: path) else {
@@ -351,6 +367,17 @@ public struct FlowLinter: Sendable {
     private func moqConfig(_ flow: Flow) -> AppConfig? {
         guard let url = configFile(.moq, flow: flow)?.url else { return nil }
         return try? AppConfig.load(from: url)
+    }
+
+    /// Whether a config file the flow uses, through moq's lookup or auth's, sets
+    /// `lint.warningsAsErrors`.
+    private func configAsksWarningsAsErrors(_ flow: Flow) -> Bool {
+        PerAppConfig.Source.allCases.contains { source in
+            guard let url = configFile(source, flow: flow)?.url, let lint = try? LintConfig.load(from: url) else {
+                return false
+            }
+            return lint.warningsAsErrors == true
+        }
     }
 
     private func authConfig(_ flow: Flow) -> AuthConfig? {

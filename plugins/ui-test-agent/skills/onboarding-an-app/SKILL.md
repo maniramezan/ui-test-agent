@@ -99,6 +99,8 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
   (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session;
   `timeouts`, a recorded `timeout_ms` to the harness's timeout constant, seconds in Swift and
   milliseconds in Kotlin) and `auth.generatedTests` (a call to the app's own helper per `auth.*` step).
+- Optional, when the team wants no lint warning left standing: `"lint": {"warningsAsErrors": true}`.
+  `uita lint` then reports every warning about the flows that use this file as an error.
 
 The auth launch template `{{baseURL}}` reaches the Mac through `10.0.2.2` on an Android emulator
 in both flows and generated tests. Leave the auth config's own URL on loopback.

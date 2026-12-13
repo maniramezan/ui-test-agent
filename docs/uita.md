@@ -10,11 +10,24 @@ the same commit.
 `uita config schema` prints the per-app config's JSON Schema ([per-app config](app-config.md)), and `uita
 telemetry` shows, turns on or off, and deletes the usage records ([telemetry](telemetry.md)).
 
+uita starts `amoo` and `moq-author` through `/usr/bin/env`. When one isn't found (exit 127, and uita
+finds no such file either, as a path or on `PATH`) or can't run (exit 126, a file that isn't
+executable), `lint`, `coverage`, `repeat` and `faults` stop with an error that says so and names the
+option that takes its path (`--amoo <path>`, `--moq-author <path>`). `repeat` and `faults` stop so
+only when every run, or every baseline run, exited that way, instead of counting failed runs; a
+wrapper script that exits 127 itself gets the plain exit status.
+
 ## lint
 
-`uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--for-generation] [--json]
-[-- <amoo flow check arguments>]` checks flows without a device. Errors exit 1; warnings don't. Run it
-from the directory amoo runs in. Both `device_launch_app` and `start_session` count as launches.
+`uita lint <flow>… [--bundle <bundle.moqproj>] [--moq-author <command>] [--amoo <command>] [--for-generation]
+[--warnings-as-errors] [--json] [-- <amoo flow check arguments>]` checks flows without a device. Errors
+exit 1; warnings don't. Run it from the directory amoo runs in. Both `device_launch_app` and
+`start_session` count as launches.
+
+`--warnings-as-errors` reports every warning, uita's and amoo's, as an error, so it fails lint. A
+config file the flow uses (its `moq_config` or `auth_config` lookup) can ask for the same with
+`"lint": {"warningsAsErrors": true}` ([per-app config](app-config.md)); the flag applies to every
+flow, the key to the flows that use that file, and `false` in the file doesn't undo the flag.
 
 Before generating a native test, add `--for-generation`: it adds the errors `missing-launch`,
 `mark-local` and `pre-launch-step` and the warning `since-across-relaunch`, and makes
@@ -61,33 +74,39 @@ whether amoo can compile each step, `amoo generate test` decides.
   "Generated tests"). For a flow called twice without the capability, pass the mark's name through a
   variable of the call. The extension sees one step at a time, so only lint sees the clash.
 - `since-across-relaunch` (warning, `--for-generation` only, flows whose `platform` is `android`): a
-  `moq.assert_request` that expects requests (no `times`, a `times` of 1 or more, or one known only at
-  run time) counts from a mark set before a relaunch. A relaunch is a `device_terminate_app` after the
-  first launch, then a `device_launch_app` or `start_session`, both of the first launch's app (an
-  `app_id` known only at run time counts as it), with any steps between; a mark between them is before
-  it. A generated Android test runs inside the app's process, so its relaunch keeps the process, while
-  `amoo flow` starts a new one: a request the app sends once per process isn't sent again, and the
-  check can find fewer requests in the test than in the run. Lint doesn't read the app's code, so it
-  can't tell which requests those are, hence a warning. The message gives the fix for each case: a
-  request sent before the relaunch is checked before it; one a later action sends is counted from a
-  mark after the relaunch; one every Activity start sends still passes, and the warning stays with
-  that reason; one only a cold start sends can't be checked in a generated Android test. Checks
-  expecting no request, `assert_no_rejected_requests`, `assert_all_requests_carry_session`, a `since`
-  in seconds and checks without `since` aren't flagged; `amoo generate test` warns about Android
-  relaunches from amoo `9cd33b7`, and names the extension steps after them. The rule reads no
-  argument of a relaunch's steps but `app_id`, so a relaunch that switches configuration counts, and
-  nothing that quiets amoo's warning quiets this one.
+  `moq.assert_request` that expects requests (no `times`, a `times` of 1 or more, or one known only
+  at run time) counts from a mark set before a relaunch. A relaunch is a `device_terminate_app`
+  after the first launch, then a `device_launch_app` or `start_session`, both of the first launch's
+  app (an `app_id` known only at run time counts as it), with any steps between; a mark between them
+  is before it. A generated Android test runs inside the app's process, so its relaunch keeps the
+  process, while `amoo flow` starts a new one: a request the app sends once per process isn't sent
+  again, and the check can find fewer requests in the test than in the run. Lint doesn't read the
+  app's code, so it can't tell which requests those are, hence a warning. The message gives the fix
+  for each case: a request sent before the relaunch is checked before it; one a later action sends
+  is counted from a mark after the relaunch; one every Activity start sends still passes, and the
+  warning stays with that reason (unless warnings count as errors); one only a cold start sends
+  can't be checked in a generated Android test. Checks expecting no request,
+  `assert_no_rejected_requests`, `assert_all_requests_carry_session`, a `since` in seconds and
+  checks without `since` aren't flagged; `amoo generate test` warns about Android relaunches from
+  amoo `9cd33b7`, and names the extension steps after them. The rule reads no argument of a
+  relaunch's steps but `app_id`, so a relaunch that switches configuration counts, and nothing that
+  quiets amoo's warning quiets this one.
 - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
   `moq-author endpoint list`; the message gives the closest key.
 - `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.
-- `amoo-check`: whatever `amoo flow check --json` finds: unknown top-level and
-  step keys, unknown tools, arguments a tool doesn't take and values it would refuse, undefined
-  `${name}`s, and steps an extension's `describe` doesn't list. amoo's own severity is kept (an
-  undefined variable in a flow with an extension is a warning), and each message ends with amoo's
-  code in parentheses. Give lint the amoo that runs the flows, with `AMOO_EXTENSION_PATH` set as
-  for a run; an amoo without `flow check` fails lint. Arguments after `--` go to every `flow check`
-  call: a `${name}` given only with `--var` at run time takes the same `-- --var name=value`, or
-  a default in `vars`. An argument `flow check` doesn't take fails lint.
+- `amoo-check`: whatever `amoo flow check --json` finds: unknown top-level and step keys, unknown
+  tools, arguments a tool doesn't take and values it would refuse, undefined `${name}`s, and steps
+  an extension's `describe` doesn't list. amoo's own severity is kept (an undefined variable in a
+  flow with an extension is a warning), and each message ends with amoo's code in parentheses. Give
+  lint the amoo that runs the flows, with `AMOO_EXTENSION_PATH` set as for a run; an amoo without
+  `flow check` fails lint. When amoo can't start `amoo-ext-moq` or `amoo-ext-auth`
+  (`extension_unavailable`, an error in each flow that uses it) and uita finds no such executable in
+  `AMOO_EXTENSION_PATH` or on `PATH` either, lint also prints one hint on stderr for the whole run,
+  naming `AMOO_EXTENSION_PATH`, and the directory uita runs from when the missing extensions are
+  there, as in a build or an install of this repo. An extension uita finds, whose `describe` failed,
+  is left to amoo's message. Arguments after `--` go to every `flow check` call: a
+  `${name}` given only with `--var` at run time takes the same `-- --var name=value`, or a default
+  in `vars`. An argument `flow check` doesn't take fails lint.
 - `unknown-argument`: a `moq.*` or `auth.*` step passes an argument it doesn't take, which the
   extension finds only when the step runs and amoo can't see. Checked against `StepCatalog` in
   `ExtensionKit`; a step that passes its catalog entry to `StepArguments` trips an assertion in

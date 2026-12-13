@@ -3,7 +3,8 @@ import ExtensionKit
 import Foundation
 import MoqBridge
 
-/// The per-app config file as one document: the moq sections, the `auth` section and `$schema`.
+/// The per-app config file as one document: the moq sections, the `auth` and `lint` sections and
+/// `$schema`.
 public enum AppConfigDocument {
     /// Where the published schema lives in this repo.
     public static let schemaPath = "schemas/app-config.schema.json"
@@ -18,9 +19,10 @@ public enum AppConfigDocument {
             [ConfigSchema.Property(PerAppConfig.schemaKey, .string("The JSON Schema this file follows, for editors."))]
             + moq.map { ConfigSchema.Property($0.name, $0.schema) }
             + [ConfigSchema.Property(PerAppConfig.authKey, AuthConfig.configSchema)]
+            + [ConfigSchema.Property(PerAppConfig.lintKey, LintConfig.configSchema)]
         return .object(
             properties,
-            "One app's per-app config for ui-test-agent's extensions. amoo-ext-moq needs app, server and platforms; amoo-ext-auth needs auth."
+            "One app's per-app config for ui-test-agent's extensions and uita. amoo-ext-moq needs app, server and platforms; amoo-ext-auth needs auth; uita lint reads lint."
         )
     }
 
@@ -64,6 +66,16 @@ public enum AppConfigDocument {
                 }
             } catch {
                 problems.append(error.localizedDescription)
+            }
+        }
+        if members[PerAppConfig.lintKey] != nil {
+            do {
+                _ = try LintConfig.load(from: url)
+            } catch DecodingError.typeMismatch(_, let context) {
+                let path = context.codingPath.map(\.stringValue).joined(separator: ".")
+                problems.append(path == PerAppConfig.lintKey ? "lint must be an object" : "\(path) must be true or false")
+            } catch {
+                problems.append("lint: \(error.localizedDescription)")
             }
         }
         if members[PerAppConfig.authKey] != nil {

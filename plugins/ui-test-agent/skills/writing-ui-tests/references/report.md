@@ -73,7 +73,8 @@ the lint and repeat counts with the saved `uita lint --for-generation --json` an
   runs that happened: a skipped or unselected test doesn't count.
 - `blocked` when the run couldn't go on, with `blocked_by` saying why:
   - a missing input field, or a tool missing at the preflight;
-  - a lint error you couldn't fix, before any device run;
+  - a lint error you couldn't fix, a warning included when the app's config makes warnings errors,
+    whether before any device run or at generation;
   - a requested device with no result, fewer than two devices, or a required accessibility check
     that can't run: a finding says what is missing. A repeat or test that failed makes it `failed`
     instead.

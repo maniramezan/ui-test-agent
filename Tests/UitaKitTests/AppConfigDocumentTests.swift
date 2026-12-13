@@ -23,9 +23,39 @@ struct AppConfigDocumentTests {
         #expect(file == AppConfigDocument.jsonSchema, "Regenerate it with: uita config schema > \(AppConfigDocument.schemaPath)")
     }
 
-    @Test("The top-level keys both extensions accept are the moq keys, auth and $schema")
+    @Test("The top-level keys both extensions accept are the moq keys, auth, lint and $schema")
     func topLevelKeys() {
-        #expect(PerAppConfig.topLevelKeys == Set(AppConfig.sectionKeys + [PerAppConfig.authKey, PerAppConfig.schemaKey]))
+        #expect(
+            PerAppConfig.topLevelKeys
+                == Set(AppConfig.sectionKeys + [PerAppConfig.authKey, PerAppConfig.lintKey, PerAppConfig.schemaKey]))
+    }
+
+    @Test("Both extensions accept a lint section, and uita checks its keys and values")
+    func lintSection() throws {
+        let example = try String(contentsOf: Self.root.appending(path: "examples/moq.json"), encoding: .utf8)
+        func with(_ lint: String) throws -> URL {
+            try write(example.replacingOccurrences(of: #""app": "sample","#, with: #""app": "sample", "lint": \#(lint),"#))
+        }
+        let on = try with(#"{"warningsAsErrors": true}"#)
+        let misspelt = try with(#"{"warningsAsError": true}"#)
+        let wrongType = try with(#"{"warningsAsErrors": "yes"}"#)
+        let notObject = try with("true")
+        defer {
+            for url in [on, misspelt, wrongType, notObject] {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        #expect(AppConfigDocument.problems(at: on) == [])
+        _ = try AppConfig.load(from: on)
+        _ = try AuthConfig.load(from: on)
+        #expect(try LintConfig.load(from: on) == LintConfig(warningsAsErrors: true))
+        #expect(try LintConfig.load(from: Self.root.appending(path: "examples/moq.json")) == nil)
+
+        let problems = AppConfigDocument.problems(at: misspelt)
+        #expect(problems.count == 1)
+        #expect(problems.first?.hasPrefix("unknown key lint.warningsAsError; expected one of warningsAsErrors") == true)
+        #expect(AppConfigDocument.problems(at: wrongType) == ["lint.warningsAsErrors must be true or false"])
+        #expect(AppConfigDocument.problems(at: notObject).contains("lint must be an object"))
     }
 
     @Test("The example's config has no problems")

@@ -362,6 +362,45 @@ struct FlowLinterTests {
         #expect(findings.filter { $0.rule == "since-across-relaunch" }.map(\.step) == [6])
     }
 
+    @Test("Warnings, uita's and amoo's, become errors with --warnings-as-errors or when a config the flow uses asks")
+    func warningsAsErrors() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "uita-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data(#"{"lint": {"warningsAsErrors": true}}"#.utf8).write(to: directory.appending(path: "strict.json"))
+        try Data(#"{"lint": {"warningsAsErrors": false}}"#.utf8).write(to: directory.appending(path: "lenient.json"))
+        func flow(config: String?, auth: String? = nil) -> Flow {
+            var vars: [String: String] = [:]
+            vars["moq_config"] = config
+            vars["auth_config"] = auth
+            return Flow(
+                platform: "ios", terminateAppAtEnd: true, extensions: ["moq"],
+                vars: vars,
+                steps: [
+                    .init(tool: "device_launch_app", arguments: ["app_id": .string("com.example.app")]),
+                    .init(tool: "moq.assert_session_reached"),
+                    .init(tool: "tap_element", arguments: ["id": .string("save")]),
+                ])
+        }
+        let amoo = AmooFlowCheck.Result(findings: [Finding(rule: "amoo-check", severity: .warning, step: 3, message: "m")])
+        func severities(_ flow: Flow, flag: Bool = false, environment: [String: String] = [:]) async -> [String: Finding.Severity] {
+            let linter = FlowLinter(workingDirectory: directory, warningsAsErrors: flag, environment: environment)
+            let findings = await linter.findings(for: flow, at: directory.appending(path: "flow.amoo.json").path, amoo: amoo)
+            let compared = findings.filter { ["tap-outcome", "amoo-check"].contains($0.rule) }
+            return Dictionary(compared.map { ($0.rule, $0.severity) }, uniquingKeysWith: { first, _ in first })
+        }
+        #expect(await severities(flow(config: nil)) == ["tap-outcome": .warning, "amoo-check": .warning])
+        #expect(await severities(flow(config: "lenient.json")) == ["tap-outcome": .warning, "amoo-check": .warning])
+        #expect(await severities(flow(config: nil), flag: true) == ["tap-outcome": .error, "amoo-check": .error])
+        #expect(await severities(flow(config: "strict.json")) == ["tap-outcome": .error, "amoo-check": .error])
+        #expect(await severities(flow(config: "lenient.json"), flag: true) == ["tap-outcome": .error, "amoo-check": .error])
+        #expect(
+            await severities(flow(config: "lenient.json", auth: "strict.json")) == ["tap-outcome": .error, "amoo-check": .error],
+            "any config file the flow uses can ask")
+        let fallback = ["AMOO_EXT_MOQ_CONFIG": directory.appending(path: "strict.json").path]
+        #expect(await severities(flow(config: nil), environment: fallback) == ["tap-outcome": .error, "amoo-check": .error])
+    }
+
     @Test("Codegen capabilities are read from amoo capabilities, and are off when amoo can't say")
     func codegenCapabilities() async {
         typealias Codegen = AmooCapabilities.Codegen
@@ -626,8 +665,8 @@ struct FlowLinterTests {
         await #expect(throws: UitaError.unexpectedOutput(tool: "amoo", command: "flow check")) {
             _ = try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "garbled")
         }
-        await #expect(throws: UitaError.toolFailed(tool: "amoo", reason: "not found or not runnable (exit 127)")) {
-            _ = try await AmooFlowCheck(runner: FlowCheckStub()).findings(forFlowAt: "missing-amoo")
+        await #expect(throws: UitaError.toolFailed(tool: "/nonexistent/amoo", reason: "not found (exit 127). Put it on PATH, or give its path with --amoo <path>")) {
+            _ = try await AmooFlowCheck(runner: FlowCheckStub(), amoo: "/nonexistent/amoo").findings(forFlowAt: "missing-amoo")
         }
     }
 

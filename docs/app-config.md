@@ -2,7 +2,7 @@
 
 A JSON file kept in the app's repo (`examples/moq.json` shows the format), read by both extensions and by
 `uita lint`. Code: `Sources/MoqBridge/AppConfig.swift`, `Sources/AuthBridge/AuthConfig.swift`, their
-`+Schema.swift` files, and `ConfigSchema` in `Sources/ExtensionKit`.
+`+Schema.swift` files, `Sources/UitaKit/LintConfig.swift`, and `ConfigSchema` in `Sources/ExtensionKit`.
 
 Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in the same commit.
 
@@ -14,6 +14,8 @@ Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in 
   `{{baseURL}}` (built from `appHost`, e.g. `10.0.2.2` on an Android emulator) and `{{sessionId}}`.
 - `generatedTests`: who owns the session in generated tests ([amoo-ext-moq](moq-extension.md)).
 - `auth`: the provider and its accounts or routes ([amoo-ext-auth](auth-extension.md)).
+- `lint`: `warningsAsErrors`, which makes `uita lint` report every warning about the flows that use
+  this file as an error ([uita](uita.md), "lint").
 
 `schemas/app-config.schema.json` describes every key. Add fields with the steps that use them.
 
@@ -24,7 +26,8 @@ Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in 
   `AMOO_EXT_AUTH_CONFIG`. An environment fallback applies only to an active extension. Relative
   paths start at the working directory.
 - Unknown keys are refused when a config loads, at any depth: `amoo-ext-moq` checks the top level and its
-  sections, `amoo-ext-auth` the top level and `auth`, so a misspelt key can't leave a default in force. Each
+  sections, `amoo-ext-auth` the top level and `auth`, and `uita lint` the whole file, `lint` included,
+  so a misspelt key can't leave a default in force. Each
   type describes its keys in `ConfigSchema` (`ExtensionKit`) through an exhaustive switch over its
   `CodingKeys`, so a key without a description doesn't compile. `$schema` is allowed at the top.
 - `uita config schema` prints the JSON Schema those descriptions make; it is checked in as

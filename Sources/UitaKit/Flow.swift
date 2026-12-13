@@ -263,6 +263,52 @@ public enum UitaError: Error, Equatable, LocalizedError {
     }
 }
 
+/// Where `/usr/bin/env`, which starts every tool uita runs, would find a command.
+public enum ToolLocation: Sendable, Equatable {
+    case executable
+    case notExecutable
+    case missing
+
+    /// `tool` as a path when it has a `/`, else the first executable file of that name in a `PATH`
+    /// directory, or failing that, the first file of that name.
+    public static func find(_ tool: String, environment: [String: String] = ProcessInfo.processInfo.environment) -> ToolLocation {
+        guard !tool.isEmpty else {
+            return .missing
+        }
+        let fileManager = FileManager.default
+        let candidates = tool.contains("/")
+            ? [tool]
+            : (environment["PATH"] ?? "").split(separator: ":").map { URL(filePath: String($0)).appending(path: tool).path }
+        let files = candidates.filter { path in
+            var isDirectory: ObjCBool = false
+            return fileManager.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
+        }
+        if files.contains(where: { fileManager.isExecutableFile(atPath: $0) }) {
+            return .executable
+        }
+        return files.isEmpty ? .missing : .notExecutable
+    }
+}
+
+extension UitaError {
+    /// `tool` wasn't found or can't run, naming `option`, which takes its path; nil otherwise. `env`
+    /// exits 127 when it finds no such command and 126 when it can't run the one it found, but a
+    /// wrapper script exits 127 too when its own command is missing, so the tool is looked up first.
+    public static func notFound(
+        _ tool: String, status: Int32, option: String,
+        locate: (String) -> ToolLocation = { ToolLocation.find($0) }
+    ) -> UitaError? {
+        switch status {
+        case 127 where locate(tool) == .missing:
+            .toolFailed(tool: tool, reason: "not found (exit 127). Put it on PATH, or give its path with \(option) <path>")
+        case 126 where locate(tool) == .notExecutable:
+            .toolFailed(tool: tool, reason: "found but can't be run (exit 126). Make it executable, or give another path with \(option) <path>")
+        default:
+            nil
+        }
+    }
+}
+
 extension UitaError: TelemetryClassified {
     public var telemetryName: Name {
         switch self {

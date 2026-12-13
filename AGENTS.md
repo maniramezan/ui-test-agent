@@ -58,7 +58,7 @@ about one, read its spec in full.
    Tests: `Tests/AuthBridgeTests`.
 3. **Per-app config**: one JSON file in the app's repo that both extensions and `uita lint` read. Spec:
    [docs/app-config.md](docs/app-config.md). Code: `ConfigSchema` in `Sources/ExtensionKit`, the
-   `+Schema.swift` files. Schema: `schemas/app-config.schema.json`. Tests:
+   `+Schema.swift` files, `Sources/UitaKit/LintConfig.swift`. Schema: `schemas/app-config.schema.json`. Tests:
    `Tests/UitaKitTests/AppConfigDocumentTests.swift`, `Tests/MoqBridgeTests/AppConfigTests.swift`.
 4. **The plugin and skills**: three Agent Skills hold all of the agent's behaviour, with a manifest per
    harness and a thin Claude Code subagent. Spec: [docs/plugin-and-skills.md](docs/plugin-and-skills.md).

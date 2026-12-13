@@ -1,7 +1,7 @@
 {
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties" : false,
-  "description" : "One app's per-app config for ui-test-agent's extensions. amoo-ext-moq needs app, server and platforms; amoo-ext-auth needs auth.",
+  "description" : "One app's per-app config for ui-test-agent's extensions and uita. amoo-ext-moq needs app, server and platforms; amoo-ext-auth needs auth; uita lint reads lint.",
   "properties" : {
     "$schema" : {
       "description" : "The JSON Schema this file follows, for editors.",
@@ -187,6 +187,17 @@
         "type" : "object"
       },
       "description" : "Per platform (ios, android): who owns the moqserver session in tests amoo generates. Absent: the generated test owns it.",
+      "type" : "object"
+    },
+    "lint" : {
+      "additionalProperties" : false,
+      "description" : "How uita lint treats this app's flows.",
+      "properties" : {
+        "warningsAsErrors" : {
+          "description" : "Report every warning about this app's flows as an error, so it fails uita lint.",
+          "type" : "boolean"
+        }
+      },
       "type" : "object"
     },
     "platforms" : {

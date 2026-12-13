@@ -112,8 +112,8 @@ public struct BundleEndpoints: Sendable {
     public func keys(ofBundleAt path: String) async throws -> Set<String> {
         let result = try await runner.run(moqAuthor, ["endpoint", "list", "--project", path], output: nil)
         guard result.status == 0 else {
-            throw UitaError.toolFailed(
-                tool: moqAuthor, reason: "endpoint list exited \(result.status) for \(path)")
+            throw UitaError.notFound(moqAuthor, status: result.status, option: "--moq-author")
+                ?? .toolFailed(tool: moqAuthor, reason: "endpoint list exited \(result.status) for \(path)")
         }
         do {
             let listing = try JSONDecoder().decode(Listing.self, from: result.output)
@@ -144,6 +144,8 @@ public struct AmooFlowCheck: Sendable {
             let code: String
             let step: Int?
             let message: String
+            /// The extension an `extension_unavailable` finding is about.
+            let key: String?
         }
 
         /// The flow as a run sees it, every `call` replaced by the called flow's steps (amoo
@@ -191,23 +193,27 @@ public struct AmooFlowCheck: Sendable {
         public var expandedExtensions: [String]?
         /// For each of `expandedSteps`, whether a called flow brought it in.
         public var fromCall: [Bool]
+        /// The extensions amoo couldn't find (`moq`, `auth`), from its `extension_unavailable` findings.
+        public var unavailableExtensions: [String]
 
         public init(
             findings: [Finding], expandedSteps: [Flow.Step]? = nil, calledFlows: [String] = [],
-            expandedExtensions: [String]? = nil, fromCall: [Bool]? = nil
+            expandedExtensions: [String]? = nil, fromCall: [Bool]? = nil, unavailableExtensions: [String] = []
         ) {
             self.findings = findings
             self.expandedSteps = expandedSteps
             self.calledFlows = calledFlows
             self.expandedExtensions = expandedExtensions
             self.fromCall = fromCall ?? Array(repeating: false, count: expandedSteps?.count ?? 0)
+            self.unavailableExtensions = unavailableExtensions
         }
 
         /// These findings with `other`'s expansion, e.g. one amoo printed without `--var`.
         public func withExpansion(of other: Result) -> Result {
             Result(
                 findings: findings, expandedSteps: other.expandedSteps, calledFlows: other.calledFlows,
-                expandedExtensions: other.expandedExtensions, fromCall: other.fromCall)
+                expandedExtensions: other.expandedExtensions, fromCall: other.fromCall,
+                unavailableExtensions: unavailableExtensions)
         }
 
         /// `flow` as a run sees it: amoo's expanded steps and the extensions the run starts. An
@@ -296,16 +302,10 @@ public struct AmooFlowCheck: Sendable {
             amoo, ["flow", "check", URL(filePath: path).standardizedFileURL.path, "--json"] + extraArguments,
             output: nil)
         guard result.status == 0 || result.status == 1 else {
-            let reason: String
-            switch result.status {
-            case 126, 127:
-                reason = "not found or not runnable (exit \(result.status))"
-            case 64:
-                reason = "flow check refused its arguments (exit 64): an amoo without `flow check` (it needs 7978ba4 or later), or an argument after -- that flow check doesn't take"
-            default:
-                reason = "flow check exited \(result.status) without a report"
-            }
-            let error = UitaError.toolFailed(tool: amoo, reason: reason)
+            let reason = result.status == 64
+                ? "flow check refused its arguments (exit 64): an amoo without `flow check` (it needs 7978ba4 or later), or an argument after -- that flow check doesn't take"
+                : "flow check exited \(result.status) without a report"
+            let error = UitaError.notFound(amoo, status: result.status, option: "--amoo") ?? .toolFailed(tool: amoo, reason: reason)
             Self.logger.error("amoo flow check could not run", error: error, context: "status=\(result.status)")
             throw error
         }
@@ -325,6 +325,55 @@ public struct AmooFlowCheck: Sendable {
             findings: findings, expandedSteps: report.expanded?.steps.map(\.step),
             calledFlows: report.expanded?.groups?.map(\.flow) ?? [],
             expandedExtensions: report.expanded?.extensions,
-            fromCall: report.expanded?.steps.map { $0.group != nil })
+            fromCall: report.expanded?.steps.map { $0.group != nil },
+            unavailableExtensions: report.findings.compactMap { $0.code == "extension_unavailable" ? $0.key : nil })
+    }
+
+    /// This repo's extensions, the only ones the hint can say where to find.
+    static let ownExtensions: Set<String> = ["moq", "auth"]
+
+    /// One line for a lint run in which amoo couldn't start one of this repo's extensions, however
+    /// many flows it hit, or nil. amoo reports `extension_unavailable` for an extension it can't
+    /// find and for one whose `describe` fails, so an extension uita finds itself, in
+    /// `AMOO_EXTENSION_PATH` or on `PATH`, gets no hint: amoo's own message says what went wrong.
+    /// - Parameters:
+    ///   - missing: for each flow, the extensions amoo couldn't start.
+    ///   - uitaDirectories: where the running uita is, as called and with links resolved; the first
+    ///     that holds every missing extension, as a build or an install of this repo does, is named.
+    public static func extensionHint(
+        missing: [[String]], uitaDirectories: [URL], environment: [String: String],
+        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) -> String? {
+        // amoo expands a leading ~ in each entry, so the lookup does too.
+        let searched = ["AMOO_EXTENSION_PATH", "PATH"].flatMap { (environment[$0] ?? "").split(separator: ":") }
+            .map { (String($0) as NSString).expandingTildeInPath }
+        let absent = Set(missing.joined()).intersection(ownExtensions).filter { key in
+            !searched.contains { isExecutable(URL(filePath: $0).appending(path: "amoo-ext-\(key)").path) }
+        }
+        guard !absent.isEmpty else {
+            return nil
+        }
+        let names = absent.sorted().map { "amoo-ext-\($0)" }
+        let flows = missing.count { !absent.isDisjoint(with: $0) }
+        let (subject, object) = names.count == 1 ? ("It is", "it") : ("They are", "them")
+        let found = "hint: amoo couldn't find \(names.joined(separator: " or ")) for \(flows) flow\(flows == 1 ? "" : "s"): "
+            + "\(subject.lowercased()) in no AMOO_EXTENSION_PATH or PATH directory."
+        let beside = uitaDirectories.first { directory in
+            names.allSatisfy { isExecutable(directory.appending(path: $0).path) }
+        }
+        if let beside {
+            return found + " \(subject) next to uita: set AMOO_EXTENSION_PATH=\(Self.shellQuoted(beside.path)), as for a run."
+        }
+        return found + " Set AMOO_EXTENSION_PATH to the directory that holds \(object) (ui-test-agent's .build/debug for a build from source), as for a run, or put \(object) on PATH."
+    }
+
+    /// `text` as a shell reads it back: as it is when it has nothing a shell treats specially, else
+    /// in single quotes.
+    static func shellQuoted(_ text: String) -> String {
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._+-")
+        guard !text.isEmpty, text.unicodeScalars.allSatisfy({ plain.contains($0) }) else {
+            return "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+        }
+        return text
     }
 }

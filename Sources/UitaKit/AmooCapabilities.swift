@@ -54,7 +54,9 @@ public struct AmooCapabilities: Sendable {
             let result = try await runner.run(amoo, ["capabilities"], output: nil)
             guard result.status == 0 else {
                 Self.logger.error(
-                    "amoo capabilities failed", error: UitaError.toolFailed(tool: amoo, reason: "exited \(result.status)"),
+                    "amoo capabilities failed",
+                    error: UitaError.notFound(amoo, status: result.status, option: "--amoo")
+                        ?? .toolFailed(tool: amoo, reason: "exited \(result.status)"),
                     context: "feature=lint action=capabilities")
                 return Codegen()
             }

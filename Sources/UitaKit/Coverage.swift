@@ -109,7 +109,8 @@ public struct BundleVariants: Sendable {
     private func read<Output: Decodable>(_ arguments: [String], command: String, bundle: String) async throws -> Output {
         let result = try await runner.run(moqAuthor, arguments, output: nil)
         guard result.status == 0 else {
-            let error = UitaError.toolFailed(tool: moqAuthor, reason: "\(command) exited \(result.status) for \(bundle)")
+            let error = UitaError.notFound(moqAuthor, status: result.status, option: "--moq-author")
+                ?? .toolFailed(tool: moqAuthor, reason: "\(command) exited \(result.status) for \(bundle)")
             Self.logger.error("moq-author failed", error: error, context: "command=\(command) status=\(result.status)")
             throw error
         }
