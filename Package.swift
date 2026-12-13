@@ -13,7 +13,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", exact: "1.8.2"),
-        .package(url: "https://github.com/maniramezan/SwiftCommons", exact: "0.20.0", traits: []),
+        .package(url: "https://github.com/maniramezan/SwiftCommons", exact: "0.21.0", traits: []),
     ],
     targets: [
         .target(name: "ExtensionKit"),
