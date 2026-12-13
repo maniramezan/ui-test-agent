@@ -1,8 +1,9 @@
 # The report
 
-What one run of one case returns to its caller: one JSON object and nothing around it. The
-skill's `assets/report.schema.json` is the same contract as a JSON Schema. Every key is always
-there, with `null` (or `[]` for a list) where it doesn't apply.
+What one run of one case returns to its caller: one JSON object and nothing around it, not even a
+code fence: the first character is `{` and the last is `}`. The skill's `assets/report.schema.json`
+is the same contract as a JSON Schema. Every key is always there, with `null` (or `[]` for a list)
+where it doesn't apply.
 
 ```json
 {
@@ -46,10 +47,12 @@ there, with `null` (or `[]` for a list) where it doesn't apply.
   `amoo doctor --json`; `ui_test_agent` is the commit of the ui-test-agent checkout the tools were
   built from, when the run can see it (`git rev-parse --short HEAD` there), else what
   `uita --version` prints; `moqserver`, for a mocked case, is the `commit` (else `version`)
-  moqserver's `GET /_admin/version` answers, or the pin the app's repo names. `null` when a tool
-  gives none, and `moqserver` is `null` on the real backend.
+  moqserver's `GET /_admin/version` answers, never the client pin in the app's project. `null`
+  when a tool gives none, as a moqserver built from source does, and `moqserver` is `null` on the
+  real backend.
 - `flow`: the flow's path in the app's repo; `null` when none was written.
-- `bundle_changes`: the mock bundle's files that changed, from `git status` in the app's repo.
+- `bundle_changes`: the mock bundle's files that changed, from `git status` in the app's repo. A
+  caller whose moqserver serves that bundle reloads or restarts it before running the test itself.
 - `lint`: the error and warning counts from the final flow's last `uita lint --json`: the
   `--for-generation` run, or the plain one when the run stopped before generation; `null` if lint
   never ran.
@@ -93,7 +96,9 @@ the lint and repeat counts with the saved `uita lint --for-generation --json` an
   - on Android, a request check after a relaunch that only the app's once-per-process work can
     satisfy, or might (`since-across-relaunch`, or a check after a relaunch that amoo warns about):
     `generated_test` is `null`, `blocked_by` names the check, and a `flow` finding says it needs a
-    new process, which a generated Android test can't start.
+    new process, which a generated Android test can't start;
+  - a generated iOS test that selects no test because the app's tracked Xcode project doesn't list
+    its file: `blocked_by` names the file the project must add.
 - `failed` otherwise: `uita repeat` or the generated test failed. The repeat's grouped failures
   and the test's failures are findings.
 

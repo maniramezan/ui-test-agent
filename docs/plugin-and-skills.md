@@ -32,9 +32,11 @@ way. A skill is installed without this repo, so it restates what a run needs and
   the hand edits a reviewer would ask for, by category. Its "Running a case for a caller" section applies when a
   caller hands over one case (the fields of `examples/cases/<case>.md`), an app repo, a platform, a backend, a
   device hint and an output directory: preflight (an amoo older than the minimum blocks the run with a request to
-  upgrade it), ask nothing (an app without its per-app config is `blocked`, onboarding first), write only flows,
-  generated tests, the mock bundle and the output directory (never app source, amoo's test context or the per-app
-  config), and end with only the JSON report. If a case requires an extension step before launch
+  upgrade it), ask nothing (an app without its per-app config is `blocked`, onboarding first), use the moqserver
+  on the config's port (serving its own only for a bundle it changed), write only flows, generated tests, the mock
+  bundle, a git-ignored Xcode project regenerated from its spec and the output directory (never app source, amoo's
+  test context or the per-app config), and end with only the JSON report. If a case requires an extension step
+  before launch
   and generation would change that order (an amoo without `codegen.pre_launch_steps`), keep the flow
   and report generation blocked, asking for amoo to be upgraded.
   Use `uita lint --for-generation` before generation. Check accessibility expectations against
@@ -52,6 +54,8 @@ way. A skill is installed without this repo, so it restates what a run needs and
     verdict, counts, hand edits and evidence levels with Python 3's standard library. Give it
     `--lint` and `--repeat` with the respective JSON outputs when those commands ran. It compares
     the summaries for the reported flow. The caller still verifies the native device results.
+    A caller reloads or restarts its moqserver when `bundle_changes` isn't empty, since the generated test
+    falls back to the config's port.
     An `amoo` item plus `versions` is a complete codegen report. Whoever forwards it makes
     the generic copy. `references/reporting-a-tool-gap.md` is the item format for a gap
     sent on to a tool's owner, with evidence levels and retractions.
