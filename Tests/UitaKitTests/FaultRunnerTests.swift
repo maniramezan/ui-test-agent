@@ -33,6 +33,9 @@ actor FaultStubAmoo: CommandRunner {
         let failed = fails ? #", {"number": 4, "name": "Count", "tool": "assert_visible", "status": "failed", "result": {"failure_kind": "assertion_mismatch"}}"# : ""
         let report = #"{"elapsed_ms": 1200, "steps": [{"number": 1, "tool": "device_launch_app", "status": "passed"}\#(failed)]}"#
         try Data(report.utf8).write(to: URL(filePath: arguments[index + 1]).appending(path: "report.json"))
+        // A run takes a moment, as a real one does, so every worker gets a share: an instant answer
+        // lets one worker take every run before the others start.
+        try await Task.sleep(for: .milliseconds(20))
         return CommandResult(status: fails ? 1 : 0, output: Data())
     }
 }
