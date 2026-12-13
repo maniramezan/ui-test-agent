@@ -115,6 +115,9 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   moves nothing. iOS refuses such a start before sending anything (`failure_kind`
   `start_covered`) and gives the largest clear fraction as `suggested_distance_fraction`: use that.
   `amoo generate test` refuses a coordinate `swipe`.
+- Swipe to dismiss a row (Android's swipe-to-dismiss): `swipe_in_direction` on the row with
+  `distance_fraction` 0.8, not a fixed `distance`. The dismiss threshold is a share of the row's
+  width, which a fixed distance can miss on a wide screen.
 - iOS reports each alert button twice: pick with `"first": true`.
 - Mocked: require `moq.assert_session_reached` (never optional) after the app's first request and before any other
   request check; end with `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests` and
@@ -194,12 +197,11 @@ uita lint <flow> --for-generation --json [--bundle <bundle.moqproj>] [--amoo <pa
 
 It adds four errors to step 3's rules. `missing-launch`: the flow never launches the app, and the
 generated test would. `call-not-expanded`: uita couldn't check a called flow's steps. `mark-local`:
-two `moq.mark` names become the same local in the generated test (`sign-in` and `sign_in`), a name is
-set twice, or a name isn't ASCII letters and digits with `-` or `_` between words; rename the mark.
-`pre-launch-step`: a `moq.*` or `auth.*` step comes before the first launch, called flows included,
-and this amoo lacks `codegen.pre_launch_steps` (`amoo capabilities`), so its generated test would
-run the step after the launch; or, with any amoo, a `moq.mark` comes before the launch (move it
-after: the session has no requests yet). An amoo with the capability keeps an extension step before
+two `moq.mark` names become the same property in the generated test (`sign-in` and `sign_in`), a
+name is set twice, or a name isn't ASCII letters and digits with `-` or `_` between words; rename
+the mark. `pre-launch-step`: a `moq.*` or `auth.*` step comes before the first launch, called flows
+included, and this amoo lacks `codegen.pre_launch_steps` (`amoo capabilities`), so its generated
+test would run the step after the launch. An amoo with the capability keeps an extension step before
 the launch, and refuses, naming the step, a built-in step there, a context with `harnessLaunchesApp`
 (unless, on iOS, it names the harness's `preLaunchHook`: `codegen.pre_launch_hook` in `amoo
 capabilities`), and async extension code under `synchronousLifecycle` or in a hook not declared

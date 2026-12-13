@@ -10,6 +10,7 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
     @MainActor private func moq() throws -> MoqClient {
         try XCTUnwrap(moqSession, "No moqserver session: setUp did not finish")
     }
+    @MainActor private var moqMarkBeforeConfirmation: Double?
     @MainActor private lazy var app = XCUIApplication()
 
     @MainActor override func setUp() async throws {
@@ -68,14 +69,14 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
         deleteAll.tap()
         waitForHittability(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "This can't be undone.")).firstMatch, named: "thisCantBeUndone", timeout: 5.0)
         _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks", times: 0)
-        let moqMarkBeforeConfirmation = try moq().mark()
+        moqMarkBeforeConfirmation = try moq().mark()
         let confirm = app.descendants(matching: .any).matching(identifier: "tasks.deleteAll.confirm").firstMatch
         waitForHittability(confirm, named: "confirm", timeout: 5.0)
         confirm.tap()
         waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.empty").firstMatch, named: "empty", timeout: 10.0)
         let empty = app.descendants(matching: .any)["tasks.empty"]
         waitForHittability(empty, named: "empty", timeout: 5.0)
-        _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks", times: 1, since: moqMarkBeforeConfirmation, timeout: 3)
+        _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks", times: 1, since: XCTUnwrap(moqMarkBeforeConfirmation), timeout: 3)
         _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks", times: 1)
         try moq().assertNoRejectedRequests()
         try moq().assertNoUnmatchedRequests()

@@ -10,6 +10,7 @@ nonisolated final class PullToRefreshMockedTest: XCTestCase {
     @MainActor private func moq() throws -> MoqClient {
         try XCTUnwrap(moqSession, "No moqserver session: setUp did not finish")
     }
+    @MainActor private var moqMarkBeforePull: Double?
     @MainActor private lazy var app = XCUIApplication()
 
     @MainActor override func setUp() async throws {
@@ -58,13 +59,13 @@ nonisolated final class PullToRefreshMockedTest: XCTestCase {
         _ = try moq().assertRequest(timeout: 5)
         let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
         waitForHittability(count, named: "count", timeout: 5.0)
-        let moqMarkBeforePull = try moq().mark()
+        moqMarkBeforePull = try moq().mark()
         let list = app.descendants(matching: .any)["tasks.list"]
         waitForHittability(list, named: "list", timeout: 5.0)
         swipe(from: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)), by: CGVector(dx: 0, dy: list.frame.height * 0.7), milliseconds: 800)
-        _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer")], since: moqMarkBeforePull, timeout: 5)
+        _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer")], since: XCTUnwrap(moqMarkBeforePull), timeout: 5)
         waitForHittability(count, named: "count", timeout: 5.0)
-        _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, since: moqMarkBeforePull)
+        _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, since: XCTUnwrap(moqMarkBeforePull))
         try moq().assertNoRejectedRequests()
         try moq().assertNoUnmatchedRequests()
         _ = try moq().assertAllRequestsCarrySession()

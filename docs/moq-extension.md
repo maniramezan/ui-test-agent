@@ -116,28 +116,30 @@ amoo refuses, naming the first such step: a built-in step before the launch; a c
 `harnessLaunchesApp`, unless on iOS it names the harness's `preLaunchHook` (amoo `4bd3729`,
 `codegen.pre_launch_hook`), whose override then holds every extension's setup lines and the steps;
 and async extension code: under `synchronousLifecycle` anywhere in the test, and under a hook
-unless it is declared `async throws` (`moq.*` steps are never async). Put `moq.mark` after the
-launch: in XCUITest a mark from before it becomes a local of `setUp` or the hook, which a later
-`since` can't see, and amoo refuses that (`198275e`), as it does in Espresso and Compose once
-`codeStyle.maxBodyLines` splits the test into step functions; the session has no requests yet anyway. An
-older amoo writes every extension step after the launch. [`uita lint --for-generation`](uita.md)
-refuses a pre-launch `moq.*` or `auth.*` step with such an amoo, and a pre-launch mark with any
-(`pre-launch-step`).
+unless it is declared `async throws` (`moq.*` steps are never async). A mark before the launch is
+set in `setUp` or the hook, in a property a later `since` reads. An older amoo writes every
+extension step after the launch, and [`uita lint --for-generation`](uita.md) refuses a pre-launch
+`moq.*` or `auth.*` step with such an amoo (`pre-launch-step`).
 
 - `emit` is built for all three frameworks. For XCUITest, `amoo generate test` gets `import MoqTestSupport`,
   a `moqSession` member with a `moq()` accessor, setup lines that open one session per test and set the
   config's launch keys on `app`, a teardown line that closes it, and one `MoqClient` call per step.
   `body` items become `MoqBodyExpectation` chains (operators joined with `and`, then `all()`/`none()`, then
   `ignoringCase()`), and `distinct`/`increasing` keys become `MoqRequestKey`s, which need the clients from
-  moqserver `3001d07` on. A `moq.mark` becomes a local (`before-delete` → `moqMarkBeforeDelete`) that later
-  `since` arguments name. The local is `moqMark` and the name's ASCII words in camelCase, any other
-  ASCII character separating words (`before-delete`, `before_delete` and `beforeDelete` all become
-  `moqMarkBeforeDelete`), so the local matches `[a-z][A-Za-z0-9]*` as naming lint rules want. SwiftLint's
+  moqserver `3001d07` on. A `moq.mark` sets a property its step's reply declares (Swift
+  `private var moqMarkBeforeDelete: Double?`, Kotlin `… = null`), and a later `since` unwraps it
+  (`XCTUnwrap`, `checkNotNull`), so an unset mark fails instead of checking every request. A property
+  leaves no local for amoo to keep with its uses when `codeStyle.maxBodyLines` splits the test into
+  step functions, and a mark set in `setUp` or a pre-launch hook is read after the launch. XCTest
+  and JUnit make a new test-class instance for each test, so a mark never reaches another test. The
+  property is `moqMark` and the name's ASCII words in camelCase, any other ASCII character
+  separating words (`before-delete`, `before_delete` and `beforeDelete` all become
+  `moqMarkBeforeDelete`), so it matches `[a-z][A-Za-z0-9]*` as naming lint rules want. SwiftLint's
   default `identifier_name` still warns past 40 characters, so keep a name to about 30 letters and
   digits. A name with a character outside ASCII, no letter or digit, or that reads as a number (a
   generated `since` would take it as Unix seconds) is refused. `emit` sees one step at a time, so
-  `uita lint --for-generation` refuses two marks that share a local, or one name set twice
-  (`mark-local`).
+  `uita lint --for-generation` refuses two marks that share a property, and one name set twice,
+  which amoo before `e55f8a5` declares twice (`mark-local`).
   `assert_session_reached` becomes `assertRequest(timeout:)` with no endpoint, which
   passes once any request reached the session (moqserver `d9ba477`). The config is found as `flow_start` finds
   it: through the flow variable `moq_config`, which amoo sends with `emit`, then `AMOO_EXT_MOQ_CONFIG`. The
@@ -206,7 +208,7 @@ test context maps a flow variable in `varExpressions`, a step's request names th
 come from code, by JSON Pointer, with the code to write. Both extensions write that code where the
 value's string literal would go (Swift `MoqJSONValue` slots, `equals`, `in` and the comparisons, as
 `.string(…)`; `String` slots as it is), and answer `protocol: 2` whenever amoo reads it. A value the
-step writes any other way (a mark's local name, part of a test-routes path, a number such as `times`,
+step writes any other way (a mark's property name, part of a test-routes path, a number such as `times`,
 a `distinct` key) is refused naming the argument, and so is a mapped `moq_config` or `auth_config`,
 which the extensions read while the test is written. An `auth.*` step takes code only through its
 `auth.generatedTests` template ([amoo-ext-auth](auth-extension.md)); a template's `requires` come from the

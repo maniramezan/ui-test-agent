@@ -11,7 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -37,6 +37,8 @@ class SwipeDeleteMockedTest {
     /** The moqserver session the setup opened for this test. */
     private fun moq(): MoqClient = checkNotNull(moqSession) { "No moqserver session: setup did not finish" }
 
+    private var moqMarkBeforeDelete: Double? = null
+
     @Before
     fun setUpFlowExtensions() {
         val moqPort = InstrumentationRegistry.getArguments().getString("MOQ_PORT") ?: "8080"
@@ -56,6 +58,7 @@ class SwipeDeleteMockedTest {
 
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
+
     // Whether either tree holds a node matching a test tag; see inUnmergedTreeOnly.
     private fun anyTaggedNode(matcher: SemanticsMatcher): Boolean =
         composeTestRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() ||
@@ -83,13 +86,13 @@ class SwipeDeleteMockedTest {
         return composeTestRule.onNode(if (oneInput) inputs else matcher, useUnmergedTree = unmerged)
     }
 
-
     @Test
     fun testSwipeDeleteMocked() {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
-        val launchIntent = requireNotNull(
-            targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)
-        ) { "No launcher activity found for ${targetContext.packageName}" }
+        val launchIntent =
+            requireNotNull(
+                targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName),
+            ) { "No launcher activity found for ${targetContext.packageName}" }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         launchIntent.putExtra("APP_AUTH_EMULATOR_HOST", moqLaunchExtras.getValue("APP_AUTH_EMULATOR_HOST"))
         launchIntent.putExtra("APP_FAULT", "")
@@ -107,14 +110,36 @@ class SwipeDeleteMockedTest {
             composeTestRule.waitUntil(timeoutMillis = 10000L) { anyTaggedNode(hasTestTag("tasks.count")) }
             taggedNodes(hasTestTag("tasks.count"))[0].assertIsDisplayed()
             moq().assertRequest(timeoutMillis = 5000)
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)) }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true))
+            }
             taggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).assertIsDisplayed()
-            moq().assertRequest("GET /v1/tasks", times = 1, headers = listOf(MoqHeaderExpectation.Scheme("Authorization", "Bearer"), MoqHeaderExpectation.Present("Cookie")), claims = mapOf("sub" to "user-1"))
-            val moqMarkBeforeDelete = moq().mark()
+            moq()
+                .assertRequest(
+                    "GET /v1/tasks",
+                    times = 1,
+                    headers =
+                        listOf(
+                            MoqHeaderExpectation.Scheme("Authorization", "Bearer"),
+                            MoqHeaderExpectation.Present("Cookie"),
+                        ),
+                    claims = mapOf("sub" to "user-1"),
+                )
+            moqMarkBeforeDelete = moq().mark()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.row.task-025")) }
-            taggedNode(hasTestTag("tasks.row.task-025")).assertIsDisplayed().performTouchInput { swipeLeft() }
-            moq().assertRequest("DELETE /v1/tasks/{id}", times = 1, since = moqMarkBeforeDelete, timeoutMillis = 3000)
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.count") and hasText("2 tasks", substring = true)) }
+            taggedNode(hasTestTag("tasks.row.task-025")).assertIsDisplayed().performTouchInput {
+                swipe(start = percentOffset(0.9f, 0.5f), end = percentOffset(0.1f, 0.5f), durationMillis = 400L)
+            }
+            moq()
+                .assertRequest(
+                    "DELETE /v1/tasks/{id}",
+                    times = 1,
+                    since = checkNotNull(moqMarkBeforeDelete),
+                    timeoutMillis = 3000,
+                )
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                anyTaggedNode(hasTestTag("tasks.count") and hasText("2 tasks", substring = true))
+            }
             taggedNode(hasTestTag("tasks.count") and hasText("2 tasks", substring = true)).assertIsDisplayed()
             moq().assertNoRejectedRequests()
             moq().assertNoUnmatchedRequests()

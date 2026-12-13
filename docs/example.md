@@ -32,7 +32,9 @@ How to start the servers, build the apps and run a flow is under "Commands" in [
   ids (`testTagsAsResourceId`; a dialog or bottom sheet is its own window and sets it again). Launch keys arrive
   as intent extras, and the development machine is `10.0.2.2`, so its flows in `flows/android/` set
   `base_url` to `http://10.0.2.2:8081`. Its two differences from iOS are platform habits: a swipe deletes the
-  row outright, and an alert's buttons are reported once. The app targets API 36 on purpose: Android 17 keeps
+  row outright, and an alert's buttons are reported once. That swipe travels `distance_fraction` 0.8 of the
+  row, since the dismiss threshold is a share of the row's width, which a fixed `distance` misses on a wide
+  screen. The app targets API 36 on purpose: Android 17 keeps
   an app that targets 37 off local-network addresses, which include `10.0.2.2`, until a permission is granted,
   and every request then times out.
 - `apps/android/app/src/androidTest/kotlin/` holds the Compose tests amoo generated from `flows/android/`,

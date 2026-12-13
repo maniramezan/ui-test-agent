@@ -244,12 +244,10 @@ struct FlowLinterTests {
         #expect(current.lint(relaunch).isEmpty, "an amoo that keeps the order needs no guard")
         var marked = relaunch
         marked.steps.insert(.init(tool: "moq.mark", arguments: ["name": .string("start")]), at: 0)
-        let mark = current.lint(marked)
-        #expect(mark.map(\.rule) == ["pre-launch-step"])
-        #expect(mark.first?.step == 1, "a mark before the launch is out of a generated XCUITest's reach")
+        #expect(current.lint(marked).isEmpty, "a mark's property set before the launch is read after it")
     }
 
-    @Test("For generation, marks that share a local, or one a local can't spell, are refused")
+    @Test("For generation, marks that share a property, a name set twice, or one a property can't spell, are refused")
     func markLocals() {
         let launch = Flow.Step(tool: "device_launch_app")
         let reached = Flow.Step(tool: "moq.assert_session_reached")
@@ -261,6 +259,7 @@ struct FlowLinterTests {
         #expect(findings.map(\.rule) == ["mark-local", "mark-local", "mark-local"])
         #expect(findings.map(\.step) == [4, 6, 7])
         #expect(findings.first?.message.contains("\"sign-in\" (step 3) both become moqMarkSignIn") == true)
+        #expect(findings.dropFirst().first?.message.contains("is set again (first at step 5)") == true)
         #expect(FlowLinter(environment: [:]).lint(flow).isEmpty, "a flow run keeps marks by name")
     }
 

@@ -34,6 +34,8 @@ class DeleteAllMockedTest {
     /** The moqserver session the setup opened for this test. */
     private fun moq(): MoqClient = checkNotNull(moqSession) { "No moqserver session: setup did not finish" }
 
+    private var moqMarkBeforeConfirmation: Double? = null
+
     @Before
     fun setUpFlowExtensions() {
         val moqPort = InstrumentationRegistry.getArguments().getString("MOQ_PORT") ?: "8080"
@@ -124,14 +126,20 @@ class DeleteAllMockedTest {
             }
             composeTestRule.onAllNodes(hasText("This can't be undone.", substring = true))[0].assertIsDisplayed()
             moq().assertRequest("DELETE /v1/tasks", times = 0)
-            val moqMarkBeforeConfirmation = moq().mark()
+            moqMarkBeforeConfirmation = moq().mark()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.deleteAll.confirm")) }
             taggedNode(hasTestTag("tasks.deleteAll.confirm")).assertIsDisplayed().performClick()
             composeTestRule.waitUntil(timeoutMillis = 10000L) { anyTaggedNode(hasTestTag("tasks.empty")) }
             taggedNodes(hasTestTag("tasks.empty"))[0].assertIsDisplayed()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.empty")) }
             taggedNode(hasTestTag("tasks.empty")).assertIsDisplayed()
-            moq().assertRequest("DELETE /v1/tasks", times = 1, since = moqMarkBeforeConfirmation, timeoutMillis = 3000)
+            moq()
+                .assertRequest(
+                    "DELETE /v1/tasks",
+                    times = 1,
+                    since = checkNotNull(moqMarkBeforeConfirmation),
+                    timeoutMillis = 3000,
+                )
             moq().assertRequest("DELETE /v1/tasks", times = 1)
             moq().assertNoRejectedRequests()
             moq().assertNoUnmatchedRequests()

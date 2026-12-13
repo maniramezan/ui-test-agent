@@ -36,6 +36,8 @@ class FilterMockedTest {
     /** The moqserver session the setup opened for this test. */
     private fun moq(): MoqClient = checkNotNull(moqSession) { "No moqserver session: setup did not finish" }
 
+    private var moqMarkBeforeFilter: Double? = null
+
     @Before
     fun setUpFlowExtensions() {
         val moqPort = InstrumentationRegistry.getArguments().getString("MOQ_PORT") ?: "8080"
@@ -55,6 +57,7 @@ class FilterMockedTest {
 
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
+
     // Whether either tree holds a node matching a test tag; see inUnmergedTreeOnly.
     private fun anyTaggedNode(matcher: SemanticsMatcher): Boolean =
         composeTestRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() ||
@@ -84,13 +87,13 @@ class FilterMockedTest {
         return composeTestRule.onNode(if (oneInput) inputs else matcher, useUnmergedTree = unmerged)
     }
 
-
     @Test
     fun testFilterMocked() {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
-        val launchIntent = requireNotNull(
-            targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)
-        ) { "No launcher activity found for ${targetContext.packageName}" }
+        val launchIntent =
+            requireNotNull(
+                targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName),
+            ) { "No launcher activity found for ${targetContext.packageName}" }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         launchIntent.putExtra("APP_AUTH_EMULATOR_HOST", moqLaunchExtras.getValue("APP_AUTH_EMULATOR_HOST"))
         launchIntent.putExtra("APP_FAULT", "")
@@ -107,10 +110,12 @@ class FilterMockedTest {
             taggedNode(hasTestTag("signIn.submit")).assertIsDisplayed().performClick()
             composeTestRule.waitUntil(timeoutMillis = 10000L) { anyTaggedNode(hasTestTag("tasks.count")) }
             taggedNodes(hasTestTag("tasks.count"))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)) }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true))
+            }
             taggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).assertIsDisplayed()
             moq().assertRequest(timeoutMillis = 5000)
-            val moqMarkBeforeFilter = moq().mark()
+            moqMarkBeforeFilter = moq().mark()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.filter")) }
             taggedNode(hasTestTag("tasks.filter")).assertIsDisplayed().performClick()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("filter.done")) }
@@ -118,11 +123,27 @@ class FilterMockedTest {
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("filter.done")) }
             taggedNode(hasTestTag("filter.done")).assertIsDisplayed().performClick()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { noTaggedNode(hasTestTag("filter.done")) }
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true)) }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                anyTaggedNode(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true))
+            }
             taggedNode(hasTestTag("tasks.filterLabel") and hasText("Done", substring = true)).assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.count") and hasText("1 task", substring = true)) }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                anyTaggedNode(hasTestTag("tasks.count") and hasText("1 task", substring = true))
+            }
             taggedNode(hasTestTag("tasks.count") and hasText("1 task", substring = true)).assertIsDisplayed()
-            moq().assertRequest("GET /v1/tasks", times = 1, headers = listOf(MoqHeaderExpectation.Scheme("Authorization", "Bearer"), MoqHeaderExpectation.Present("Cookie")), since = moqMarkBeforeFilter, timeoutMillis = 3000, query = listOf(MoqQueryExpectation.Equals("status", "done")))
+            moq()
+                .assertRequest(
+                    "GET /v1/tasks",
+                    times = 1,
+                    headers =
+                        listOf(
+                            MoqHeaderExpectation.Scheme("Authorization", "Bearer"),
+                            MoqHeaderExpectation.Present("Cookie"),
+                        ),
+                    since = checkNotNull(moqMarkBeforeFilter),
+                    timeoutMillis = 3000,
+                    query = listOf(MoqQueryExpectation.Equals("status", "done")),
+                )
             moq().assertNoRejectedRequests()
             moq().assertNoUnmatchedRequests()
             moq().assertAllRequestsCarrySession()

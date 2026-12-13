@@ -193,21 +193,15 @@ public struct FlowLinter: Sendable {
     }
 
     /// An amoo without `codegen.pre_launch_steps` writes these steps after the launch in a generated test.
-    /// Even with `codegen.pre_launch_steps`, a mark before the launch lands in XCUITest's `setUp` or the
-    /// harness's pre-launch hook, a local the test method's `since` can't see; the session is empty
-    /// before the launch anyway.
     private func preLaunchSteps(_ flow: Flow, before launch: Int) -> [Finding] {
-        flow.steps[..<launch].enumerated().compactMap { index, step in
+        guard !preLaunchStepsSupported else {
+            return []
+        }
+        return flow.steps[..<launch].enumerated().compactMap { index, step in
             guard step.extensionPrefix == "moq" || step.extensionPrefix == "auth" else { return nil }
-            if !preLaunchStepsSupported {
-                return Finding(
-                    rule: "pre-launch-step", severity: .error, step: index + 1,
-                    message: "This amoo's generated test would run \(step.tool) after the first app launch: amoo capabilities reports no codegen.pre_launch_steps, which amoo \(AmooCapabilities.preLaunchStepsCommit) added. Upgrade amoo, or move the step after the launch if startup doesn't depend on it.")
-            }
-            guard step.extensionPrefix == "moq", step.localTool == "mark" else { return nil }
             return Finding(
                 rule: "pre-launch-step", severity: .error, step: index + 1,
-                message: "A generated XCUITest sets a mark from before the launch in setUp or the harness's pre-launch hook, where the test's since can't see it. Mark after the launch: the session has no requests before it.")
+                message: "This amoo's generated test would run \(step.tool) after the first app launch: amoo capabilities reports no codegen.pre_launch_steps, which amoo \(AmooCapabilities.preLaunchStepsCommit) added. Upgrade amoo, or move the step after the launch if startup doesn't depend on it.")
         }
     }
 
@@ -379,8 +373,10 @@ public struct FlowLinter: Sendable {
         return findings
     }
 
-    /// A generated test declares one local per `moq.mark`, named from the mark's words alone, and the
-    /// extension sees one step at a time: two marks that share a local can only be caught here.
+    /// A generated test declares one property per `moq.mark`, named from the mark's words alone, and
+    /// the extension sees one step at a time: two marks that share a property can only be caught here.
+    /// amoo before `e55f8a5` declares a property each time a step's reply carries it, and says nothing
+    /// to tell it apart, so a name set twice stays refused.
     private func markLocals(_ flow: Flow) -> [Finding] {
         var seen: [String: (name: String, step: Int)] = [:]
         var findings: [Finding] = []
@@ -388,26 +384,24 @@ public struct FlowLinter: Sendable {
             guard let name = flow.string("name", of: step) else {
                 continue
             }
-            let local: String
+            let member: String
             do {
-                local = try TestEmitter.markVariable(name)
+                member = try TestEmitter.markVariable(name)
             } catch {
                 findings.append(
                     Finding(
                         rule: "mark-local", severity: .error, step: index + 1,
-                        message: "The mark \"\(name)\" can't name a local in a generated test. Use ASCII letters and digits, at least one letter, with - or _ between words."))
+                        message: "The mark \"\(name)\" can't name a property in a generated test. Use ASCII letters and digits, at least one letter, with - or _ between words."))
                 continue
             }
-            if let earlier = seen[local] {
-                let clash = earlier.name == name
-                    ? "is set again (first at step \(earlier.step))"
-                    : "and \"\(earlier.name)\" (step \(earlier.step)) both become \(local)"
-                findings.append(
-                    Finding(
-                        rule: "mark-local", severity: .error, step: index + 1,
-                        message: "The mark \"\(name)\" \(clash), and a generated test can't declare a local twice. Give each mark different words, or, for a flow called twice, pass the name through a variable of the call."))
+            if let earlier = seen[member] {
+                let message =
+                    earlier.name == name
+                    ? "The mark \"\(name)\" is set again (first at step \(earlier.step)). amoo before e55f8a5 declares its property in a generated test each time, and uita can't tell which amoo it is given. Give each mark its own name, or, for a flow called twice, pass the name through a variable of the call."
+                    : "The marks \"\(name)\" and \"\(earlier.name)\" (step \(earlier.step)) both become \(member), one property in a generated test, so the later would overwrite the earlier. Give each mark different words."
+                findings.append(Finding(rule: "mark-local", severity: .error, step: index + 1, message: message))
             } else {
-                seen[local] = (name, index + 1)
+                seen[member] = (name, index + 1)
             }
         }
         return findings

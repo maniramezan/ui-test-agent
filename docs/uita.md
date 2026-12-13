@@ -18,7 +18,7 @@ from the directory amoo runs in. Both `device_launch_app` and `start_session` co
 
 Before generating a native test, add `--for-generation`: it adds `missing-launch`, `mark-local` and
 `pre-launch-step`, and makes `call-not-expanded` an error. Without it, lint still accepts a flow with
-no launch, such as one of `moq.*` steps alone. These rules cover the launch order and mark locals;
+no launch, such as one of `moq.*` steps alone. These rules cover the launch order and mark properties;
 whether amoo can compile each step, `amoo generate test` decides.
 
 - `terminate-app-at-end`: an app is launched and not ended (error with a mock session, else warning).
@@ -29,9 +29,8 @@ whether amoo can compile each step, `amoo generate test` decides.
   when `amoo capabilities` lacks `codegen.pre_launch_steps`, which amoo `76d8d15` added: that amoo's
   generated test would run the step after the launch, so a startup request would miss its effect
   ([moq extension](moq-extension.md), "Generated tests"). Upgrade amoo, or move the step after the
-  launch when startup doesn't depend on it. With the capability, only a `moq.mark` before the launch
-  is refused: a generated XCUITest declares it in `setUp` or the harness's pre-launch hook, out of
-  reach of a later `since`. amoo refuses by name what else it can't place before the launch.
+  launch when startup doesn't depend on it. With the capability, amoo refuses by name what it can't
+  place before the launch.
 - `missing-launch` (error, `--for-generation` only): the flow never launches the app, and the generated
   test would.
 - `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`
@@ -52,10 +51,12 @@ whether amoo can compile each step, `amoo generate test` decides.
   port, else a warning. Also an error when a flow starts both extensions and both set a key: one value
   silently wins in Swift, and amoo refuses to generate the Kotlin test.
 - `undefined-mark`: `since` names no earlier `moq.mark`.
-- `mark-local` (error, `--for-generation` only): two `moq.mark` names that become the same local in a
-  generated test (`sign-in` and `sign_in` are both `moqMarkSignIn`), one name set twice (a flow called
-  twice included), or a name a local can't spell or that reads as a number ([moq extension](moq-extension.md), "Generated tests"). A generated test can't
-  declare a local twice, and the extension sees one step at a time, so only lint sees the clash.
+- `mark-local` (error, `--for-generation` only): two `moq.mark` names that become the same property in
+  a generated test (`sign-in` and `sign_in` are both `moqMarkSignIn`), so one would overwrite the other;
+  one name set twice (a flow called twice included), whose property amoo before `e55f8a5` declares
+  twice; or a name a property can't spell or that reads as a number
+  ([moq extension](moq-extension.md), "Generated tests"). The extension sees one step at a time, so
+  only lint sees the clash.
 - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
   `moq-author endpoint list`; the message gives the closest key.
 - `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.

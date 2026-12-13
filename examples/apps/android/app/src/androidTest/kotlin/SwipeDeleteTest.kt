@@ -11,7 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -37,7 +37,10 @@ class SwipeDeleteTest {
     private val authLaunchExtras = mutableMapOf<String, String>()
 
     /** Calls one of the backend's test routes and returns the status. */
-    private fun authCall(method: String, path: String): Int {
+    private fun authCall(
+        method: String,
+        path: String,
+    ): Int {
         val connection = URL("http://10.0.2.2:8081" + path).openConnection() as HttpURLConnection
         connection.requestMethod = method
         connection.connectTimeout = 10_000
@@ -51,7 +54,10 @@ class SwipeDeleteTest {
     }
 
     /** Calls one of the backend's test routes and fails the test unless it answers 2xx. */
-    private fun authExpect(method: String, path: String) {
+    private fun authExpect(
+        method: String,
+        path: String,
+    ) {
         val status = authCall(method, path)
         check(status in 200..299) { "$method $path answered $status" }
     }
@@ -68,6 +74,7 @@ class SwipeDeleteTest {
 
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
+
     // Whether either tree holds a node matching a test tag; see inUnmergedTreeOnly.
     private fun anyTaggedNode(matcher: SemanticsMatcher): Boolean =
         composeTestRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() ||
@@ -95,13 +102,13 @@ class SwipeDeleteTest {
         return composeTestRule.onNode(if (oneInput) inputs else matcher, useUnmergedTree = unmerged)
     }
 
-
     @Test
     fun testSwipeDelete() {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
-        val launchIntent = requireNotNull(
-            targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)
-        ) { "No launcher activity found for ${targetContext.packageName}" }
+        val launchIntent =
+            requireNotNull(
+                targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName),
+            ) { "No launcher activity found for ${targetContext.packageName}" }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         launchIntent.putExtra("APP_BASE_URL", "http://10.0.2.2:8081")
         launchIntent.putExtra("APP_FAULT", "")
@@ -117,11 +124,17 @@ class SwipeDeleteTest {
             taggedNode(hasTestTag("signIn.submit")).assertIsDisplayed().performClick()
             composeTestRule.waitUntil(timeoutMillis = 10000L) { anyTaggedNode(hasTestTag("tasks.count")) }
             taggedNodes(hasTestTag("tasks.count"))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.count") and hasText("25 tasks", substring = true)) }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                anyTaggedNode(hasTestTag("tasks.count") and hasText("25 tasks", substring = true))
+            }
             taggedNode(hasTestTag("tasks.count") and hasText("25 tasks", substring = true)).assertIsDisplayed()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.row.task-025")) }
-            taggedNode(hasTestTag("tasks.row.task-025")).assertIsDisplayed().performTouchInput { swipeLeft() }
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.count") and hasText("24 tasks", substring = true)) }
+            taggedNode(hasTestTag("tasks.row.task-025")).assertIsDisplayed().performTouchInput {
+                swipe(start = percentOffset(0.9f, 0.5f), end = percentOffset(0.1f, 0.5f), durationMillis = 400L)
+            }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                anyTaggedNode(hasTestTag("tasks.count") and hasText("24 tasks", substring = true))
+            }
             taggedNode(hasTestTag("tasks.count") and hasText("24 tasks", substring = true)).assertIsDisplayed()
         }
     }

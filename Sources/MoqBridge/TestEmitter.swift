@@ -98,9 +98,7 @@ public struct TestEmitter: Sendable {
                 reply = expressions.placing(
                     in: kotlin
                         ? try Self.kotlinStep(tool: step.tool, arguments: arguments, client: client, timeouts: timeouts)
-                        : EmitReply(
-                            lines: try Self.lines(tool: step.tool, arguments: arguments, client: client, timeouts: timeouts),
-                            requires: ["throws"]))
+                        : try Self.swiftStep(tool: step.tool, arguments: arguments, client: client, timeouts: timeouts))
             default:
                 reply = .unsupported("Unknown emit phase \(request.phase)")
             }
@@ -311,6 +309,22 @@ public struct TestEmitter: Sendable {
 
     // MARK: Swift steps
 
+    /// A step's reply. A mark goes in a property, so a later step reaches it from any function
+    /// amoo splits the test into, and from `setUp` or a harness's pre-launch hook.
+    static func swiftStep(
+        tool: String, arguments: StepArguments, client: String = defaultClient, timeouts: [String: String] = [:]
+    ) throws -> EmitReply {
+        guard tool == "mark" else {
+            return EmitReply(
+                lines: try lines(tool: tool, arguments: arguments, client: client, timeouts: timeouts), requires: ["throws"])
+        }
+        var arguments = arguments
+        let member = try markVariable(arguments.string("name"), argument: "name")
+        try arguments.finish()
+        return EmitReply(
+            members: ["private var \(member): Double?"], lines: ["\(member) = try \(client).mark()"], requires: ["throws"])
+    }
+
     static func lines(
         tool: String, arguments: StepArguments, client: String = defaultClient, timeouts: [String: String] = [:]
     ) throws -> [String] {
@@ -339,11 +353,6 @@ public struct TestEmitter: Sendable {
             try arguments.finish()
             return ["try \(client).resetVariant(\(route(endpoint)))"]
 
-        case "mark":
-            let name = try arguments.string("name")
-            try arguments.finish()
-            return ["let \(try markVariable(name, argument: "name")) = try \(client).mark()"]
-
         case "assert_request":
             let endpoint = try arguments.optionalString("endpoint")
             let times = try arguments.optionalInt("times", minimum: 0)
@@ -357,7 +366,7 @@ public struct TestEmitter: Sendable {
             let distinct = try RequestKey.parse(arguments.array("distinct"), argument: "distinct").map(swiftKey)
             let increasing = try RequestKey.parse(arguments.array("increasing"), argument: "increasing").map(swiftKey)
             let claims = try arguments.stringMap("claims")
-            let since = try since(&arguments)
+            let since = try swiftSince(&arguments)
             let timeout = try arguments.optionalInt("timeout_ms", minimum: 0)
             try arguments.finish()
             // The labels follow the order MoqClient.assertRequest declares them.
@@ -392,14 +401,14 @@ public struct TestEmitter: Sendable {
             return ["_ = try \(client).assertRequest(\(parts.joined(separator: ", ")))"]
 
         case "assert_no_rejected_requests":
-            let since = try since(&arguments)
+            let since = try swiftSince(&arguments)
             try arguments.finish()
             return ["try \(client).assertNoRejectedRequests(\(since.map { "since: \($0)" } ?? ""))"]
 
         case "assert_all_requests_carry_session":
             let claims = try arguments.stringMap("claims")
             let includeUnattributed = try arguments.optionalBool("include_unattributed") ?? false
-            let since = try since(&arguments)
+            let since = try swiftSince(&arguments)
             try arguments.finish()
             var parts: [String] = []
             if !claims.isEmpty {
@@ -466,9 +475,9 @@ public struct TestEmitter: Sendable {
             return EmitReply(lines: ["\(client).resetVariant(\(kotlinRoute(endpoint)))"])
 
         case "mark":
-            let name = try arguments.string("name")
+            let member = try markVariable(arguments.string("name"), argument: "name")
             try arguments.finish()
-            return EmitReply(lines: ["val \(try markVariable(name, argument: "name")) = \(client).mark()"])
+            return EmitReply(members: ["private var \(member): Double? = null"], lines: ["\(member) = \(client).mark()"])
 
         case "assert_request":
             let endpoint = try arguments.optionalString("endpoint")
@@ -565,31 +574,56 @@ public struct TestEmitter: Sendable {
         }
     }
 
-    /// `since` for Kotlin, where a `Double` parameter refuses an integer literal.
+    /// `since` for Kotlin, where a `Double` parameter refuses an integer literal. The client's
+    /// `since` is optional, so a mark's property is unwrapped: unset, it would check every request.
     private static func kotlinSince(_ arguments: inout StepArguments) throws -> String? {
-        guard let since = try since(&arguments) else {
+        switch try since(&arguments) {
+        case nil:
             return nil
+        case .seconds(let value):
+            return String(value)
+        case .mark(let member):
+            return "checkNotNull(\(member))"
         }
-        return Double(since) != nil && !since.contains(".") ? since + ".0" : since
     }
 
     // MARK: Shared pieces
 
-    /// `since` as code: a number as written, or the local a `moq.mark` of that name declared.
-    private static func since(_ arguments: inout StepArguments) throws -> String? {
+    /// What a `since` argument names.
+    private enum Since {
+        /// Unix seconds, written in Swift's canonical form, which Kotlin also reads as a `Double`.
+        case seconds(Double)
+        /// The property a `moq.mark` of that name set.
+        case mark(String)
+    }
+
+    /// `since` for Swift. The step's leading `try` covers the unwrap, which keeps an unset mark
+    /// from passing as a check of every request.
+    private static func swiftSince(_ arguments: inout StepArguments) throws -> String? {
+        switch try since(&arguments) {
+        case nil:
+            nil
+        case .seconds(let value):
+            String(value)
+        case .mark(let member):
+            "XCTUnwrap(\(member))"
+        }
+    }
+
+    private static func since(_ arguments: inout StepArguments) throws -> Since? {
         switch arguments.value("since") {
         case nil, .null:
             return nil
         case .number(let value) where value.isFinite:
-            return String(value)
+            return .seconds(value)
         case .string(let text):
             if let seconds = Double(text) {
                 guard seconds.isFinite else {
                     throw BridgeError.invalidArgument(name: "since", reason: "must be a mark name or a number")
                 }
-                return text
+                return .seconds(seconds)
             }
-            return try markVariable(text, argument: "since")
+            return .mark(try markVariable(text, argument: "since"))
         default:
             throw BridgeError.invalidArgument(name: "since", reason: "must be a mark name or a number")
         }
@@ -814,19 +848,19 @@ public struct TestEmitter: Sendable {
         return route
     }
 
-    /// The local that holds a mark: `moqMark` and the name's ASCII words in camelCase, so naming
-    /// lint rules (SwiftLint `identifier_name`, ktlint) pass. Any other ASCII character separates
+    /// The property that holds a mark: `moqMark` and the name's ASCII words in camelCase, so it
+    /// matches `[a-z][A-Za-z0-9]*` as naming lint rules want. Any other ASCII character separates
     /// words: `before-delete`, `before_delete` and `beforeDelete` all become `moqMarkBeforeDelete`.
     /// A name with a character outside ASCII, no letter or digit, or that reads as a number is
-    /// refused. `emit` sees one
-    /// step at a time, so names that share a local are caught by `uita lint --for-generation`.
+    /// refused. `emit` sees one step at a time, so names that share a property, and a name set
+    /// twice, are caught by `uita lint --for-generation`.
     public static func markVariable(_ name: String, argument: String = "name") throws -> String {
         let alphanumeric: (Character) -> Bool = { $0.isASCII && ($0.isLetter || $0.isNumber) }
         let words = name.split { !alphanumeric($0) }
         guard name.allSatisfy(\.isASCII), !words.isEmpty else {
             throw BridgeError.invalidArgument(
                 name: argument,
-                reason: "\"\(name)\" can't name a local in a generated test: use ASCII letters and digits, with - or _ between words")
+                reason: "\"\(name)\" can't name a property in a generated test: use ASCII letters and digits, with - or _ between words")
         }
         // A run finds such a mark by name, but a generated `since` reads it as Unix seconds.
         guard Double(name) == nil else {

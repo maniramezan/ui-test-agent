@@ -89,10 +89,13 @@ struct TestEmitterTests {
         #expect(try step("reset_variant", #"{"endpoint":"GET /v1/tasks"}"#).lines == [
             #"try moq().resetVariant(for: "GET", path: "/v1/tasks")"#
         ])
-        #expect(try step("mark", #"{"name":"before-delete"}"#).lines == ["let moqMarkBeforeDelete = try moq().mark()"])
+        let mark = try step("mark", #"{"name":"before-delete"}"#)
+        #expect(mark.members == ["private var moqMarkBeforeDelete: Double?"])
+        #expect(mark.lines == ["moqMarkBeforeDelete = try moq().mark()"])
+        #expect(mark.requires == ["throws"])
         #expect(try step("assert_no_rejected_requests").lines == ["try moq().assertNoRejectedRequests()"])
         #expect(try step("assert_no_rejected_requests", #"{"since":"before-delete"}"#).lines == [
-            "try moq().assertNoRejectedRequests(since: moqMarkBeforeDelete)"
+            "try moq().assertNoRejectedRequests(since: XCTUnwrap(moqMarkBeforeDelete))"
         ])
         #expect(try step("assert_no_unmatched_requests").lines == ["try moq().assertNoUnmatchedRequests()"])
         #expect(try step("assert_all_requests_carry_session").lines == ["_ = try moq().assertAllRequestsCarrySession()"])
@@ -112,7 +115,7 @@ struct TestEmitterTests {
             ])
     }
 
-    @Test("A mark's local is its ASCII words in camelCase, the same in Swift and Kotlin and in since references")
+    @Test("A mark's property is its ASCII words in camelCase, the same in Swift and Kotlin and in since references")
     func markNames() throws {
         let locals = [
             "before-delete": "moqMarkBeforeDelete", "before_delete": "moqMarkBeforeDelete",
@@ -126,20 +129,44 @@ struct TestEmitterTests {
             #expect(local.wholeMatch(of: /moqMark[A-Z0-9][A-Za-z0-9]*/) != nil, "lowerCamel ASCII, as linters want")
             let mark = #"{"name":"\#(name)"}"#
             let since = #"{"since":"\#(name)"}"#
-            #expect(try step("mark", mark).lines == ["let \(local) = try moq().mark()"])
-            #expect(try kotlinStep("mark", mark).lines == ["val \(local) = moq().mark()"])
-            #expect(try step("assert_no_rejected_requests", since).lines == ["try moq().assertNoRejectedRequests(since: \(local))"])
-            #expect(try kotlinStep("assert_no_rejected_requests", since).lines == ["moq().assertNoRejectedRequests(since = \(local))"])
+            #expect(try step("mark", mark).lines == ["\(local) = try moq().mark()"])
+            #expect(try step("mark", mark).members == ["private var \(local): Double?"])
+            #expect(try kotlinStep("mark", mark).lines == ["\(local) = moq().mark()"])
+            #expect(try kotlinStep("mark", mark).members == ["private var \(local): Double? = null"])
+            #expect(try step("assert_no_rejected_requests", since).lines == ["try moq().assertNoRejectedRequests(since: XCTUnwrap(\(local)))"])
+            #expect(
+                try kotlinStep("assert_no_rejected_requests", since).lines == ["moq().assertNoRejectedRequests(since = checkNotNull(\(local)))"])
         }
     }
 
-    @Test("A mark name a local can't spell is refused, naming the argument")
+    @Test("Every step that takes since unwraps a mark's property, so an unset mark can't check the whole history")
+    func sinceUnwrapsMarks() throws {
+        let since = #""since":"before-delete""#
+        let swift = [
+            "assert_request": "_ = try moq().assertRequest(since: XCTUnwrap(moqMarkBeforeDelete))",
+            "assert_no_rejected_requests": "try moq().assertNoRejectedRequests(since: XCTUnwrap(moqMarkBeforeDelete))",
+            "assert_all_requests_carry_session": "_ = try moq().assertAllRequestsCarrySession(since: XCTUnwrap(moqMarkBeforeDelete))",
+        ]
+        let kotlin = [
+            "assert_request": "moq().assertRequest(since = checkNotNull(moqMarkBeforeDelete))",
+            "assert_no_rejected_requests": "moq().assertNoRejectedRequests(since = checkNotNull(moqMarkBeforeDelete))",
+            "assert_all_requests_carry_session": "moq().assertAllRequestsCarrySession(since = checkNotNull(moqMarkBeforeDelete))",
+        ]
+        for (tool, line) in swift {
+            #expect(try step(tool, "{\(since)}").lines == [line])
+        }
+        for (tool, line) in kotlin {
+            #expect(try kotlinStep(tool, "{\(since)}").lines == [line])
+        }
+    }
+
+    @Test("A mark name a property can't spell is refused, naming the argument")
     func unspellableMarkNames() throws {
         for name in ["✓", "!", "é", "caf\u{e9}", "--"] {
             #expect(throws: BridgeError.self) { try TestEmitter.markVariable(name) }
             let mark = try step("mark", #"{"name":"\#(name)"}"#)
             #expect(mark.ok == false)
-            #expect(mark.message?.contains("can't name a local in a generated test") == true)
+            #expect(mark.message?.contains("can't name a property in a generated test") == true)
             #expect(try kotlinStep("assert_no_rejected_requests", #"{"since":"\#(name)"}"#).ok == false)
         }
         for name in ["1", "12", "1e3", "inf"] {
@@ -147,7 +174,16 @@ struct TestEmitterTests {
             #expect(mark.ok == false)
             #expect(mark.message?.contains("reads as a number") == true)
         }
-        #expect(try step("assert_no_rejected_requests", #"{"since":"12"}"#).lines == ["try moq().assertNoRejectedRequests(since: 12)"])
+        for (since, written) in ["12": "12.0", "1e3": "1000.0", "12.5": "12.5", "5.": "5.0", ".5": "0.5"] {
+            #expect(
+                try step("assert_no_rejected_requests", #"{"since":"\#(since)"}"#).lines == [
+                    "try moq().assertNoRejectedRequests(since: \(written))"
+                ], "a number as text is written in a form both languages read as a Double")
+            #expect(
+                try kotlinStep("assert_no_rejected_requests", #"{"since":"\#(since)"}"#).lines == [
+                    "moq().assertNoRejectedRequests(since = \(written))"
+                ])
+        }
     }
 
     @Test("assert_request carries every predicate, one MoqHeaderExpectation per header item")
@@ -162,7 +198,7 @@ struct TestEmitterTests {
             """#)
         #expect(
             reply.lines == [
-                #"_ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer"), .present("Cookie"), .absent("X-Debug"), .fingerprint("Authorization", of: "abc"), .equals("Accept", "application/json")], claims: ["sub": "user-1"], since: moqMarkBeforeDelete, timeout: 1.5)"#
+                #"_ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer"), .present("Cookie"), .absent("X-Debug"), .fingerprint("Authorization", of: "abc"), .equals("Accept", "application/json")], claims: ["sub": "user-1"], since: XCTUnwrap(moqMarkBeforeDelete), timeout: 1.5)"#
             ])
         #expect(reply.requires == ["throws"])
         #expect(try step("assert_request", #"{"endpoint":"DELETE /v1/tasks/{id}","times":0}"#).lines == [
@@ -174,10 +210,10 @@ struct TestEmitterTests {
     func assertRequestAnyEndpoint() throws {
         let arguments = #"{"times":0,"since":"signed-out","headers":[{"name":"Authorization","fingerprint_of":"tok"}]}"#
         #expect(try step("assert_request", arguments).lines == [
-            #"_ = try moq().assertRequest(times: 0, headers: [.fingerprint("Authorization", of: "tok")], since: moqMarkSignedOut)"#
+            #"_ = try moq().assertRequest(times: 0, headers: [.fingerprint("Authorization", of: "tok")], since: XCTUnwrap(moqMarkSignedOut))"#
         ])
         #expect(try kotlinStep("assert_request", arguments).lines == [
-            #"moq().assertRequest(times = 0, headers = listOf(MoqHeaderExpectation.Fingerprint("Authorization", "tok")), since = moqMarkSignedOut)"#
+            #"moq().assertRequest(times = 0, headers = listOf(MoqHeaderExpectation.Fingerprint("Authorization", "tok")), since = checkNotNull(moqMarkSignedOut))"#
         ])
     }
 
@@ -287,12 +323,14 @@ struct TestEmitterTests {
         #expect(try kotlinStep("reset_variant", #"{"endpoint":"GET /v1/tasks"}"#).lines == [
             #"moq().resetVariant("GET", "/v1/tasks")"#
         ])
-        #expect(try kotlinStep("mark", #"{"name":"before-delete"}"#).lines == ["val moqMarkBeforeDelete = moq().mark()"])
+        let mark = try kotlinStep("mark", #"{"name":"before-delete"}"#)
+        #expect(mark.members == ["private var moqMarkBeforeDelete: Double? = null"])
+        #expect(mark.lines == ["moqMarkBeforeDelete = moq().mark()"])
         let request = try kotlinStep(
             "assert_request",
             #"{"endpoint":"GET /v1/tasks","times":1,"headers":[{"name":"Authorization","scheme":"Bearer"},{"name":"Cookie","present":true}],"query":[{"name":"status","equals":"done"}],"claims":{"sub":"user-1"},"since":"before-delete","timeout_ms":3000}"#)
         #expect(request.lines == [
-            #"moq().assertRequest("GET /v1/tasks", times = 1, headers = listOf(MoqHeaderExpectation.Scheme("Authorization", "Bearer"), MoqHeaderExpectation.Present("Cookie")), claims = mapOf("sub" to "user-1"), since = moqMarkBeforeDelete, timeoutMillis = 3000, query = listOf(MoqQueryExpectation.Equals("status", "done")))"#
+            #"moq().assertRequest("GET /v1/tasks", times = 1, headers = listOf(MoqHeaderExpectation.Scheme("Authorization", "Bearer"), MoqHeaderExpectation.Present("Cookie")), claims = mapOf("sub" to "user-1"), since = checkNotNull(moqMarkBeforeDelete), timeoutMillis = 3000, query = listOf(MoqQueryExpectation.Equals("status", "done")))"#
         ])
         #expect(request.imports == [TestEmitter.headerExpectationImport, TestEmitter.queryExpectationImport])
         #expect(request.requires == nil)
@@ -345,11 +383,13 @@ struct TestEmitterTests {
         #expect(try emit(url, framework: "xcuitest", phase: "teardown", context: Self.iosContext) == EmitReply())
         #expect(
             try emit(url, framework: "xcuitest", phase: "step", context: Self.iosContext, tool: "mark", arguments: #"{"name":"relaunch"}"#)
-                .lines == ["let moqMarkRelaunch = try mockServer.mark()"])
+                == EmitReply(
+                    members: ["private var moqMarkRelaunch: Double?"], lines: ["moqMarkRelaunch = try mockServer.mark()"],
+                    requires: ["throws"]))
         #expect(
             try emit(url, framework: "xcuitest", phase: "step", context: Self.iosContext, tool: "assert_request",
                      arguments: #"{"endpoint":"GET /v1/tasks","times":1,"since":"relaunch"}"#)
-                .lines == [#"_ = try mockServer.assertRequest(endpoint: "GET /v1/tasks", times: 1, since: moqMarkRelaunch)"#])
+                .lines == [#"_ = try mockServer.assertRequest(endpoint: "GET /v1/tasks", times: 1, since: XCTUnwrap(moqMarkRelaunch))"#])
 
         #expect(try emit(url, framework: "compose", phase: "setup", context: Self.composeContext) == EmitReply())
         #expect(try emit(url, framework: "compose", phase: "teardown", context: Self.composeContext) == EmitReply())

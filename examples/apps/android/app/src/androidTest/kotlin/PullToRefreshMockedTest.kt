@@ -37,6 +37,8 @@ class PullToRefreshMockedTest {
     /** The moqserver session the setup opened for this test. */
     private fun moq(): MoqClient = checkNotNull(moqSession) { "No moqserver session: setup did not finish" }
 
+    private var moqMarkBeforePull: Double? = null
+
     @Before
     fun setUpFlowExtensions() {
         val moqPort = InstrumentationRegistry.getArguments().getString("MOQ_PORT") ?: "8080"
@@ -112,7 +114,7 @@ class PullToRefreshMockedTest {
                 anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true))
             }
             taggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).assertIsDisplayed()
-            val moqMarkBeforePull = moq().mark()
+            moqMarkBeforePull = moq().mark()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.list")) }
             taggedNode(hasTestTag("tasks.list")).assertIsDisplayed().performTouchInput {
                 swipe(start = percentOffset(0.5f, 0.15f), end = percentOffset(0.5f, 0.85f), durationMillis = 800L)
@@ -122,14 +124,14 @@ class PullToRefreshMockedTest {
                     "GET /v1/tasks",
                     times = 1,
                     headers = listOf(MoqHeaderExpectation.Scheme("Authorization", "Bearer")),
-                    since = moqMarkBeforePull,
+                    since = checkNotNull(moqMarkBeforePull),
                     timeoutMillis = 5000,
                 )
             composeTestRule.waitUntil(timeoutMillis = 5000L) {
                 anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true))
             }
             taggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).assertIsDisplayed()
-            moq().assertRequest("GET /v1/tasks", times = 1, since = moqMarkBeforePull)
+            moq().assertRequest("GET /v1/tasks", times = 1, since = checkNotNull(moqMarkBeforePull))
             moq().assertNoRejectedRequests()
             moq().assertNoUnmatchedRequests()
             moq().assertAllRequestsCarrySession()

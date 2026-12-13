@@ -78,18 +78,19 @@ A `select_variant` or `activate_scenario` before the first launch (`device_launc
 before the launch when `amoo capabilities` reports `"codegen": {"pre_launch_steps": true}`; an amoo
 without it would run the step after the launch, and `uita lint --for-generation` refuses the flow
 then (`pre-launch-step`). With such an amoo, select a variant after the launch and before the action
-that sends the request, or, when a startup request needs it, ask for amoo to be upgraded. Put
-`moq.mark` after the launch, with any amoo. A context with `harnessLaunchesApp` takes no step before
-the launch, and amoo refuses it, naming the step, unless on iOS the context names the harness's
-`preLaunchHook` (`codegen.pre_launch_hook` in `amoo capabilities`). The step then runs in the hook,
-so when the harness owns the session it must open it before calling the hook.
+that sends the request, or, when a startup request needs it, ask for amoo to be upgraded. A context
+with `harnessLaunchesApp` takes no step before the launch, and amoo refuses it, naming the step,
+unless on iOS the context names the harness's `preLaunchHook` (`codegen.pre_launch_hook` in `amoo
+capabilities`). The step then runs in the hook, so when the harness owns the session it must open it
+before calling the hook.
 
 For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the
 tap, then check `times: 1` with `since` and again without it to catch extra requests. A generated
-test holds each mark in a local named from its words (`before-confirm` and `before_confirm` are both
-`moqMarkBeforeConfirm`), so give each mark different words, in ASCII letters and digits with `-` or
-`_` between them, at least one letter, and about 30 characters at most (SwiftLint warns past 40 in
-the local); `uita lint --for-generation` refuses a clash (`mark-local`).
+test holds each mark in a property named from its words (`before-confirm` and `before_confirm` are
+both `moqMarkBeforeConfirm`), so give each mark different words, in ASCII letters and digits with
+`-` or `_` between them, at least one letter, and about 30 characters at most (SwiftLint warns past
+40 in the property), and set each name once; `uita lint --for-generation` refuses a clash or a name
+set twice (`mark-local`).
 
 `endpoint` is `METHOD /path` as `moq-author endpoint list` shows it; `uita lint --bundle` checks
 every key. A check never compares a credential's value: use `fingerprint_of`.

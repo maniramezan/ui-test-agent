@@ -10,6 +10,7 @@ nonisolated final class FilterMockedTest: XCTestCase {
     @MainActor private func moq() throws -> MoqClient {
         try XCTUnwrap(moqSession, "No moqserver session: setUp did not finish")
     }
+    @MainActor private var moqMarkBeforeFilter: Double?
     @MainActor private lazy var app = XCUIApplication()
 
     @MainActor override func setUp() async throws {
@@ -44,7 +45,43 @@ nonisolated final class FilterMockedTest: XCTestCase {
         try await super.tearDown()
     }
 
-    @MainActor private func waitForExistence(
+    @MainActor func testFilterMocked() throws {
+        let email = app.descendants(matching: .any)["signIn.email"]
+        waitForHittability(email, named: "email", timeout: 10.0)
+        replaceText(in: email, with: "user@example.com")
+        let passwordField = textInput(app.descendants(matching: .any).matching(identifier: "signIn.password"), timeout: 5.0)
+        waitForHittability(passwordField, named: "passwordField", timeout: 5.0)
+        replaceText(in: passwordField, with: "example-password")
+        let submit = app.descendants(matching: .any)["signIn.submit"]
+        waitForHittability(submit, named: "submit", timeout: 5.0)
+        submit.tap()
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch, named: "count", timeout: 10.0)
+        let count2 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
+        waitForHittability(count2, named: "count2", timeout: 5.0)
+        _ = try moq().assertRequest(timeout: 5)
+        moqMarkBeforeFilter = try moq().mark()
+        let filter = app.descendants(matching: .any)["tasks.filter"]
+        waitForHittability(filter, named: "filter", timeout: 5.0)
+        filter.tap()
+        let done = app.descendants(matching: .any).matching(identifier: "filter.done").firstMatch
+        waitForHittability(done, named: "done", timeout: 5.0)
+        let done2 = app.descendants(matching: .any)["filter.done"]
+        waitForHittability(done2, named: "done2", timeout: 5.0)
+        done2.tap()
+        waitForAbsence(done, named: "done", timeout: 5.0)
+        let filterLabel = app.descendants(matching: .any).matching(identifier: "tasks.filterLabel").matching(NSPredicate(format: "label CONTAINS %@", "Done")).element
+        waitForHittability(filterLabel, named: "filterLabel", timeout: 5.0)
+        let count3 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "1 task")).element
+        waitForHittability(count3, named: "count3", timeout: 5.0)
+        _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer"), .present("Cookie")], query: [.equals("status", "done")], since: XCTUnwrap(moqMarkBeforeFilter), timeout: 3)
+        try moq().assertNoRejectedRequests()
+        try moq().assertNoUnmatchedRequests()
+        _ = try moq().assertAllRequestsCarrySession()
+    }
+}
+
+private extension FilterMockedTest {
+    @MainActor func waitForExistence(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -61,7 +98,7 @@ nonisolated final class FilterMockedTest: XCTestCase {
         )
     }
 
-    @MainActor private func waitForHittability(
+    @MainActor func waitForHittability(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -78,7 +115,7 @@ nonisolated final class FilterMockedTest: XCTestCase {
         )
     }
 
-    @MainActor private func waitForAbsence(
+    @MainActor func waitForAbsence(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -99,7 +136,7 @@ nonisolated final class FilterMockedTest: XCTestCase {
     /// the app, as amoo's `dismiss_system_dialogs` does. `condition` waits for the time it is
     /// given. With `lookFirst`, a prompt is looked for before the first wait, while Safari's view
     /// service runs: evaluating hittability under the sheet raises an error rather than timing out.
-    @MainActor private func waitAnsweringSystemPrompt(
+    @MainActor func waitAnsweringSystemPrompt(
         timeout: TimeInterval,
         lookFirst: Bool = false,
         _ condition: (TimeInterval) -> Bool
@@ -126,7 +163,7 @@ nonisolated final class FilterMockedTest: XCTestCase {
     /// Presses the harmless button of an Apple password prompt ("Save Password?") in the app or
     /// in Safari's view service, which draws it. Never presses Save. Returns whether it answered
     /// one, which the test's results show as an activity with a screenshot of the prompt.
-    @MainActor private func answerSystemPasswordPrompt(
+    @MainActor func answerSystemPasswordPrompt(
         onlyWhileItsServiceRuns: Bool = false
     ) -> Bool {
         let service = XCUIApplication(
@@ -154,7 +191,7 @@ nonisolated final class FilterMockedTest: XCTestCase {
     }
 
     /// What an Apple password prompt matches: a sheet or an alert with a password title.
-    @MainActor private func systemPasswordPromptPredicate() -> NSPredicate {
+    @MainActor func systemPasswordPromptPredicate() -> NSPredicate {
         let titles: [String] = [
             "Save Password", "Save this password", "Would you like to save this password",
             "Update Password", "Update saved password", "Sign in to Apple Account"
@@ -172,7 +209,7 @@ nonisolated final class FilterMockedTest: XCTestCase {
     /// Presses `button` on `prompt`, once more if the prompt stays (a prompt still sliding in can
     /// drop a press). A snapshot of an element that is gone throws instead of failing the test,
     /// so the prompt closing on its own between the look and the press is not a failure.
-    @MainActor private func pressSystemPromptButton(
+    @MainActor func pressSystemPromptButton(
         _ button: XCUIElement,
         labelled label: String,
         on prompt: XCUIElement
@@ -196,7 +233,7 @@ nonisolated final class FilterMockedTest: XCTestCase {
         }
     }
 
-    @MainActor private func replaceText(in element: XCUIElement, with text: String) {
+    @MainActor func replaceText(in element: XCUIElement, with text: String) {
         element.tap()
         if let currentValue = element.value as? String, !currentValue.isEmpty {
             let delete: String = XCUIKeyboardKey.delete.rawValue
@@ -207,18 +244,9 @@ nonisolated final class FilterMockedTest: XCTestCase {
         }
     }
 
-    @MainActor private func pressBack() {
-        let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)
-        if backButton.exists, backButton.isHittable {
-            backButton.tap()
-        } else {
-            app.swipeRight()
-        }
-    }
-
     /// The element `set_text` writes to: the query's single match, or among several matches the one
     /// text input. A SwiftUI search bar's magnifier image carries the field's identifier.
-    @MainActor private func textInput(
+    @MainActor func textInput(
         _ query: XCUIElementQuery,
         timeout: TimeInterval? = nil
     ) -> XCUIElement {
@@ -230,40 +258,5 @@ nonisolated final class FilterMockedTest: XCTestCase {
         let inputs: XCUIElementQuery = query
             .matching(NSPredicate(format: "elementType IN %@", types))
         return inputs.count == 1 ? inputs.element : query.element
-    }
-
-    @MainActor func testFilterMocked() throws {
-        let email = app.descendants(matching: .any)["signIn.email"]
-        waitForHittability(email, named: "email", timeout: 10.0)
-        replaceText(in: email, with: "user@example.com")
-        let password = textInput(app.descendants(matching: .any).matching(identifier: "signIn.password"), timeout: 5.0)
-        waitForHittability(password, named: "password", timeout: 5.0)
-        replaceText(in: password, with: "example-password")
-        let submit = app.descendants(matching: .any)["signIn.submit"]
-        waitForHittability(submit, named: "submit", timeout: 5.0)
-        submit.tap()
-        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch
-        waitForHittability(count, named: "count", timeout: 10.0)
-        let count2 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
-        waitForHittability(count2, named: "count2", timeout: 5.0)
-        _ = try moq().assertRequest(timeout: 5)
-        let moqMarkBeforeFilter = try moq().mark()
-        let filter = app.descendants(matching: .any)["tasks.filter"]
-        waitForHittability(filter, named: "filter", timeout: 5.0)
-        filter.tap()
-        let done = app.descendants(matching: .any).matching(identifier: "filter.done").firstMatch
-        waitForHittability(done, named: "done", timeout: 5.0)
-        let done2 = app.descendants(matching: .any)["filter.done"]
-        waitForHittability(done2, named: "done2", timeout: 5.0)
-        done2.tap()
-        waitForAbsence(done, named: "done", timeout: 5.0)
-        let filterLabel = app.descendants(matching: .any).matching(identifier: "tasks.filterLabel").matching(NSPredicate(format: "label CONTAINS %@", "Done")).element
-        waitForHittability(filterLabel, named: "filterLabel", timeout: 5.0)
-        let count3 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "1 task")).element
-        waitForHittability(count3, named: "count3", timeout: 5.0)
-        _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer"), .present("Cookie")], query: [.equals("status", "done")], since: moqMarkBeforeFilter, timeout: 3)
-        try moq().assertNoRejectedRequests()
-        try moq().assertNoUnmatchedRequests()
-        _ = try moq().assertAllRequestsCarrySession()
     }
 }
