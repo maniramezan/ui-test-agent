@@ -102,12 +102,10 @@ struct Uita: AsyncParsableCommand {
                 endpoints = try await BundleEndpoints(moqAuthor: moqAuthor).keys(ofBundleAt: bundle)
             }
             let (flows, amooArguments) = Uita.split(flows, commandLine: CommandLine.arguments)
-            let preLaunchStepsSupported = forGeneration
-                ? await AmooCapabilities(amoo: amoo).supportsPreLaunchSteps()
-                : false
+            let codegen = forGeneration ? await AmooCapabilities(amoo: amoo).codegen() : AmooCapabilities.Codegen()
             let linter = FlowLinter(
-                endpoints: endpoints, forGeneration: forGeneration, preLaunchStepsSupported: preLaunchStepsSupported,
-                environment: ProcessInfo.processInfo.environment)
+                endpoints: endpoints, forGeneration: forGeneration, preLaunchStepsSupported: codegen.preLaunchSteps,
+                memberDedupe: codegen.memberDedupe, environment: ProcessInfo.processInfo.environment)
             var loaded: [String: Flow] = [:]
             for path in flows {
                 loaded[path] = try Flow.load(from: URL(filePath: path)).overriding(with: amooArguments)

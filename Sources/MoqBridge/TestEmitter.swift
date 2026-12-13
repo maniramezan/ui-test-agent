@@ -853,7 +853,7 @@ public struct TestEmitter: Sendable {
     /// words: `before-delete`, `before_delete` and `beforeDelete` all become `moqMarkBeforeDelete`.
     /// A name with a character outside ASCII, no letter or digit, or that reads as a number is
     /// refused. `emit` sees one step at a time, so names that share a property, and a name set
-    /// twice, are caught by `uita lint --for-generation`.
+    /// twice when amoo lacks `codegen.member_dedupe`, are caught by `uita lint --for-generation`.
     public static func markVariable(_ name: String, argument: String = "name") throws -> String {
         let alphanumeric: (Character) -> Bool = { $0.isASCII && ($0.isLetter || $0.isNumber) }
         let words = name.split { !alphanumeric($0) }

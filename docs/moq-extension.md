@@ -138,8 +138,9 @@ extension step after the launch, and [`uita lint --for-generation`](uita.md) ref
   default `identifier_name` still warns past 40 characters, so keep a name to about 30 letters and
   digits. A name with a character outside ASCII, no letter or digit, or that reads as a number (a
   generated `since` would take it as Unix seconds) is refused. `emit` sees one step at a time, so
-  `uita lint --for-generation` refuses two marks that share a property, and one name set twice,
-  which amoo before `e55f8a5` declares twice (`mark-local`).
+  `uita lint --for-generation` refuses two marks that share a property, and one name set twice
+  unless amoo reports `codegen.member_dedupe` (`752e412`), since an older amoo may declare the
+  property twice (`mark-local`).
   `assert_session_reached` becomes `assertRequest(timeout:)` with no endpoint, which
   passes once any request reached the session (moqserver `d9ba477`). The config is found as `flow_start` finds
   it: through the flow variable `moq_config`, which amoo sends with `emit`, then `AMOO_EXT_MOQ_CONFIG`. The

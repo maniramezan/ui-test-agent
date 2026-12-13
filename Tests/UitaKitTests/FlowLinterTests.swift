@@ -247,7 +247,7 @@ struct FlowLinterTests {
         #expect(current.lint(marked).isEmpty, "a mark's property set before the launch is read after it")
     }
 
-    @Test("For generation, marks that share a property, a name set twice, or one a property can't spell, are refused")
+    @Test("For generation, marks that share a property, or one a property can't spell, are refused; a name set twice only without member_dedupe")
     func markLocals() {
         let launch = Flow.Step(tool: "device_launch_app")
         let reached = Flow.Step(tool: "moq.assert_session_reached")
@@ -260,23 +260,34 @@ struct FlowLinterTests {
         #expect(findings.map(\.step) == [4, 6, 7])
         #expect(findings.first?.message.contains("\"sign-in\" (step 3) both become moqMarkSignIn") == true)
         #expect(findings.dropFirst().first?.message.contains("is set again (first at step 5)") == true)
+        #expect(findings.dropFirst().first?.message.contains("codegen.member_dedupe, which amoo 752e412 added") == true)
+        #expect(findings.dropFirst().first?.message.contains("pass the name through a variable of the call") == true)
         #expect(FlowLinter(environment: [:]).lint(flow).isEmpty, "a flow run keeps marks by name")
+
+        let deduping = FlowLinter(forGeneration: true, preLaunchStepsSupported: true, memberDedupe: true, environment: [:])
+        let relaxed = deduping.lint(flow)
+        #expect(relaxed.map(\.step) == [4, 7], "an amoo that declares a member once takes a name set twice, not a clash")
+        #expect(relaxed.first?.message.contains("both become moqMarkSignIn") == true)
     }
 
-    @Test("Pre-launch support is read from amoo's capabilities, and is off when amoo can't say")
-    func preLaunchCapability() async {
-        let replies: [(CommandResult, Bool)] = [
-            (CommandResult(status: 0, output: Data(#"{"codegen": {"pre_launch_steps": true}}"#.utf8)), true),
-            (CommandResult(status: 0, output: Data(#"{"codegen": {"pre_launch_steps": false}}"#.utf8)), false),
-            (CommandResult(status: 0, output: Data(#"{"version": "0.6.0"}"#.utf8)), false),
-            (CommandResult(status: 0, output: Data("not json".utf8)), false),
-            (CommandResult(status: 64, output: Data(#"{"codegen": {"pre_launch_steps": true}}"#.utf8)), false),
+    @Test("Codegen capabilities are read from amoo capabilities, and are off when amoo can't say")
+    func codegenCapabilities() async {
+        typealias Codegen = AmooCapabilities.Codegen
+        let both = #"{"codegen": {"pre_launch_steps": true, "member_dedupe": true}}"#
+        let replies: [(CommandResult, Codegen)] = [
+            (CommandResult(status: 0, output: Data(both.utf8)), Codegen(preLaunchSteps: true, memberDedupe: true)),
+            (CommandResult(status: 0, output: Data(#"{"codegen": {"pre_launch_steps": true}}"#.utf8)), Codegen(preLaunchSteps: true)),
+            (CommandResult(status: 0, output: Data(#"{"codegen": {"member_dedupe": true}}"#.utf8)), Codegen(memberDedupe: true)),
+            (CommandResult(status: 0, output: Data(#"{"codegen": {"pre_launch_steps": false}}"#.utf8)), Codegen()),
+            (CommandResult(status: 0, output: Data(#"{"version": "0.6.0"}"#.utf8)), Codegen()),
+            (CommandResult(status: 0, output: Data("not json".utf8)), Codegen()),
+            (CommandResult(status: 64, output: Data(both.utf8)), Codegen()),
         ]
         for (reply, expected) in replies {
             let capabilities = AmooCapabilities(runner: CapabilitiesStub(reply: reply), amoo: "/opt/amoo/bin/amoo")
-            #expect(await capabilities.supportsPreLaunchSteps() == expected)
+            #expect(await capabilities.codegen() == expected)
         }
-        #expect(await AmooCapabilities(runner: CapabilitiesStub(reply: nil)).supportsPreLaunchSteps() == false)
+        #expect(await AmooCapabilities(runner: CapabilitiesStub(reply: nil)).codegen() == Codegen())
     }
 
     @Test("The linter reads the process environment only when it is given")

@@ -84,13 +84,13 @@ unless on iOS the context names the harness's `preLaunchHook` (`codegen.pre_laun
 capabilities`). The step then runs in the hook, so when the harness owns the session it must open it
 before calling the hook.
 
-For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the
-tap, then check `times: 1` with `since` and again without it to catch extra requests. A generated
-test holds each mark in a property named from its words (`before-confirm` and `before_confirm` are
-both `moqMarkBeforeConfirm`), so give each mark different words, in ASCII letters and digits with
-`-` or `_` between them, at least one letter, and about 30 characters at most (SwiftLint warns past
-40 in the property), and set each name once; `uita lint --for-generation` refuses a clash or a name
-set twice (`mark-local`).
+For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the tap,
+then check `times: 1` with `since` and again without it to catch extra requests. A generated test
+holds each mark in a property named from its words (`before-confirm` and `before_confirm` are both
+`moqMarkBeforeConfirm`), so give each mark different words, in ASCII letters and digits with `-` or
+`_` between them, at least one letter, and about 30 characters at most (SwiftLint warns past 40 in
+the property). `uita lint --for-generation` refuses a clash, and a name set twice (a called flow
+that marks, called twice) unless `amoo capabilities` reports `codegen.member_dedupe` (`mark-local`).
 
 `endpoint` is `METHOD /path` as `moq-author endpoint list` shows it; `uita lint --bundle` checks
 every key. A check never compares a credential's value: use `fingerprint_of`.

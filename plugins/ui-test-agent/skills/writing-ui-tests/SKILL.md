@@ -198,18 +198,19 @@ uita lint <flow> --for-generation --json [--bundle <bundle.moqproj>] [--amoo <pa
 It adds four errors to step 3's rules. `missing-launch`: the flow never launches the app, and the
 generated test would. `call-not-expanded`: uita couldn't check a called flow's steps. `mark-local`:
 two `moq.mark` names become the same property in the generated test (`sign-in` and `sign_in`), a
-name is set twice, or a name isn't ASCII letters and digits with `-` or `_` between words; rename
-the mark. `pre-launch-step`: a `moq.*` or `auth.*` step comes before the first launch, called flows
-included, and this amoo lacks `codegen.pre_launch_steps` (`amoo capabilities`), so its generated
-test would run the step after the launch. An amoo with the capability keeps an extension step before
-the launch, and refuses, naming the step, a built-in step there, a context with `harnessLaunchesApp`
-(unless, on iOS, it names the harness's `preLaunchHook`: `codegen.pre_launch_hook` in `amoo
-capabilities`), and async extension code under `synchronousLifecycle` or in a hook not declared
-`async throws`. For `pre-launch-step` or one of those refusals: if the app's code shows the affected
-request waits for a later action, move the step after the launch and before that action, and repeat
-steps 3 and 4. If startup depends on it, or you can't tell, keep the flow, don't generate, and
-report `blocked` with a `tool` finding naming the step, and `blocked_by` asking for amoo to be
-upgraded when the capability was missing.
+name is set twice and this amoo lacks `codegen.member_dedupe` in `amoo capabilities` (upgrade amoo,
+or rename; for a flow called twice, pass the name through a variable of the call), or a name isn't
+ASCII letters and digits with `-` or `_` between words; rename the mark. `pre-launch-step`: a
+`moq.*` or `auth.*` step comes before the first launch, called flows included, and this amoo lacks
+`codegen.pre_launch_steps`, so its generated test would run the step after the launch. An amoo with
+the capability keeps an extension step before the launch, and refuses, naming the step, a built-in
+step there, a context with `harnessLaunchesApp` (unless, on iOS, it names the harness's
+`preLaunchHook`: `codegen.pre_launch_hook` in `amoo capabilities`), and async extension code under
+`synchronousLifecycle` or in a hook not declared `async throws`. For `pre-launch-step` or one of
+those refusals: if the app's code shows the affected request waits for a later action, move the step
+after the launch and before that action, and repeat steps 3 and 4. If startup depends on it, or you
+can't tell, keep the flow, don't generate, and report `blocked` with a `tool` finding naming the
+step, and `blocked_by` asking for amoo to be upgraded when the capability was missing.
 
 ```bash
 amoo generate plan --from-flow <flow> --out <dir>

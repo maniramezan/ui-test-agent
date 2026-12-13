@@ -53,10 +53,12 @@ whether amoo can compile each step, `amoo generate test` decides.
 - `undefined-mark`: `since` names no earlier `moq.mark`.
 - `mark-local` (error, `--for-generation` only): two `moq.mark` names that become the same property in
   a generated test (`sign-in` and `sign_in` are both `moqMarkSignIn`), so one would overwrite the other;
-  one name set twice (a flow called twice included), whose property amoo before `e55f8a5` declares
-  twice; or a name a property can't spell or that reads as a number
-  ([moq extension](moq-extension.md), "Generated tests"). The extension sees one step at a time, so
-  only lint sees the clash.
+  one name set twice (a flow called twice included) when `amoo capabilities` lacks
+  `codegen.member_dedupe`, which amoo `752e412` added: an older amoo may declare its property twice
+  (one that has it declares it once, and the property holds the latest mark, as a run does); or a
+  name a property can't spell or that reads as a number ([moq extension](moq-extension.md),
+  "Generated tests"). For a flow called twice without the capability, pass the mark's name through a
+  variable of the call. The extension sees one step at a time, so only lint sees the clash.
 - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
   `moq-author endpoint list`; the message gives the closest key.
 - `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.

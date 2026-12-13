@@ -51,6 +51,7 @@ public struct FlowLinter: Sendable {
     private let workingDirectory: URL
     private let forGeneration: Bool
     private let preLaunchStepsSupported: Bool
+    private let memberDedupe: Bool
     private let environment: [String: String]
     private let fileExists: @Sendable (String) -> Bool
 
@@ -59,6 +60,7 @@ public struct FlowLinter: Sendable {
         workingDirectory: URL = URL(filePath: FileManager.default.currentDirectoryPath),
         forGeneration: Bool = false,
         preLaunchStepsSupported: Bool = false,
+        memberDedupe: Bool = false,
         environment: [String: String] = [:],
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
@@ -66,6 +68,7 @@ public struct FlowLinter: Sendable {
         self.workingDirectory = workingDirectory
         self.forGeneration = forGeneration
         self.preLaunchStepsSupported = preLaunchStepsSupported
+        self.memberDedupe = memberDedupe
         self.environment = environment
         self.fileExists = fileExists
     }
@@ -375,8 +378,8 @@ public struct FlowLinter: Sendable {
 
     /// A generated test declares one property per `moq.mark`, named from the mark's words alone, and
     /// the extension sees one step at a time: two marks that share a property can only be caught here.
-    /// amoo before `e55f8a5` declares a property each time a step's reply carries it, and says nothing
-    /// to tell it apart, so a name set twice stays refused.
+    /// A name set twice is refused unless amoo reports `codegen.member_dedupe`: an amoo without it may
+    /// declare the property each time a step's reply carries it.
     private func markLocals(_ flow: Flow) -> [Finding] {
         var seen: [String: (name: String, step: Int)] = [:]
         var findings: [Finding] = []
@@ -395,11 +398,20 @@ public struct FlowLinter: Sendable {
                 continue
             }
             if let earlier = seen[member] {
-                let message =
-                    earlier.name == name
-                    ? "The mark \"\(name)\" is set again (first at step \(earlier.step)). amoo before e55f8a5 declares its property in a generated test each time, and uita can't tell which amoo it is given. Give each mark its own name, or, for a flow called twice, pass the name through a variable of the call."
-                    : "The marks \"\(name)\" and \"\(earlier.name)\" (step \(earlier.step)) both become \(member), one property in a generated test, so the later would overwrite the earlier. Give each mark different words."
-                findings.append(Finding(rule: "mark-local", severity: .error, step: index + 1, message: message))
+                if earlier.name == name {
+                    guard !memberDedupe else {
+                        continue
+                    }
+                    findings.append(
+                        Finding(
+                            rule: "mark-local", severity: .error, step: index + 1,
+                            message: "The mark \"\(name)\" is set again (first at step \(earlier.step)), and amoo capabilities reports no codegen.member_dedupe, which amoo \(AmooCapabilities.memberDedupeCommit) added: this amoo may declare its property twice in a generated test. Upgrade amoo, or give each mark its own name (for a flow called twice, pass the name through a variable of the call)."))
+                } else {
+                    findings.append(
+                        Finding(
+                            rule: "mark-local", severity: .error, step: index + 1,
+                            message: "The marks \"\(name)\" and \"\(earlier.name)\" (step \(earlier.step)) both become \(member), one property in a generated test, so the later would overwrite the earlier. Give each mark different words."))
+                }
             } else {
                 seen[member] = (name, index + 1)
             }

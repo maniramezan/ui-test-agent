@@ -130,7 +130,8 @@ sized pull (`distance_fraction`, `1b74c93`), answering the Save Password sheet b
 build amoo from source and pass the same build to every uita command with `--amoo <path>`, `uita lint` and
 `coverage` included: lint runs that amoo's `flow check`, and tools gain arguments between versions. An
 extension step before the launch stays there in a generated test from `76d8d15` on
-(`codegen.pre_launch_steps` in `amoo capabilities`); `uita lint --for-generation` asks the amoo it is given.
+(`codegen.pre_launch_steps` in `amoo capabilities`), and a mark name set twice declares its property once
+from `752e412` on (`codegen.member_dedupe`); `uita lint --for-generation` asks the amoo it is given.
 
 In an amoo flow, point amoo at the local build and give the flow `moq_config` and `moq_port` vars:
 
