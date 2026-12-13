@@ -194,12 +194,16 @@ uita lint <flow> --for-generation --json [--bundle <bundle.moqproj>] [--amoo <pa
 
 It adds three errors to step 3's rules. `missing-launch`: the flow never launches the app, and the
 generated test would. `call-not-expanded`: uita couldn't check a called flow's steps.
-`pre-launch-step`: a `moq.*` or `auth.*` step comes before the first launch, called flows included.
-Until amoo keeps a flow's order around the launch, its generated test runs such a step after the
-launch. If the app's code shows the affected request waits for a later action, move the step after
-the launch and before that action, and repeat steps 3 and 4. If startup depends on it, or you
-can't tell, keep the flow, don't generate, and report `blocked` with a `tool` finding naming the
-step.
+`pre-launch-step`: a `moq.*` or `auth.*` step comes before the first launch, called flows included,
+and this amoo lacks `codegen.pre_launch_steps` (`amoo capabilities`), so its generated test would run
+the step after the launch; or, with any amoo, a `moq.mark` comes before the launch (move it after:
+the session has no requests yet). An amoo with the capability keeps an extension step before the
+launch, and refuses, naming the step, a built-in step there, a context with `harnessLaunchesApp`, and
+async extension code under `synchronousLifecycle`. For `pre-launch-step` or one of those refusals: if
+the app's code shows the affected request waits for a later action, move the step after the launch
+and before that action, and repeat steps 3 and 4. If startup depends on it, or you can't tell, keep
+the flow, don't generate, and report `blocked` with a `tool` finding naming the step, and
+`blocked_by` asking for amoo to be upgraded when the capability was missing.
 
 ```bash
 amoo generate plan --from-flow <flow> --out <dir>

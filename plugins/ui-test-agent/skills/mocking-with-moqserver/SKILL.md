@@ -73,11 +73,14 @@ The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config th
 | `moq.assert_no_unmatched_requests` | No request missed the bundle. |
 | `moq.assert_all_requests_carry_session` | No request left the session. |
 
-Until amoo keeps a flow's order around the launch, a test generated from the flow runs every
-`moq.*` step after the first launch (`device_launch_app` or `start_session`), wherever the flow has
-it. So select a variant after the launch and before the action that sends the request. When a
-request at startup needs the selection, keep the step before the launch, and don't generate a test
-from that flow: `uita lint --for-generation` refuses it (`pre-launch-step`).
+A `select_variant` or `activate_scenario` before the first launch (`device_launch_app` or
+`start_session`) selects what the app's first requests get. A test generated from the flow keeps it
+before the launch when `amoo capabilities` reports `"codegen": {"pre_launch_steps": true}`; an amoo
+without it would run the step after the launch, and `uita lint --for-generation` refuses the flow
+then (`pre-launch-step`). With such an amoo, select a variant after the launch and before the action
+that sends the request, or, when a startup request needs it, ask for amoo to be upgraded. Put
+`moq.mark` after the launch, with any amoo. A context with `harnessLaunchesApp` takes no step before
+the launch: amoo refuses it, naming the step.
 
 For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the
 tap, then check `times: 1` with `since` and again without it to catch extra requests. Use a unique

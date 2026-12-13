@@ -223,7 +223,7 @@ struct FlowLinterTests {
         #expect(FlowLinter(fileExists: { _ in true }).lint(required).isEmpty)
     }
 
-    @Test("Code generation moves extension steps across the first launch only, so only generation is refused")
+    @Test("An amoo without codegen.pre_launch_steps moves steps past the first launch, so only generation is refused")
     func preLaunchSteps() throws {
         let relaunch = try flow(
             """
@@ -240,6 +240,29 @@ struct FlowLinterTests {
         #expect(result.map(\.rule) == ["pre-launch-step"])
         #expect(result.first?.severity == .error)
         #expect(result.first?.step == 1)
+        let current = FlowLinter(forGeneration: true, preLaunchStepsSupported: true, fileExists: { _ in true })
+        #expect(current.lint(relaunch).isEmpty, "an amoo that keeps the order needs no guard")
+        var marked = relaunch
+        marked.steps.insert(.init(tool: "moq.mark", arguments: ["name": .string("start")]), at: 0)
+        let mark = current.lint(marked)
+        #expect(mark.map(\.rule) == ["pre-launch-step"])
+        #expect(mark.first?.step == 1, "a mark before the launch is out of a generated XCUITest's reach")
+    }
+
+    @Test("Pre-launch support is read from amoo's capabilities, and is off when amoo can't say")
+    func preLaunchCapability() async {
+        let replies: [(CommandResult, Bool)] = [
+            (CommandResult(status: 0, output: Data(#"{"codegen": {"pre_launch_steps": true}}"#.utf8)), true),
+            (CommandResult(status: 0, output: Data(#"{"codegen": {"pre_launch_steps": false}}"#.utf8)), false),
+            (CommandResult(status: 0, output: Data(#"{"version": "0.6.0"}"#.utf8)), false),
+            (CommandResult(status: 0, output: Data("not json".utf8)), false),
+            (CommandResult(status: 64, output: Data(#"{"codegen": {"pre_launch_steps": true}}"#.utf8)), false),
+        ]
+        for (reply, expected) in replies {
+            let capabilities = AmooCapabilities(runner: CapabilitiesStub(reply: reply), amoo: "/opt/amoo/bin/amoo")
+            #expect(await capabilities.supportsPreLaunchSteps() == expected)
+        }
+        #expect(await AmooCapabilities(runner: CapabilitiesStub(reply: nil)).supportsPreLaunchSteps() == false)
     }
 
     @Test("The linter reads the process environment only when it is given")
@@ -539,5 +562,19 @@ private struct FlowCheckStub: CommandRunner {
         default:
             return CommandResult(status: 64, output: Data("Unexpected argument(s): --json.".utf8))
         }
+    }
+}
+
+/// Answers `amoo capabilities`; with no reply, the command can't start.
+private struct CapabilitiesStub: CommandRunner {
+    let reply: CommandResult?
+
+    func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
+        #expect(arguments == ["capabilities"])
+        guard let reply else {
+            throw UitaError.toolFailed(tool: executable, reason: "not found")
+        }
+        #expect(executable == "/opt/amoo/bin/amoo")
+        return reply
     }
 }

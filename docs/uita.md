@@ -16,8 +16,9 @@ telemetry` shows, turns on or off, and deletes the usage records ([telemetry](te
 [-- <amoo flow check arguments>]` checks flows without a device. Errors exit 1; warnings don't. Run it
 from the directory amoo runs in. Both `device_launch_app` and `start_session` count as launches.
 
-Before generating a native test, add `--for-generation`: it adds `pre-launch-step` and
-`missing-launch`, and makes `call-not-expanded` an error. Without it, lint still accepts a flow with
+Before generating a native test, add `--for-generation`: it adds `missing-launch`, adds
+`pre-launch-step` when the `--amoo` it is given lacks `codegen.pre_launch_steps`, and makes
+`call-not-expanded` an error. Without it, lint still accepts a flow with
 no launch, such as one of `moq.*` steps alone. These rules cover the launch order only; whether amoo
 can compile each step, `amoo generate test` decides.
 
@@ -25,11 +26,13 @@ can compile each step, `amoo generate test` decides.
 - `session-reached`: a mocked flow that launches an app has no required
   `moq.assert_session_reached` after launch (error), or runs a request check before the first required one (warning).
   An optional failure still lets amoo pass a run with an empty session.
-- `pre-launch-step` (error, `--for-generation` only): a `moq.*` or `auth.*` step comes before the first
-  launch. amoo's generated test runs it after the launch, so a startup request would miss its effect
-  ([moq extension](moq-extension.md), "Generated tests"). Move it after the launch when startup
-  doesn't depend on it; otherwise keep the flow and don't generate from it. Drop the rule once amoo
-  keeps the order and says so in a capability.
+- `pre-launch-step` (error, `--for-generation` only): a `moq.*` or `auth.*` step before the first launch
+  when `amoo capabilities` lacks `codegen.pre_launch_steps`, which amoo `76d8d15` added: that amoo's
+  generated test would run the step after the launch, so a startup request would miss its effect
+  ([moq extension](moq-extension.md), "Generated tests"). Upgrade amoo, or move the step after the
+  launch when startup doesn't depend on it. With the capability, only a `moq.mark` before the launch
+  is refused: a generated XCUITest declares it in `setUp`, out of reach of a later `since`. amoo
+  refuses by name what else it can't place before the launch.
 - `missing-launch` (error, `--for-generation` only): the flow never launches the app, and the generated
   test would.
 - `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`

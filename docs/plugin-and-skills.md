@@ -35,7 +35,8 @@ way. A skill is installed without this repo, so it restates what a run needs and
   upgrade it), ask nothing (an app without its per-app config is `blocked`, onboarding first), write only flows,
   generated tests, the mock bundle and the output directory (never app source, amoo's test context or the per-app
   config), and end with only the JSON report. If a case requires an extension step before launch
-  and generation would change that order, keep the flow and report generation blocked.
+  and generation would change that order (an amoo without `codegen.pre_launch_steps`), keep the flow
+  and report generation blocked, asking for amoo to be upgraded.
   Use `uita lint --for-generation` before generation. Check accessibility expectations against
   the platform's supported assertions and inspect the emitted checks. Count a device only when
   its result names the generated test. Keep per-device evidence in the output directory.

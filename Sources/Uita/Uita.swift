@@ -86,7 +86,7 @@ struct Uita: AsyncParsableCommand {
         @Option(name: .long, help: "The amoo command that checks each flow against amoo's own rules (amoo flow check).")
         var amoo = "amoo"
 
-        @Flag(name: .long, help: "Require an explicit launch and reject steps that generation would move across it.")
+        @Flag(name: .long, help: "Check a flow before generating a test from it: require a launch, and refuse steps before it that this amoo's generated tests would move after it.")
         var forGeneration = false
 
         @Flag(name: .long, help: "Print the findings as JSON.")
@@ -102,8 +102,12 @@ struct Uita: AsyncParsableCommand {
                 endpoints = try await BundleEndpoints(moqAuthor: moqAuthor).keys(ofBundleAt: bundle)
             }
             let (flows, amooArguments) = Uita.split(flows, commandLine: CommandLine.arguments)
+            let preLaunchStepsSupported = forGeneration
+                ? await AmooCapabilities(amoo: amoo).supportsPreLaunchSteps()
+                : false
             let linter = FlowLinter(
-                endpoints: endpoints, forGeneration: forGeneration, environment: ProcessInfo.processInfo.environment)
+                endpoints: endpoints, forGeneration: forGeneration, preLaunchStepsSupported: preLaunchStepsSupported,
+                environment: ProcessInfo.processInfo.environment)
             var loaded: [String: Flow] = [:]
             for path in flows {
                 loaded[path] = try Flow.load(from: URL(filePath: path)).overriding(with: amooArguments)

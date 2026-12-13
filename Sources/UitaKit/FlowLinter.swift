@@ -50,6 +50,7 @@ public struct FlowLinter: Sendable {
     /// Where relative paths in the flow's variables resolve: amoo's working directory.
     private let workingDirectory: URL
     private let forGeneration: Bool
+    private let preLaunchStepsSupported: Bool
     private let environment: [String: String]
     private let fileExists: @Sendable (String) -> Bool
 
@@ -57,12 +58,14 @@ public struct FlowLinter: Sendable {
         endpoints: Set<String>? = nil,
         workingDirectory: URL = URL(filePath: FileManager.default.currentDirectoryPath),
         forGeneration: Bool = false,
+        preLaunchStepsSupported: Bool = false,
         environment: [String: String] = [:],
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
         self.endpoints = endpoints.map { Set($0.map(Self.normalized)) }
         self.workingDirectory = workingDirectory
         self.forGeneration = forGeneration
+        self.preLaunchStepsSupported = preLaunchStepsSupported
         self.environment = environment
         self.fileExists = fileExists
     }
@@ -186,13 +189,21 @@ public struct FlowLinter: Sendable {
         ]
     }
 
-    /// Until amoo keeps a flow's order around the launch, a generated test runs these steps after it.
+    /// An amoo without `codegen.pre_launch_steps` writes these steps after the launch in a generated test.
+    /// Even with `codegen.pre_launch_steps`, a mark before the launch lands in XCUITest's `setUp`, a
+    /// local the test method's `since` can't see; the session is empty before the launch anyway.
     private func preLaunchSteps(_ flow: Flow, before launch: Int) -> [Finding] {
         flow.steps[..<launch].enumerated().compactMap { index, step in
             guard step.extensionPrefix == "moq" || step.extensionPrefix == "auth" else { return nil }
+            if !preLaunchStepsSupported {
+                return Finding(
+                    rule: "pre-launch-step", severity: .error, step: index + 1,
+                    message: "This amoo's generated test would run \(step.tool) after the first app launch: amoo capabilities reports no codegen.pre_launch_steps, which amoo \(AmooCapabilities.preLaunchStepsCommit) added. Upgrade amoo, or move the step after the launch if startup doesn't depend on it.")
+            }
+            guard step.extensionPrefix == "moq", step.localTool == "mark" else { return nil }
             return Finding(
                 rule: "pre-launch-step", severity: .error, step: index + 1,
-                message: "amoo's generated test runs \(step.tool) after the first app launch. Move it after launch only if startup cannot depend on it. Otherwise keep the flow and don't generate a test from it.")
+                message: "A generated XCUITest sets a mark from before the launch in setUp, where the test's since can't see it. Mark after the launch: the session has no requests before it.")
         }
     }
 
