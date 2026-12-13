@@ -16,11 +16,10 @@ telemetry` shows, turns on or off, and deletes the usage records ([telemetry](te
 [-- <amoo flow check arguments>]` checks flows without a device. Errors exit 1; warnings don't. Run it
 from the directory amoo runs in. Both `device_launch_app` and `start_session` count as launches.
 
-Before generating a native test, add `--for-generation`: it adds `missing-launch`, adds
-`pre-launch-step` when the `--amoo` it is given lacks `codegen.pre_launch_steps`, and makes
-`call-not-expanded` an error. Without it, lint still accepts a flow with
-no launch, such as one of `moq.*` steps alone. These rules cover the launch order only; whether amoo
-can compile each step, `amoo generate test` decides.
+Before generating a native test, add `--for-generation`: it adds `missing-launch`, `mark-local` and
+`pre-launch-step`, and makes `call-not-expanded` an error. Without it, lint still accepts a flow with
+no launch, such as one of `moq.*` steps alone. These rules cover the launch order and mark locals;
+whether amoo can compile each step, `amoo generate test` decides.
 
 - `terminate-app-at-end`: an app is launched and not ended (error with a mock session, else warning).
 - `session-reached`: a mocked flow that launches an app has no required
@@ -53,6 +52,10 @@ can compile each step, `amoo generate test` decides.
   port, else a warning. Also an error when a flow starts both extensions and both set a key: one value
   silently wins in Swift, and amoo refuses to generate the Kotlin test.
 - `undefined-mark`: `since` names no earlier `moq.mark`.
+- `mark-local` (error, `--for-generation` only): two `moq.mark` names that become the same local in a
+  generated test (`sign-in` and `sign_in` are both `moqMarkSignIn`), one name set twice (a flow called
+  twice included), or a name a local can't spell or that reads as a number ([moq extension](moq-extension.md), "Generated tests"). A generated test can't
+  declare a local twice, and the extension sees one step at a time, so only lint sees the clash.
 - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
   `moq-author endpoint list`; the message gives the closest key.
 - `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.

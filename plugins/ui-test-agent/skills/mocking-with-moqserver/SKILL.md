@@ -83,8 +83,11 @@ that sends the request, or, when a startup request needs it, ask for amoo to be 
 the launch: amoo refuses it, naming the step.
 
 For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the
-tap, then check `times: 1` with `since` and again without it to catch extra requests. Use a unique
-mark name for each point in a generated test. Lowercase hyphenated names give readable locals.
+tap, then check `times: 1` with `since` and again without it to catch extra requests. A generated
+test holds each mark in a local named from its words (`before-confirm` and `before_confirm` are both
+`moqMarkBeforeConfirm`), so give each mark different words, in ASCII letters and digits with `-` or
+`_` between them, at least one letter, and about 30 characters at most (SwiftLint warns past 40 in
+the local); `uita lint --for-generation` refuses a clash (`mark-local`).
 
 `endpoint` is `METHOD /path` as `moq-author endpoint list` shows it; `uita lint --bundle` checks
 every key. A check never compares a credential's value: use `fingerprint_of`.

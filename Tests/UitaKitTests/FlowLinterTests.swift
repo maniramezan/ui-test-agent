@@ -249,6 +249,21 @@ struct FlowLinterTests {
         #expect(mark.first?.step == 1, "a mark before the launch is out of a generated XCUITest's reach")
     }
 
+    @Test("For generation, marks that share a local, or one a local can't spell, are refused")
+    func markLocals() {
+        let launch = Flow.Step(tool: "device_launch_app")
+        let reached = Flow.Step(tool: "moq.assert_session_reached")
+        func mark(_ name: String) -> Flow.Step { .init(tool: "moq.mark", arguments: ["name": .string(name)]) }
+        var flow = Flow(steps: [launch, reached, mark("sign-in"), mark("sign_in"), mark("before"), mark("before"), mark("é")])
+        flow.terminateAppAtEnd = true
+        let strict = FlowLinter(forGeneration: true, preLaunchStepsSupported: true, environment: [:])
+        let findings = strict.lint(flow)
+        #expect(findings.map(\.rule) == ["mark-local", "mark-local", "mark-local"])
+        #expect(findings.map(\.step) == [4, 6, 7])
+        #expect(findings.first?.message.contains("\"sign-in\" (step 3) both become moqMarkSignIn") == true)
+        #expect(FlowLinter(environment: [:]).lint(flow).isEmpty, "a flow run keeps marks by name")
+    }
+
     @Test("Pre-launch support is read from amoo's capabilities, and is off when amoo can't say")
     func preLaunchCapability() async {
         let replies: [(CommandResult, Bool)] = [

@@ -125,6 +125,9 @@ public struct FlowLinter: Sendable {
         findings += sharedAccounts(flow)
         findings += launchKeyConflicts(flow)
         findings += marks(flow)
+        if forGeneration {
+            findings += markLocals(flow)
+        }
         findings += endpointKeys(flow)
         findings += unknownArguments(flow)
         findings += tapOutcomes(flow)
@@ -371,6 +374,40 @@ public struct FlowLinter: Sendable {
                 Finding(
                     rule: "undefined-mark", severity: .error, step: index + 1,
                     message: "since is \"\(since)\", but no earlier moq.mark step has that name."))
+        }
+        return findings
+    }
+
+    /// A generated test declares one local per `moq.mark`, named from the mark's words alone, and the
+    /// extension sees one step at a time: two marks that share a local can only be caught here.
+    private func markLocals(_ flow: Flow) -> [Finding] {
+        var seen: [String: (name: String, step: Int)] = [:]
+        var findings: [Finding] = []
+        for (index, step) in flow.steps.enumerated() where step.extensionPrefix == "moq" && step.localTool == "mark" {
+            guard let name = flow.string("name", of: step) else {
+                continue
+            }
+            let local: String
+            do {
+                local = try TestEmitter.markVariable(name)
+            } catch {
+                findings.append(
+                    Finding(
+                        rule: "mark-local", severity: .error, step: index + 1,
+                        message: "The mark \"\(name)\" can't name a local in a generated test. Use ASCII letters and digits, at least one letter, with - or _ between words."))
+                continue
+            }
+            if let earlier = seen[local] {
+                let clash = earlier.name == name
+                    ? "is set again (first at step \(earlier.step))"
+                    : "and \"\(earlier.name)\" (step \(earlier.step)) both become \(local)"
+                findings.append(
+                    Finding(
+                        rule: "mark-local", severity: .error, step: index + 1,
+                        message: "The mark \"\(name)\" \(clash), and a generated test can't declare a local twice. Give each mark different words, or, for a flow called twice, pass the name through a variable of the call."))
+            } else {
+                seen[local] = (name, index + 1)
+            }
         }
         return findings
     }

@@ -89,7 +89,8 @@ Snake_case; numbers and booleans may be strings after `${…}` substitution; unk
   Make it a required step after the app's first request and before other request checks. A launch
   without the session key can leave an empty history on which negative assertions pass. The step
   sends the same unfiltered query (`{}`) as `MoqClient.assertRequest()` with no endpoint.
-- `since` is a mark name or Unix seconds on the server clock.
+- `since` is a mark name or Unix seconds on the server clock. A run looks a number-like text up as a
+  mark first, a generated test reads it as seconds, so a mark meant for generation needs a letter.
 
 ## Flow end
 
@@ -125,10 +126,14 @@ refuses a pre-launch `moq.*` or `auth.*` step with such an amoo, and a pre-launc
   `body` items become `MoqBodyExpectation` chains (operators joined with `and`, then `all()`/`none()`, then
   `ignoringCase()`), and `distinct`/`increasing` keys become `MoqRequestKey`s, which need the clients from
   moqserver `3001d07` on. A `moq.mark` becomes a local (`before-delete` → `moqMarkBeforeDelete`) that later
-  `since` arguments name. Each name gets a local of its own: lowercase words joined by single
-  hyphens become camelCase, a lowercase snake_case name follows `moqMark_` as written
-  (`before_delete` → `moqMark_before_delete`), and any other name becomes `moqMarkHex_` and the hex bytes of its
-  NFC-normalized UTF-8.
+  `since` arguments name. The local is `moqMark` and the name's ASCII words in camelCase, any other
+  ASCII character separating words (`before-delete`, `before_delete` and `beforeDelete` all become
+  `moqMarkBeforeDelete`), so the local matches `[a-z][A-Za-z0-9]*` as naming lint rules want. SwiftLint's
+  default `identifier_name` still warns past 40 characters, so keep a name to about 30 letters and
+  digits. A name with a character outside ASCII, no letter or digit, or that reads as a number (a
+  generated `since` would take it as Unix seconds) is refused. `emit` sees one step at a time, so
+  `uita lint --for-generation` refuses two marks that share a local, or one name set twice
+  (`mark-local`).
   `assert_session_reached` becomes `assertRequest(timeout:)` with no endpoint, which
   passes once any request reached the session (moqserver `d9ba477`). The config is found as `flow_start` finds
   it: through the flow variable `moq_config`, which amoo sends with `emit`, then `AMOO_EXT_MOQ_CONFIG`. The

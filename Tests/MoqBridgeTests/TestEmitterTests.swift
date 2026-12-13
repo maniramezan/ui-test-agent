@@ -112,17 +112,18 @@ struct TestEmitterTests {
             ])
     }
 
-    @Test("Distinct mark names keep distinct Swift and Kotlin locals and matching since references")
+    @Test("A mark's local is its ASCII words in camelCase, the same in Swift and Kotlin and in since references")
     func markNames() throws {
-        let names = ["before-delete", "before_delete", "beforeDelete", "Before-Delete", "before delete",
-                     "before--delete", "before-2", "before2", "✓", "!", "é", "x", "x_", "hex_78"]
-        #expect(TestEmitter.markVariable("before_delete") == "moqMark_before_delete")
-        #expect(TestEmitter.markVariable("Before") == "moqMarkHex_4265666f7265")
-        var locals: Set<String> = []
-        for name in names {
-            let local = TestEmitter.markVariable(name)
-            #expect(locals.insert(local).inserted)
-            #expect(local.wholeMatch(of: /[a-zA-Z_][a-zA-Z_0-9]*/) != nil)
+        let locals = [
+            "before-delete": "moqMarkBeforeDelete", "before_delete": "moqMarkBeforeDelete",
+            "beforeDelete": "moqMarkBeforeDelete", "Before-Delete": "moqMarkBeforeDelete",
+            "before delete": "moqMarkBeforeDelete", "before--delete": "moqMarkBeforeDelete",
+            "sign_in": "moqMarkSignIn", "sign-in": "moqMarkSignIn", "before-2": "moqMarkBefore2",
+            "2nd-try": "moqMark2ndTry", "x": "moqMarkX", "API_call": "moqMarkAPICall",
+        ]
+        for (name, local) in locals {
+            #expect(try TestEmitter.markVariable(name) == local)
+            #expect(local.wholeMatch(of: /moqMark[A-Z0-9][A-Za-z0-9]*/) != nil, "lowerCamel ASCII, as linters want")
             let mark = #"{"name":"\#(name)"}"#
             let since = #"{"since":"\#(name)"}"#
             #expect(try step("mark", mark).lines == ["let \(local) = try moq().mark()"])
@@ -130,7 +131,23 @@ struct TestEmitterTests {
             #expect(try step("assert_no_rejected_requests", since).lines == ["try moq().assertNoRejectedRequests(since: \(local))"])
             #expect(try kotlinStep("assert_no_rejected_requests", since).lines == ["moq().assertNoRejectedRequests(since = \(local))"])
         }
-        #expect(TestEmitter.markVariable("e\u{301}") == TestEmitter.markVariable("é"))
+    }
+
+    @Test("A mark name a local can't spell is refused, naming the argument")
+    func unspellableMarkNames() throws {
+        for name in ["✓", "!", "é", "caf\u{e9}", "--"] {
+            #expect(throws: BridgeError.self) { try TestEmitter.markVariable(name) }
+            let mark = try step("mark", #"{"name":"\#(name)"}"#)
+            #expect(mark.ok == false)
+            #expect(mark.message?.contains("can't name a local in a generated test") == true)
+            #expect(try kotlinStep("assert_no_rejected_requests", #"{"since":"\#(name)"}"#).ok == false)
+        }
+        for name in ["1", "12", "1e3", "inf"] {
+            let mark = try kotlinStep("mark", #"{"name":"\#(name)"}"#)
+            #expect(mark.ok == false)
+            #expect(mark.message?.contains("reads as a number") == true)
+        }
+        #expect(try step("assert_no_rejected_requests", #"{"since":"12"}"#).lines == ["try moq().assertNoRejectedRequests(since: 12)"])
     }
 
     @Test("assert_request carries every predicate, one MoqHeaderExpectation per header item")

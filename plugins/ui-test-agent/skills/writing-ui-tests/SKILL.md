@@ -192,8 +192,10 @@ the report's lint counts come from this run.
 uita lint <flow> --for-generation --json [--bundle <bundle.moqproj>] [--amoo <path>] [-- --var <name>=<value>]
 ```
 
-It adds three errors to step 3's rules. `missing-launch`: the flow never launches the app, and the
-generated test would. `call-not-expanded`: uita couldn't check a called flow's steps.
+It adds four errors to step 3's rules. `missing-launch`: the flow never launches the app, and the
+generated test would. `call-not-expanded`: uita couldn't check a called flow's steps. `mark-local`:
+two `moq.mark` names become the same local in the generated test (`sign-in` and `sign_in`), a name is
+set twice, or a name isn't ASCII letters and digits with `-` or `_` between words; rename the mark.
 `pre-launch-step`: a `moq.*` or `auth.*` step comes before the first launch, called flows included,
 and this amoo lacks `codegen.pre_launch_steps` (`amoo capabilities`), so its generated test would run
 the step after the launch; or, with any amoo, a `moq.mark` comes before the launch (move it after:

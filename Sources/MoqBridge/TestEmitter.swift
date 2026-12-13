@@ -342,7 +342,7 @@ public struct TestEmitter: Sendable {
         case "mark":
             let name = try arguments.string("name")
             try arguments.finish()
-            return ["let \(markVariable(name)) = try \(client).mark()"]
+            return ["let \(try markVariable(name, argument: "name")) = try \(client).mark()"]
 
         case "assert_request":
             let endpoint = try arguments.optionalString("endpoint")
@@ -468,7 +468,7 @@ public struct TestEmitter: Sendable {
         case "mark":
             let name = try arguments.string("name")
             try arguments.finish()
-            return EmitReply(lines: ["val \(markVariable(name)) = \(client).mark()"])
+            return EmitReply(lines: ["val \(try markVariable(name, argument: "name")) = \(client).mark()"])
 
         case "assert_request":
             let endpoint = try arguments.optionalString("endpoint")
@@ -589,7 +589,7 @@ public struct TestEmitter: Sendable {
                 }
                 return text
             }
-            return markVariable(text)
+            return try markVariable(text, argument: "since")
         default:
             throw BridgeError.invalidArgument(name: "since", reason: "must be a mark name or a number")
         }
@@ -814,18 +814,27 @@ public struct TestEmitter: Sendable {
         return route
     }
 
-    /// The local that holds a mark, one per name: `before-delete` → `moqMarkBeforeDelete`,
-    /// `before_delete` → `moqMark_before_delete`, any other name → `moqMarkHex_` and its UTF-8 bytes.
-    static func markVariable(_ name: String) -> String {
-        if name.wholeMatch(of: /[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*/) != nil {
-            let words = name.split(separator: "-")
-            return "moqMark" + words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+    /// The local that holds a mark: `moqMark` and the name's ASCII words in camelCase, so naming
+    /// lint rules (SwiftLint `identifier_name`, ktlint) pass. Any other ASCII character separates
+    /// words: `before-delete`, `before_delete` and `beforeDelete` all become `moqMarkBeforeDelete`.
+    /// A name with a character outside ASCII, no letter or digit, or that reads as a number is
+    /// refused. `emit` sees one
+    /// step at a time, so names that share a local are caught by `uita lint --for-generation`.
+    public static func markVariable(_ name: String, argument: String = "name") throws -> String {
+        let alphanumeric: (Character) -> Bool = { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        let words = name.split { !alphanumeric($0) }
+        guard name.allSatisfy(\.isASCII), !words.isEmpty else {
+            throw BridgeError.invalidArgument(
+                name: argument,
+                reason: "\"\(name)\" can't name a local in a generated test: use ASCII letters and digits, with - or _ between words")
         }
-        if name.wholeMatch(of: /[a-z][a-z0-9_]*/) != nil {
-            return "moqMark_" + name
+        // A run finds such a mark by name, but a generated `since` reads it as Unix seconds.
+        guard Double(name) == nil else {
+            throw BridgeError.invalidArgument(
+                name: argument,
+                reason: "\"\(name)\" reads as a number, which a generated test's since takes as Unix seconds: give the mark a name with a letter")
         }
-        let bytes = name.precomposedStringWithCanonicalMapping.utf8
-        return "moqMarkHex_" + bytes.map { String(format: "%02x", $0) }.joined()
+        return "moqMark" + words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
     }
 
     private static func seconds(_ milliseconds: Int) -> String {
