@@ -46,7 +46,8 @@ def check_shape(value, node, definitions, path="$"):
     elif isinstance(value, int):
         require(value >= 0, f"{path} cannot be negative")
     elif isinstance(value, str):
-        require(value.strip(), f"{path} cannot be blank")
+        # A hand edit that adds a line has no generated code, and one that deletes a line has no expected code.
+        require(value.strip() or path.rsplit(".", 1)[-1] in ("generated", "expected"), f"{path} cannot be blank")
 
 
 def check_test(test, platform):
@@ -96,17 +97,24 @@ def check_result(report):
         require(report["findings"], "Include the failures in findings")
 
 
+def same_file(first, second):
+    """Paths as typed to uita and in the report, resolved against the directory the commands ran in."""
+    return isinstance(first, str) and isinstance(second, str) and Path(first).resolve() == Path(second).resolve()
+
+
 def check_summaries(report, lint_path, repeat_path):
     if lint_path:
-        findings = read(lint_path).get(report["flow"])
-        require(isinstance(findings, list), "Lint output lacks this flow")
+        lint = read(lint_path)
+        matches = [findings for flow, findings in lint.items() if same_file(flow, report["flow"])]
+        require(len(matches) == 1 and isinstance(matches[0], list), "Lint output lacks this flow")
+        findings = matches[0]
         counts = {"errors": 0, "warnings": 0}
         for finding in findings:
             counts[finding["severity"] + "s"] += 1
         require(report["lint"] == counts, "Lint counts disagree with uita")
     if repeat_path:
         summary = read(repeat_path)
-        require(summary["flow"] == report["flow"], "Repeat output is for another flow")
+        require(same_file(summary["flow"], report["flow"]), "Repeat output is for another flow")
         counts = {key: summary[key] for key in ("runs", "passed")}
         require(all(type(value) is int for value in counts.values()) and report["repeat"] == counts,
                 "Repeat counts disagree with uita")

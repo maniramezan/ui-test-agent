@@ -168,16 +168,19 @@ In rough order.
 
 1. **Release.** A proposal for the first release (version, tag, binaries, a Homebrew formula and its tap)
    awaits the user's decisions; it also waits on an amoo release at `b440aab` or later.
-2. **Codex eval.** The first eval's 16 case, platform and backend pairs through `codex exec`, with a Haiku rerun on
+2. **Pre-launch steps in generated tests.** amoo's generated tests run a flow's extension steps after
+   the first launch; amoo's owner is fixing it, with a capability to detect the fix. Until then
+   `uita lint --for-generation` refuses them (`pre-launch-step`); drop that once the capability lands.
+3. **Codex eval.** The first eval's 16 case, platform and backend pairs through `codex exec`, with a Haiku rerun on
    the same commit; the plan awaits the user's approval for device runs and quota.
-3. **`uita triage`.** Design constraints in [docs/uita.md](docs/uita.md); the class names need the user's yes.
-4. **Recording path.** No agent run has used it yet, and a bundle written from the app's code with
+4. **`uita triage`.** Design constraints in [docs/uita.md](docs/uita.md); the class names need the user's yes.
+5. **Recording path.** No agent run has used it yet, and a bundle written from the app's code with
    `moq-author endpoint upsert` is unexercised.
-5. **Android on a physical device.** The auth extension turns the backend's loopback host into `10.0.2.2`,
+6. **Android on a physical device.** The auth extension turns the backend's loopback host into `10.0.2.2`,
    which assumes an emulator; a device needs `adb reverse` and a way to say so.
-6. **Pins.** moqserver's clients are pinned by commit (`examples/apps/ios/project.yml`,
+7. **Pins.** moqserver's clients are pinned by commit (`examples/apps/ios/project.yml`,
    `examples/apps/android/gradle/libs.versions.toml`); move to version pins when moqserver tags a release.
-7. **Later.** Firebase sign-in in the example, and React Native, Kotlin Multiplatform and Flutter apps under
+8. **Later.** Firebase sign-in in the example, and React Native, Kotlin Multiplatform and Flutter apps under
    `examples/apps/` with the same cases and ids.
 
 ## Conventions

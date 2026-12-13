@@ -190,6 +190,20 @@ struct PluginManifestTests {
         report["status"] = "failed"
         #expect(try await validateReport(report) == 0)
         var edits = try #require(test["hand_edits"] as? [String: Any])
+        var items = try #require(edits["items"] as? [[String: Any]])
+        var deletion = try #require(items.first)
+        deletion["expected"] = ""
+        items[0] = deletion
+        edits["items"] = items
+        test["hand_edits"] = edits
+        report["generated_test"] = test
+        #expect(try await validateReport(report) == 0, "a hand edit that deletes a line has no expected code")
+        deletion["evidence"] = " "
+        items[0] = deletion
+        edits["items"] = items
+        test["hand_edits"] = edits
+        report["generated_test"] = test
+        #expect(try await validateReport(report) == 1)
         edits["items"] = []
         test["hand_edits"] = edits
         report["generated_test"] = test
@@ -202,6 +216,7 @@ struct PluginManifestTests {
         let flow = try #require(report["flow"] as? String)
         let summary: [String: Any] = ["flow": flow, "runs": 14, "passed": 14]
         #expect(try await validateReport(report, lint: [flow: []], repeatSummary: summary) == 0)
+        #expect(try await validateReport(report, lint: ["./" + flow: []]) == 0)
         #expect(try await validateReport(report, lint: [flow: [["severity": "warning"]]]) == 1)
         #expect(try await validateReport(report, repeatSummary: ["flow": flow, "runs": 14, "passed": 13]) == 1)
         #expect(try await validateReport(report, repeatSummary: ["flow": "other", "runs": 14, "passed": 14]) == 1)

@@ -106,10 +106,12 @@ Snake_case; numbers and booleans may be strings after `${…}` substitution; unk
 
 ## Generated tests
 
-amoo emits extension steps in the test body, after the initial app launch, even when the flow used
-them before launch. This applies to both session owners. For a request triggered by a later action,
-select the variant after launch and before that action. If startup itself needs a variant, keep the
-flow and report generation blocked. Run [`uita lint --for-generation`](uita.md) before generating.
+amoo's generated tests run every extension step after the first app launch, even one the flow has
+before it, whichever side owns the session: `amoo generate plan` keeps the launch only as the plan's
+app requirement, so the plan no longer says where it was. Until amoo keeps that order (its owner is
+fixing it, with a capability to detect the fix), select a variant after the launch and before the
+action that sends the request. When startup itself needs a variant, keep the flow and don't
+generate from it; [`uita lint --for-generation`](uita.md) refuses such a step (`pre-launch-step`).
 
 - `emit` is built for all three frameworks. For XCUITest, `amoo generate test` gets `import MoqTestSupport`,
   a `moqSession` member with a `moq()` accessor, setup lines that open one session per test and set the
@@ -117,9 +119,10 @@ flow and report generation blocked. Run [`uita lint --for-generation`](uita.md) 
   `body` items become `MoqBodyExpectation` chains (operators joined with `and`, then `all()`/`none()`, then
   `ignoringCase()`), and `distinct`/`increasing` keys become `MoqRequestKey`s, which need the clients from
   moqserver `3001d07` on. A `moq.mark` becomes a local (`before-delete` → `moqMarkBeforeDelete`) that later
-  `since` arguments name. Lowercase words starting with a letter, with optional digits and
-  separated by single hyphens, get readable locals. Other names use `moqMark_` and the hex bytes
-  of the NFC-normalized UTF-8 name so distinct marks cannot collapse into the same local.
+  `since` arguments name. Each name gets a local of its own: lowercase words joined by single
+  hyphens become camelCase, a lowercase snake_case name follows `moqMark_` as written
+  (`before_delete` → `moqMark_before_delete`), and any other name becomes `moqMarkHex_` and the hex bytes of its
+  NFC-normalized UTF-8.
   `assert_session_reached` becomes `assertRequest(timeout:)` with no endpoint, which
   passes once any request reached the session (moqserver `d9ba477`). The config is found as `flow_start` finds
   it: through the flow variable `moq_config`, which amoo sends with `emit`, then `AMOO_EXT_MOQ_CONFIG`. The

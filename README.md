@@ -45,10 +45,11 @@ the harness's skills folder.
 To run one case unattended and get a JSON report back, hand `writing-ui-tests` the case's fields, as its
 "Running a case for a caller" section lists them. The Claude Code subagent follows the same steps.
 Before accepting the result, check the named test's result on each device and run the skill's
-report validator with Python 3. Omit a summary option when that command never ran.
+report validator with Python 3, from the app's repo, where the flow paths in the report and in uita's
+output resolve. Omit a summary option when that command never ran.
 
 ```bash
-python3 plugins/ui-test-agent/skills/writing-ui-tests/scripts/validate_report.py <report> \
+python3 <ui-test-agent>/plugins/ui-test-agent/skills/writing-ui-tests/scripts/validate_report.py <report> \
   --lint <lint-json> --repeat <repeat-json>
 ```
 

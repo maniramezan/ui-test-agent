@@ -57,7 +57,7 @@ public struct FlowLinter: Sendable {
         endpoints: Set<String>? = nil,
         workingDirectory: URL = URL(filePath: FileManager.default.currentDirectoryPath),
         forGeneration: Bool = false,
-        environment: [String: String] = ProcessInfo.processInfo.environment,
+        environment: [String: String] = [:],
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
         self.endpoints = endpoints.map { Set($0.map(Self.normalized)) }
@@ -109,7 +109,9 @@ public struct FlowLinter: Sendable {
         if let launch = flow.steps.firstIndex(where: \.launchesApp) {
             findings += appLifetime(flow)
             findings += sessionReached(flow, after: launch)
-            findings += preLaunchSteps(flow, before: launch)
+            if forGeneration {
+                findings += preLaunchSteps(flow, before: launch)
+            }
         } else if forGeneration {
             findings.append(Finding(
                 rule: "missing-launch", severity: .error,
@@ -184,12 +186,13 @@ public struct FlowLinter: Sendable {
         ]
     }
 
+    /// Until amoo keeps a flow's order around the launch, a generated test runs these steps after it.
     private func preLaunchSteps(_ flow: Flow, before launch: Int) -> [Finding] {
         flow.steps[..<launch].enumerated().compactMap { index, step in
             guard step.extensionPrefix == "moq" || step.extensionPrefix == "auth" else { return nil }
             return Finding(
-                rule: "pre-launch-step", severity: forGeneration ? .error : .warning, step: index + 1,
-                message: "amoo generates \(step.tool) after the first app launch. Move it after launch only if startup cannot depend on it. Otherwise keep the flow and block generation.")
+                rule: "pre-launch-step", severity: .error, step: index + 1,
+                message: "amoo's generated test runs \(step.tool) after the first app launch. Move it after launch only if startup cannot depend on it. Otherwise keep the flow and don't generate a test from it.")
         }
     }
 
@@ -220,10 +223,11 @@ public struct FlowLinter: Sendable {
             let full = url.path
             guard checked.insert(full).inserted else { continue }
             if path.isEmpty || !fileExists(full) {
+                let place = path.hasPrefix("/")
+                    ? "which doesn't exist"
+                    : "which doesn't exist under \(workingDirectory.path). Relative paths resolve against the directory amoo runs in"
                 findings.append(
-                    Finding(
-                        rule: "config-missing", severity: .error,
-                        message: "\(name) is \(path), which doesn't exist under \(workingDirectory.path). Relative paths resolve against the directory amoo runs in."))
+                    Finding(rule: "config-missing", severity: .error, message: "\(name) is \(path), \(place)."))
                 continue
             }
             // Both sections at once: each extension checks only its own when it starts.

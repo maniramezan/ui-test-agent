@@ -814,14 +814,18 @@ public struct TestEmitter: Sendable {
         return route
     }
 
-    /// The local that holds a mark: `before-delete` → `moqMarkBeforeDelete`.
+    /// The local that holds a mark, one per name: `before-delete` → `moqMarkBeforeDelete`,
+    /// `before_delete` → `moqMark_before_delete`, any other name → `moqMarkHex_` and its UTF-8 bytes.
     static func markVariable(_ name: String) -> String {
-        guard name.wholeMatch(of: /[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*/) != nil else {
-            let bytes = name.precomposedStringWithCanonicalMapping.utf8
-            return "moqMark_" + bytes.map { String(format: "%02x", $0) }.joined()
+        if name.wholeMatch(of: /[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*/) != nil {
+            let words = name.split(separator: "-")
+            return "moqMark" + words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
         }
-        let words = name.split(separator: "-")
-        return "moqMark" + words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+        if name.wholeMatch(of: /[a-z][a-z0-9_]*/) != nil {
+            return "moqMark_" + name
+        }
+        let bytes = name.precomposedStringWithCanonicalMapping.utf8
+        return "moqMarkHex_" + bytes.map { String(format: "%02x", $0) }.joined()
     }
 
     private static func seconds(_ milliseconds: Int) -> String {

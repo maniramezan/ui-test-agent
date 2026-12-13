@@ -73,10 +73,11 @@ The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config th
 | `moq.assert_no_unmatched_requests` | No request missed the bundle. |
 | `moq.assert_all_requests_carry_session` | No request left the session. |
 
-Select variants after launch and before the action that sends the request. Generated tests execute
-extension steps after launch. If a startup request needs an earlier selection, preserve the
-pre-launch step in the flow and report generation blocked. `uita lint --for-generation` rejects
-such steps before either `device_launch_app` or `start_session`.
+Until amoo keeps a flow's order around the launch, a test generated from the flow runs every
+`moq.*` step after the first launch (`device_launch_app` or `start_session`), wherever the flow has
+it. So select a variant after the launch and before the action that sends the request. When a
+request at startup needs the selection, keep the step before the launch, and don't generate a test
+from that flow: `uita lint --for-generation` refuses it (`pre-launch-step`).
 
 For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the
 tap, then check `times: 1` with `since` and again without it to catch extra requests. Use a unique

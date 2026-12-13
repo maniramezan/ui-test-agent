@@ -115,7 +115,9 @@ struct TestEmitterTests {
     @Test("Distinct mark names keep distinct Swift and Kotlin locals and matching since references")
     func markNames() throws {
         let names = ["before-delete", "before_delete", "beforeDelete", "Before-Delete", "before delete",
-                     "before--delete", "before-2", "before2", "✓", "!", "é"]
+                     "before--delete", "before-2", "before2", "✓", "!", "é", "x", "x_", "hex_78"]
+        #expect(TestEmitter.markVariable("before_delete") == "moqMark_before_delete")
+        #expect(TestEmitter.markVariable("Before") == "moqMarkHex_4265666f7265")
         var locals: Set<String> = []
         for name in names {
             let local = TestEmitter.markVariable(name)

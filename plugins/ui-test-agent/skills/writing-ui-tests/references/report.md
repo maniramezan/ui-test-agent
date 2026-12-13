@@ -50,7 +50,9 @@ there, with `null` (or `[]` for a list) where it doesn't apply.
   gives none, and `moqserver` is `null` on the real backend.
 - `flow`: the flow's path in the app's repo; `null` when none was written.
 - `bundle_changes`: the mock bundle's files that changed, from `git status` in the app's repo.
-- `lint`: the error and warning counts from `uita lint --json`; `null` if lint never ran.
+- `lint`: the error and warning counts from the final flow's last `uita lint --json`: the
+  `--for-generation` run, or the plain one when the run stopped before generation; `null` if lint
+  never ran.
 - `repeat`: `runs` and `passed` from `uita repeat`'s summary; `null` if it never ran.
 - `generated_test`: `null` when no test was generated. `file` is its path, `framework` is
   `xcuitest`, `compose` or `espresso`, `run` is how many devices ran it and on how many it passed
@@ -59,25 +61,29 @@ there, with `null` (or `[]` for a list) where it doesn't apply.
 - `findings`: what a person or a tool's owner should know, each with the path of its evidence.
 - `blocked_by`: one sentence on what blocked the run, `null` unless `status` is `blocked`.
 
-Never report a count you didn't read from a tool's output. Use the same flow path in the report
-and both commands. The skill's `scripts/validate_report.py` checks the JSON structure and verdict
-and compares the supplied `--lint` and `--repeat` summaries. Verify native results separately.
+Never report a count you didn't read from a tool's output. The skill's `scripts/validate_report.py`,
+run from `app_repo`, checks the JSON against the schema and the status rules below, and compares
+the lint and repeat counts with the saved `uita lint --for-generation --json` and
+`uita repeat --json` output for the same flow. It can't see device results: check those yourself.
 
 ## Status
 
-- `passed` requires a flow, lint with zero errors, all requested repeats passing (more than one),
-  and the named generated test passing on every requested device (at least two distinct devices).
-  Count only actual executions. A skipped or unselected test does not count.
+- `passed` needs a flow, no errors from `uita lint --for-generation`, every repeat run passing (two
+  or more), and the generated test passing on every requested device (two or more). Count only
+  runs that happened: a skipped or unselected test doesn't count.
 - `blocked` when the run couldn't go on, with `blocked_by` saying why:
   - a missing input field, or a tool missing at the preflight;
-  - missing device results, too few devices or a required accessibility check that cannot run.
-    Record the missing coverage in a finding. An observed repeat or test failure takes precedence.
+  - a lint error you couldn't fix, before any device run;
+  - a requested device with no result, fewer than two devices, or a required accessibility check
+    that can't run: a finding says what is missing. A repeat or test that failed makes it `failed`
+    instead.
   - an amoo older than the minimum in the skill: `blocked_by` says to upgrade amoo;
   - an app without its per-app config: `blocked_by` says `onboarding-an-app` comes first, and the
     run doesn't start it;
   - the same step failing twice in the same way while you make the flow pass, before `uita repeat`;
-  - an extension step must run before launch or its safe order is uncertain (`pre-launch-step`).
-    Leave `generated_test` null and name the step and the order change in a `tool` finding and `blocked_by`.
+  - a `moq.*` or `auth.*` step that must stay before the first launch, or might need to
+    (`pre-launch-step`): `generated_test` is `null`, and `blocked_by` and a `tool` finding name the
+    step and say the generated test would run it after the launch;
   - `amoo generate test` refusing a step of a flow that passes: `generated_test` is `null`,
     `blocked_by` names the step, and a `tool` finding says what amoo refused;
   - generation stopped by a binding amoo's test context or the per-app config lacks (a

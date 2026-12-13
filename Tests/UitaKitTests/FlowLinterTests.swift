@@ -223,9 +223,9 @@ struct FlowLinterTests {
         #expect(FlowLinter(fileExists: { _ in true }).lint(required).isEmpty)
     }
 
-    @Test("Code generation moves extension steps across the first launch only")
+    @Test("Code generation moves extension steps across the first launch only, so only generation is refused")
     func preLaunchSteps() throws {
-        let result = try lint(
+        let relaunch = try flow(
             """
             {"terminate_app_at_end": true, "steps": [
               {"tool": "moq.select_variant", "arguments": {"endpoint": "GET /v1/tasks", "variant": "empty"}},
@@ -235,9 +235,21 @@ struct FlowLinterTests {
               {"tool": "device_launch_app"}
             ]}
             """)
+        #expect(FlowLinter(fileExists: { _ in true }).lint(relaunch).isEmpty)
+        let result = FlowLinter(forGeneration: true, fileExists: { _ in true }).lint(relaunch)
         #expect(result.map(\.rule) == ["pre-launch-step"])
-        #expect(result.first?.severity == .warning)
+        #expect(result.first?.severity == .error)
         #expect(result.first?.step == 1)
+    }
+
+    @Test("The linter reads the process environment only when it is given")
+    func environmentIsExplicit() throws {
+        let flow = try flow(#"{"extensions": ["moq"], "steps": [{"tool": "screenshot"}]}"#)
+        #expect(FlowLinter().lint(flow).isEmpty)
+        let given = FlowLinter(environment: ["AMOO_EXT_MOQ_CONFIG": "/nonexistent/moq.json"], fileExists: { _ in false })
+        let findings = given.lint(flow)
+        #expect(findings.map(\.rule) == ["config-missing"])
+        #expect(findings.first?.message == "AMOO_EXT_MOQ_CONFIG is /nonexistent/moq.json, which doesn't exist.")
     }
 
     @Test("Both launch tools need cleanup and a required session check after launch")

@@ -81,7 +81,8 @@ shows the section):
   backend that keeps one data set per id then lets real-backend runs go in parallel, as moqserver sessions
   do for mocked ones. `flow_end` calls the `release` route; a 404 there means nothing reached the session.
   For Android, both flows and generated tests substitute `10.0.2.2` for the loopback host in
-  `{{baseURL}}`. The bridge still calls the backend on the Mac at the configured address.
+  `{{baseURL}}`, which assumes an emulator (a device behind `adb reverse` would need the loopback
+  host). The bridge still calls the backend on the Mac at the configured address.
   A flow with no `auth.*` step declares `"extensions": ["auth"]` to get a session.
 - Without `sessionHeader` the run shares the backend's data, and `flow_end` undoes the first change to each
   account with the opposite route (`disable_user` ↔ `enable_user`); other steps can't be undone.
