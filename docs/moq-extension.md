@@ -159,7 +159,10 @@ extension step after the launch, and [`uita lint --for-generation`](uita.md) ref
   `{{extras}}`, an `ActivityLifecycleCallback` at `Stage.PRE_ON_CREATE` adds them instead, just before
   the activity's `onCreate` reads its intent, which works because instrumented tests run in the app's
   process. A context with a `relaunchHelper` keeps the callback too, since a relaunch through the app's
-  helper may build a fresh intent. Two effects of `launch_environment`, both amoo's run-time rules: a key
+  helper may build a fresh intent. A relaunch in an Espresso or Compose test keeps the app's process,
+  so a request the app sends once per process isn't sent again; `uita lint --for-generation` warns
+  about a request check counting from a mark set before one ([uita](uita.md),
+  `since-across-relaunch`). Two effects of `launch_environment`, both amoo's run-time rules: a key
   the flow's own launch sets wins over the extension's (a flow that writes the mock base URL literally
   keeps the port it was generated with), and the same key from both extensions stops generation.
   Kotlin needs no `requires`: the client's calls block, and a JUnit test can't suspend.

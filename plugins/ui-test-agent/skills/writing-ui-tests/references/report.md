@@ -88,7 +88,11 @@ the lint and repeat counts with the saved `uita lint --for-generation --json` an
     `blocked_by` names the step, and a `tool` finding says what amoo refused;
   - generation stopped by a binding amoo's test context or the per-app config lacks (a
     `varExpressions` entry, an `auth.generatedTests` template): `generated_test` is `null`,
-    `blocked_by` names the binding and its file, and an `app` finding says what to add.
+    `blocked_by` names the binding and its file, and an `app` finding says what to add;
+  - on Android, a request check after a relaunch that only the app's once-per-process work can
+    satisfy, or might (`since-across-relaunch`, or a check after a relaunch that amoo warns about):
+    `generated_test` is `null`, `blocked_by` names the check, and a `flow` finding says it needs a
+    new process, which a generated Android test can't start.
 - `failed` otherwise: `uita repeat` or the generated test failed. The repeat's grouped failures
   and the test's failures are findings.
 

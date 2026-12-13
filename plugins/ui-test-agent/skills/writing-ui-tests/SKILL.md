@@ -195,22 +195,34 @@ the report's lint counts come from this run.
 uita lint <flow> --for-generation --json [--bundle <bundle.moqproj>] [--amoo <path>] [-- --var <name>=<value>]
 ```
 
-It adds four errors to step 3's rules. `missing-launch`: the flow never launches the app, and the
-generated test would. `call-not-expanded`: uita couldn't check a called flow's steps. `mark-local`:
-two `moq.mark` names become the same property in the generated test (`sign-in` and `sign_in`), a
-name is set twice and this amoo lacks `codegen.member_dedupe` in `amoo capabilities` (upgrade amoo,
-or rename; for a flow called twice, pass the name through a variable of the call), or a name isn't
-ASCII letters and digits with `-` or `_` between words; rename the mark. `pre-launch-step`: a
-`moq.*` or `auth.*` step comes before the first launch, called flows included, and this amoo lacks
-`codegen.pre_launch_steps`, so its generated test would run the step after the launch. An amoo with
-the capability keeps an extension step before the launch, and refuses, naming the step, a built-in
-step there, a context with `harnessLaunchesApp` (unless, on iOS, it names the harness's
-`preLaunchHook`: `codegen.pre_launch_hook` in `amoo capabilities`), and async extension code under
-`synchronousLifecycle` or in a hook not declared `async throws`. For `pre-launch-step` or one of
-those refusals: if the app's code shows the affected request waits for a later action, move the step
-after the launch and before that action, and repeat steps 3 and 4. If startup depends on it, or you
-can't tell, keep the flow, don't generate, and report `blocked` with a `tool` finding naming the
-step, and `blocked_by` asking for amoo to be upgraded when the capability was missing.
+It adds four errors and a warning to step 3's rules. `missing-launch`: the flow never launches the
+app, and the generated test would. `call-not-expanded`: uita couldn't check a called flow's steps.
+`mark-local`: two `moq.mark` names become the same property in the generated test (`sign-in` and
+`sign_in`), a name is set twice and this amoo lacks `codegen.member_dedupe` in `amoo capabilities`
+(upgrade amoo, or rename; for a flow called twice, pass the name through a variable of the call), or
+a name isn't ASCII letters and digits with `-` or `_` between words; rename the mark.
+`pre-launch-step`: a `moq.*` or `auth.*` step comes before the first launch, called flows included,
+and this amoo lacks `codegen.pre_launch_steps`, so its generated test would run the step after the
+launch. An amoo with the capability keeps an extension step before the launch, and refuses, naming
+the step, a built-in step there, a context with `harnessLaunchesApp` (unless, on iOS, it names the
+harness's `preLaunchHook`: `codegen.pre_launch_hook` in `amoo capabilities`), and async extension
+code under `synchronousLifecycle` or in a hook not declared `async throws`. For `pre-launch-step` or
+one of those refusals: if the app's code shows the affected request waits for a later action, move
+the step after the launch and before that action, and repeat steps 3 and 4. If startup depends on
+it, or you can't tell, keep the flow, don't generate, and report `blocked` with a `tool` finding
+naming the step, and `blocked_by` asking for amoo to be upgraded when the capability was missing.
+
+The warning, `since-across-relaunch`, is for Android flows: a `moq.assert_request` that expects
+requests counts from a mark set before a relaunch (a `device_terminate_app`, then a launch). The
+generated test runs inside the app's process and its relaunch keeps that process, so a request the
+app sends once per process isn't sent again. Find in the app's code where the request is sent.
+Before the relaunch: move the check before the terminate. By an action after the relaunch: move the
+mark after the relaunch's launch. After moving either, repeat steps 3 and 4. Each time an Activity
+starts: keep the warning, with that code as its reason. Once per process (the `Application`, or a
+process-wide object that fetches once), or you can't tell: don't generate; report `blocked`
+(`references/report.md`). A newer `amoo generate test` also warns at an Android relaunch. With or
+without that warning, check each step after a relaunch the same way, a request check without
+`since` whose `times` counts both launches included.
 
 ```bash
 amoo generate plan --from-flow <flow> --out <dir>

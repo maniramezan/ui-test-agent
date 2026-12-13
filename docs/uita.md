@@ -16,9 +16,10 @@ telemetry` shows, turns on or off, and deletes the usage records ([telemetry](te
 [-- <amoo flow check arguments>]` checks flows without a device. Errors exit 1; warnings don't. Run it
 from the directory amoo runs in. Both `device_launch_app` and `start_session` count as launches.
 
-Before generating a native test, add `--for-generation`: it adds `missing-launch`, `mark-local` and
-`pre-launch-step`, and makes `call-not-expanded` an error. Without it, lint still accepts a flow with
-no launch, such as one of `moq.*` steps alone. These rules cover the launch order and mark properties;
+Before generating a native test, add `--for-generation`: it adds the errors `missing-launch`,
+`mark-local` and `pre-launch-step` and the warning `since-across-relaunch`, and makes
+`call-not-expanded` an error. Without it, lint still accepts a flow with no launch, such as one of
+`moq.*` steps alone. These rules cover the launch order, mark properties and Android relaunches;
 whether amoo can compile each step, `amoo generate test` decides.
 
 - `terminate-app-at-end`: an app is launched and not ended (error with a mock session, else warning).
@@ -59,6 +60,23 @@ whether amoo can compile each step, `amoo generate test` decides.
   name a property can't spell or that reads as a number ([moq extension](moq-extension.md),
   "Generated tests"). For a flow called twice without the capability, pass the mark's name through a
   variable of the call. The extension sees one step at a time, so only lint sees the clash.
+- `since-across-relaunch` (warning, `--for-generation` only, flows whose `platform` is `android`): a
+  `moq.assert_request` that expects requests (no `times`, a `times` of 1 or more, or one known only at
+  run time) counts from a mark set before a relaunch. A relaunch is a `device_terminate_app` after the
+  first launch, then a `device_launch_app` or `start_session`, both of the first launch's app (an
+  `app_id` known only at run time counts as it), with any steps between; a mark between them is before
+  it. A generated Android test runs inside the app's process, so its relaunch keeps the process, while
+  `amoo flow` starts a new one: a request the app sends once per process isn't sent again, and the
+  check can find fewer requests in the test than in the run. Lint doesn't read the app's code, so it
+  can't tell which requests those are, hence a warning. The message gives the fix for each case: a
+  request sent before the relaunch is checked before it; one a later action sends is counted from a
+  mark after the relaunch; one every Activity start sends still passes, and the warning stays with
+  that reason; one only a cold start sends can't be checked in a generated Android test. Checks
+  expecting no request, `assert_no_rejected_requests`, `assert_all_requests_carry_session`, a `since`
+  in seconds and checks without `since` aren't flagged; `amoo generate test` warns about Android
+  relaunches from amoo `9cd33b7`, and names the extension steps after them. The rule reads no
+  argument of a relaunch's steps but `app_id`, so a relaunch that switches configuration counts, and
+  nothing that quiets amoo's warning quiets this one.
 - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
   `moq-author endpoint list`; the message gives the closest key.
 - `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.

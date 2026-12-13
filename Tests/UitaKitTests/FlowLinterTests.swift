@@ -270,6 +270,98 @@ struct FlowLinterTests {
         #expect(relaxed.first?.message.contains("both become moqMarkSignIn") == true)
     }
 
+    @Test("For an Android generation, a positive request check counting from a mark before a relaunch is a warning")
+    func sinceAcrossRelaunch() throws {
+        let app: [String: JSONValue] = ["app_id": .string("${app_id}")]
+        let launch = Flow.Step(tool: "device_launch_app", arguments: app)
+        let terminate = Flow.Step(tool: "device_terminate_app", arguments: app)
+        let reached = Flow.Step(tool: "moq.assert_session_reached")
+        func mark(_ name: String) -> Flow.Step { .init(tool: "moq.mark", arguments: ["name": .string(name)]) }
+        func check(_ tool: String = "moq.assert_request", since: JSONValue = .string("before"), times: JSONValue? = nil) -> Flow.Step {
+            var arguments: [String: JSONValue] = ["endpoint": .string("GET /v1/tasks"), "since": since]
+            arguments["times"] = times
+            return .init(tool: tool, arguments: arguments)
+        }
+        func findings(_ steps: [Flow.Step], platform: String = "android", forGeneration: Bool = true) -> [Finding] {
+            let flow = Flow(platform: platform, terminateAppAtEnd: true, vars: ["app_id": "com.example.app"], steps: steps)
+            return FlowLinter(forGeneration: forGeneration, preLaunchStepsSupported: true, memberDedupe: true, environment: [:])
+                .lint(flow)
+                .filter { $0.rule == "since-across-relaunch" }
+        }
+
+        let across = findings([launch, reached, mark("before"), terminate, launch, check()])
+        #expect(across.map(\.step) == [6])
+        #expect(across.first?.severity == .warning)
+        #expect(across.first?.message.hasPrefix("since \"before\" (step 3) spans the relaunch at step 5.") == true)
+        #expect(across.first?.message.contains("move this check before step 4") == true)
+        #expect(across.first?.message.contains("move the mark after step 5") == true)
+        #expect(findings([launch, reached, mark("before"), terminate, launch, check()], platform: "ios").isEmpty)
+        #expect(findings([launch, reached, mark("before"), terminate, launch, check()], forGeneration: false).isEmpty)
+
+        let between = findings([launch, reached, terminate, mark("before"), launch, check()])
+        #expect(between.map(\.step) == [6], "the cold start comes after a mark set between terminate and launch")
+        #expect(between.first?.message.contains("move this check before") == false)
+
+        let twice = findings([launch, reached, terminate, launch, mark("before"), terminate, launch, check()])
+        #expect(twice.first?.message.contains("spans the relaunch at step 7.") == true)
+        let both = findings([launch, reached, mark("before"), terminate, launch, terminate, launch, check()])
+        #expect(both.first?.message.contains("spans the relaunches at steps 5, 7.") == true)
+        #expect(both.first?.message.contains("move the mark after step 7") == true)
+        #expect(both.first?.message.contains("Sent before the first relaunch: move this check before step 4.") == true)
+        #expect(findings([launch, reached, mark("before"), check(), terminate, launch]).isEmpty, "a check before the relaunch")
+
+        #expect(findings([terminate, mark("before"), launch, reached, check()]).isEmpty, "a terminate before the first launch is no relaunch")
+        #expect(findings([launch, reached, mark("before"), terminate, launch, mark("before"), check()]).isEmpty, "the latest mark counts")
+        #expect(findings([launch, reached, mark("before"), launch, check()]).isEmpty, "an Android launch alone resumes the process")
+        let session = Flow.Step(tool: "start_session", arguments: app)
+        #expect(findings([launch, reached, mark("before"), terminate, session, check()]).map(\.step) == [6])
+        let other = Flow.Step(tool: "device_terminate_app", arguments: ["app_id": .string("com.example.other")])
+        #expect(findings([launch, reached, mark("before"), other, launch, check()]).isEmpty, "another app's terminate")
+        let runTime = Flow.Step(tool: "device_terminate_app", arguments: ["app_id": .string("${elsewhere}")])
+        #expect(findings([launch, reached, mark("before"), runTime, launch, check()]).count == 1, "an app id known only at run time")
+        let otherLaunch = Flow.Step(tool: "device_launch_app", arguments: ["app_id": .string("com.example.other")])
+        let pastOther = findings([launch, reached, mark("before"), terminate, otherLaunch, launch, check()])
+        #expect(pastOther.first?.message.contains("spans the relaunch at step 6.") == true, "another app's launch neither ends nor clears it")
+        let unknownFirst = Flow.Step(tool: "device_launch_app", arguments: ["app_id": .string("${elsewhere}")])
+        #expect(findings([unknownFirst, reached, mark("before"), other, launch, check()]).count == 1, "a first launch's app known only at run time")
+        #expect(findings([launch, reached, mark("before"), terminate, launch, check()], platform: "Android").count == 1)
+        let unnamed = Flow(terminateAppAtEnd: true, steps: [launch, reached, mark("before"), terminate, launch, check()])
+        #expect(FlowLinter(forGeneration: true, preLaunchStepsSupported: true, environment: [:]).lint(unnamed)
+            .allSatisfy { $0.rule != "since-across-relaunch" }, "no platform, no rule")
+        var switching = launch
+        switching.arguments?["environment"] = .string("MODE=offline")
+        #expect(findings([launch, reached, mark("before"), terminate, switching, check()]).count == 1, "a relaunch that switches config")
+
+        let negative = [check(times: .number(0)), check(times: .string("0")), check("moq.assert_no_rejected_requests"),
+            check("moq.assert_all_requests_carry_session"), check(since: .string("1700000000")), check(since: .number(1_700_000_000))]
+        for step in negative {
+            #expect(findings([launch, reached, mark("before"), terminate, launch, step]).isEmpty, "\(step.tool) \(step.arguments ?? [:])")
+        }
+        for times in [JSONValue.number(2), .string("1"), .string("${count}"), .null] {
+            #expect(findings([launch, reached, mark("before"), terminate, launch, check(times: times)]).count == 1, "times \(times)")
+        }
+    }
+
+    @Test("A relaunch and a mark that called flows bring in count, at amoo's step numbers, on the caller's platform")
+    func sinceAcrossRelaunchInCalls() async throws {
+        let app: [String: JSONValue] = ["app_id": .string("com.example.app")]
+        let expanded: [Flow.Step] = [
+            .init(tool: "device_launch_app", arguments: app),
+            .init(tool: "moq.assert_session_reached", arguments: [:]),
+            .init(tool: "moq.mark", arguments: ["name": .string("signed-in")]),
+            .init(tool: "device_terminate_app", arguments: app),
+            .init(tool: "device_launch_app", arguments: app),
+            .init(tool: "moq.assert_request", arguments: ["endpoint": .string("GET /v1/tasks"), "since": .string("signed-in")]),
+        ]
+        let caller = Self.caller.replacingOccurrences(of: #""platform": "ios""#, with: #""platform": "android""#)
+        let linter = FlowLinter(
+            endpoints: Self.endpoints, workingDirectory: URL(filePath: "/work"), forGeneration: true,
+            preLaunchStepsSupported: true, memberDedupe: true, fileExists: { $0 == "/work/moq.json" })
+        let findings = await linter.findings(
+            for: try flow(caller), at: "/work/caller.amoo.json", amoo: .init(findings: [], expandedSteps: expanded))
+        #expect(findings.filter { $0.rule == "since-across-relaunch" }.map(\.step) == [6])
+    }
+
     @Test("Codegen capabilities are read from amoo capabilities, and are off when amoo can't say")
     func codegenCapabilities() async {
         typealias Codegen = AmooCapabilities.Codegen

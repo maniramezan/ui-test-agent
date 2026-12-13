@@ -130,6 +130,7 @@ public struct FlowLinter: Sendable {
         findings += marks(flow)
         if forGeneration {
             findings += markLocals(flow)
+            findings += sinceAcrossRelaunch(flow)
         }
         findings += endpointKeys(flow)
         findings += unknownArguments(flow)
@@ -417,6 +418,87 @@ public struct FlowLinter: Sendable {
             }
         }
         return findings
+    }
+
+    /// A generated Android test runs inside the app's process, so its relaunch keeps that process,
+    /// while `amoo flow` starts a new one. A request the app sends once per process isn't sent again,
+    /// and a check counting from a mark set before the relaunch can find fewer requests in the test
+    /// than in the run. Whether a request comes once per process is in the app's code, which lint
+    /// doesn't read, so this is a warning, on positive `assert_request` checks only; the rest are left
+    /// to the warning `amoo generate test` gives at every Android relaunch.
+    ///
+    /// A relaunch is a `device_terminate_app` after the first launch, then a launch, both of the first
+    /// launch's app, with any steps between. A step whose `app_id` is known only at run time counts as
+    /// that app. No other argument of either step is read, so nothing that quiets amoo's warning
+    /// quiets this one.
+    private func sinceAcrossRelaunch(_ flow: Flow) -> [Finding] {
+        guard flow.platform.flatMap({ Platform(rawValue: $0.lowercased()) }) == .android,
+            let first = flow.steps.firstIndex(where: \.launchesApp)
+        else {
+            return []
+        }
+        let app = flow.string("app_id", of: flow.steps[first])
+        func ofApp(_ step: Flow.Step) -> Bool {
+            guard let app, let id = flow.string("app_id", of: step) else {
+                return true
+            }
+            return id == app
+        }
+        var marks: [String: Int] = [:]
+        var terminate: Int?
+        var relaunches: [(terminate: Int, launch: Int)] = []
+        var findings: [Finding] = []
+        for (index, step) in flow.steps.enumerated() {
+            if index > first, ofApp(step) {
+                if step.tool == "device_terminate_app" {
+                    terminate = terminate ?? index
+                } else if step.launchesApp, let stopped = terminate {
+                    relaunches.append((stopped, index))
+                    terminate = nil
+                }
+            }
+            guard step.extensionPrefix == "moq" else {
+                continue
+            }
+            if step.localTool == "mark", let name = flow.string("name", of: step) {
+                marks[name] = index
+            }
+            guard step.localTool == "assert_request", Self.expectsRequests(step, in: flow),
+                let since = flow.string("since", of: step), Double(since) == nil, let mark = marks[since]
+            else {
+                continue
+            }
+            let spanned = relaunches.filter { $0.launch > mark }
+            guard let earliest = spanned.first, let latest = spanned.last else {
+                continue
+            }
+            let launches = spanned.map { "\($0.launch + 1)" }
+            let at = launches.count == 1 ? "the relaunch at step \(launches[0])" : "the relaunches at steps \(launches.joined(separator: ", "))"
+            let which = spanned.count == 1 ? "the relaunch" : "the first relaunch"
+            let before = mark < earliest.terminate
+                ? " Sent before \(which): move this check before step \(earliest.terminate + 1)."
+                : ""
+            findings.append(
+                Finding(
+                    rule: "since-across-relaunch", severity: .warning, step: index + 1,
+                    message: "since \"\(since)\" (step \(mark + 1)) spans \(at). A generated Android test relaunches inside the app's process, so a request the app sends once per process isn't sent again, and this check can find fewer requests than amoo flow did.\(before) Sent by a later action: move the mark after step \(latest.launch + 1). Sent by the relaunch itself: confirm in the app's code that every Activity start sends it; if it is once per process, don't generate this flow for Android."))
+        }
+        return findings
+    }
+
+    /// Whether an `assert_request` expects at least one request: no `times`, a `times` of 1 or more,
+    /// or one known only at run time.
+    static func expectsRequests(_ step: Flow.Step, in flow: Flow) -> Bool {
+        switch step.arguments?["times"] {
+        case nil:
+            true
+        case .number(let times):
+            times != 0
+        case .string:
+            flow.string("times", of: step).flatMap { Double($0) } != 0
+        default:
+            true
+        }
     }
 
     /// An unknown endpoint key matches nothing: a `times: 0` check passes on a typo.

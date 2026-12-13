@@ -91,6 +91,11 @@ holds each mark in a property named from its words (`before-confirm` and `before
 `_` between them, at least one letter, and about 30 characters at most (SwiftLint warns past 40 in
 the property). `uita lint --for-generation` refuses a clash, and a name set twice (a called flow
 that marks, called twice) unless `amoo capabilities` reports `codegen.member_dedupe` (`mark-local`).
+On Android, a test generated from the flow relaunches inside the app's process, so a request the
+app sends once per process isn't sent again after a relaunch. `uita lint --for-generation` warns
+when a request check counts from a mark set before a relaunch (`since-across-relaunch`): check a
+request sent before the relaunch before it, and mark after the relaunch for one a later action sends.
+For one the relaunch itself sends, the app's code decides (`writing-ui-tests`, step 5).
 
 `endpoint` is `METHOD /path` as `moq-author endpoint list` shows it; `uita lint --bundle` checks
 every key. A check never compares a credential's value: use `fingerprint_of`.
