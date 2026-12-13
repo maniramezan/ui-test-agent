@@ -155,6 +155,9 @@ public struct Runtime: Sendable, Equatable, Decodable {
         guard !ids.isEmpty else {
             return []
         }
+        guard Set(ids).count == ids.count else {
+            throw UitaError.invalidOption(name: "runtime-id", reason: "each runtime ID may be given only once")
+        }
         let result = try await runner.run(amoo, ["env", "list", "--json"], output: nil)
         guard result.status == 0 else {
             throw UitaError.toolFailed(tool: amoo, reason: "env list exited \(result.status)")

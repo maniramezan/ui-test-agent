@@ -100,7 +100,9 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   check: would it fail if the app got this result wrong?
 - Every tap states its outcome (`expect_id`, `expect_contains_text`, `expect_absent: true` for
   something that should close) or is followed by an assertion.
-- A dialog, alert or sheet: `wait_for` with `idle: true` before tapping inside it.
+- Let a dialog, alert or sheet settle with `wait_for` and `idle: true` before tapping inside it.
+  For a confirmation that gates a request, assert zero such requests while the alert is visible.
+  Mark immediately before confirming, then check the count since that mark and the total count.
 - Pull to refresh: `swipe_in_direction` `down` on the list (`element_id`) with `distance_fraction`
   0.7 and `duration_ms` 800, then a step that observes the refresh (`moq.assert_request` with
   `timeout_ms`). A share of the list's height fits every screen size, where a fixed `distance`
@@ -145,10 +147,11 @@ Run every `amoo` and `uita` command from the app's repo, even for a scratch flow
 output directory: amoo finds `amoo.config.json`, and with it the screenshot scale, by walking up
 from the working directory. `env up` calls started together each get their own device and port.
 
-`--failure-rate 0.2` runs 14 times; use 0.1 (29 runs) for a flow that will gate merges. Several
-`--runtime-id` values run in parallel. Read the summary: failures are grouped by step, tool and
-failure kind. Open one failing run's `report.json` (the failed step's message and result), fix the
-cause, and repeat the whole count. Do not add sleeps or retries to hide a failure.
+`--failure-rate 0.2` runs 14 times. Use 0.1 (29 runs) for a flow that will gate merges. Give each
+`--runtime-id` once. Distinct runtimes run in parallel. Both `repeat` and `faults` refuse duplicates.
+The summary groups failures by step, tool and failure kind. Open one failing run's `report.json`
+for the failed step's message and result, fix the cause, and repeat the whole count. Do not add
+sleeps or retries to hide a failure.
 
 Look at the screen as text, not as an image: `amoo device get_screen_context`, `describe_screen`,
 `find_elements` or `get_view_hierarchy` give the ids, labels and alerts a flow needs. Open a
@@ -182,16 +185,21 @@ report `blocked` with a `tool` finding naming the step.
 
 ```bash
 amoo generate plan --from-flow <flow> --out <dir>
-amoo generate test --plan <dir>/plan.json --test-name <Name> --out <test-dir> [--ui-toolkit compose]
+amoo generate test --plan <dir>/plan.json --test-name <Name> --out <staging-test-dir> [--ui-toolkit compose]
 ```
 
 Run from the directory the flow's config path is relative to, with `AMOO_EXTENSION_PATH` pointing
-at `amoo-ext-moq` and `amoo-ext-auth`. amoo doesn't overwrite a file: delete the old one first.
+at `amoo-ext-moq` and `amoo-ext-auth`. Generate the plan and test in a fresh directory under
+`output_dir`. Mirror the target's source tree there, including `src/androidTest/kotlin/<package-path>`
+for Kotlin. Only after generation succeeds and the expected file exists, move that file into
+the test target, replacing only the corresponding generated test. Preserve the previous file
+on failure. Never overwrite hand-written tests or discard local edits.
 amoo appends `Test` to the name: pass the case's name in UpperCamelCase, with `Mocked` for a mocked
 case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`). A Kotlin test takes its
 `package` from the folders below `androidTest/kotlin/`: write it into the app's package folder and
-run it as `-e class <package>.<Name>`.
-Commit the generated file unedited; if it needs a change, change the flow and regenerate.
+run it as `-e class <package>.<GeneratedClass>` using the emitted class name.
+Keep the generated file unedited. Change the flow and regenerate if necessary. Never commit or
+push in a caller run. In an interactive session, commit only when explicitly requested.
 `amoo generate test` refuses a step it can't compile, such as a coordinate `swipe` or `drag`
 ("could not be compiled"). Never pass `--allow-incomplete`: keep the flow, report no generated
 test, and add a `tool` finding naming the step.

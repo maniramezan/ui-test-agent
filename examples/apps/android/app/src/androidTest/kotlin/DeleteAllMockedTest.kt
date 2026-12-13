@@ -53,6 +53,7 @@ class DeleteAllMockedTest {
 
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
+
     // Whether either tree holds a node matching a test tag; see inUnmergedTreeOnly.
     private fun anyTaggedNode(matcher: SemanticsMatcher): Boolean =
         composeTestRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() ||
@@ -80,13 +81,13 @@ class DeleteAllMockedTest {
         return composeTestRule.onNode(if (oneInput) inputs else matcher, useUnmergedTree = unmerged)
     }
 
-
     @Test
     fun testDeleteAllMocked() {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
-        val launchIntent = requireNotNull(
-            targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)
-        ) { "No launcher activity found for ${targetContext.packageName}" }
+        val launchIntent =
+            requireNotNull(
+                targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName),
+            ) { "No launcher activity found for ${targetContext.packageName}" }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         launchIntent.putExtra("APP_AUTH_EMULATOR_HOST", moqLaunchExtras.getValue("APP_AUTH_EMULATOR_HOST"))
         launchIntent.putExtra("APP_FAULT", "")
@@ -103,7 +104,9 @@ class DeleteAllMockedTest {
             taggedNode(hasTestTag("signIn.submit")).assertIsDisplayed().performClick()
             composeTestRule.waitUntil(timeoutMillis = 10000L) { anyTaggedNode(hasTestTag("tasks.count")) }
             taggedNodes(hasTestTag("tasks.count"))[0].assertIsDisplayed()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)) }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                anyTaggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true))
+            }
             taggedNode(hasTestTag("tasks.count") and hasText("3 tasks", substring = true)).assertIsDisplayed()
             moq().assertRequest(timeoutMillis = 5000)
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.edit")) }
@@ -111,18 +114,25 @@ class DeleteAllMockedTest {
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.deleteAll")) }
             taggedNodes(hasTestTag("tasks.deleteAll"))[0].assertIsDisplayed()
             moq().selectVariant("empty", "GET", "/v1/tasks")
-            val moqMarkBeforeDeleteAll = moq().mark()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.deleteAll")) }
             taggedNode(hasTestTag("tasks.deleteAll")).assertIsDisplayed().performClick()
-            composeTestRule.waitUntil(timeoutMillis = 5000L) { composeTestRule.onAllNodes(hasText("This can't be undone.", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            composeTestRule.waitUntil(timeoutMillis = 5000L) {
+                composeTestRule
+                    .onAllNodes(hasText("This can't be undone.", substring = true))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
             composeTestRule.onAllNodes(hasText("This can't be undone.", substring = true))[0].assertIsDisplayed()
+            moq().assertRequest("DELETE /v1/tasks", times = 0)
+            val moqMarkBeforeConfirmation = moq().mark()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.deleteAll.confirm")) }
             taggedNode(hasTestTag("tasks.deleteAll.confirm")).assertIsDisplayed().performClick()
             composeTestRule.waitUntil(timeoutMillis = 10000L) { anyTaggedNode(hasTestTag("tasks.empty")) }
             taggedNodes(hasTestTag("tasks.empty"))[0].assertIsDisplayed()
             composeTestRule.waitUntil(timeoutMillis = 5000L) { anyTaggedNode(hasTestTag("tasks.empty")) }
             taggedNode(hasTestTag("tasks.empty")).assertIsDisplayed()
-            moq().assertRequest("DELETE /v1/tasks", times = 1, since = moqMarkBeforeDeleteAll, timeoutMillis = 3000)
+            moq().assertRequest("DELETE /v1/tasks", times = 1, since = moqMarkBeforeConfirmation, timeoutMillis = 3000)
+            moq().assertRequest("DELETE /v1/tasks", times = 1)
             moq().assertNoRejectedRequests()
             moq().assertNoUnmatchedRequests()
             moq().assertAllRequestsCarrySession()

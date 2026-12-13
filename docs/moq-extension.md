@@ -96,8 +96,9 @@ Snake_case; numbers and booleans may be strings after `${…}` substitution; unk
 - Flows should set amoo's `"terminate_app_at_end": true`: an app left running keeps sending its released
   session id, and other runs' session checks on a shared server would see it. A flow with no `moq.*` step
   declares `"extensions": ["moq"]` to get a session; vars alone don't start the extension.
-- Just before releasing the session, `flow_end` writes `<output_dir>/moq-session.json`:
-  `{schema, session, requests, unmatched, rejected, app_terminated, apps_launched}`. The counts come from the
+- Just before releasing the session, `flow_end` creates the output directory if needed and writes
+  `<output_dir>/moq-session.json`. It contains `schema`, `session`, `requests`, `unmatched`, `rejected`,
+  `app_terminated` and `apps_launched`. The counts come from the
   same query bodies the steps send; a failed query leaves its count `null`. amoo prints `flow_end`'s message
   as a note and `ok: false` as a teardown warning; neither changes pass/fail. The bridge warns when the run
   launched an app (`apps_launched`) and no request reached the session, and notes an app left running only
@@ -116,7 +117,10 @@ flow and report generation blocked. See [the lint warning](uita.md).
   `body` items become `MoqBodyExpectation` chains (operators joined with `and`, then `all()`/`none()`, then
   `ignoringCase()`), and `distinct`/`increasing` keys become `MoqRequestKey`s, which need the clients from
   moqserver `3001d07` on. A `moq.mark` becomes a local (`before-delete` → `moqMarkBeforeDelete`) that later
-  `since` arguments name. `assert_session_reached` becomes `assertRequest(timeout:)` with no endpoint, which
+  `since` arguments name. Lowercase words starting with a letter, with optional digits and
+  separated by single hyphens, get readable locals. Other names use `moqMark_` and the hex bytes
+  of the NFC-normalized UTF-8 name so distinct marks cannot collapse into the same local.
+  `assert_session_reached` becomes `assertRequest(timeout:)` with no endpoint, which
   passes once any request reached the session (moqserver `d9ba477`). The config is found as `flow_start` finds
   it: through the flow variable `moq_config`, which amoo sends with `emit`, then `AMOO_EXT_MOQ_CONFIG`. The
   generated test reads `MOQ_PORT` at run time (`TEST_RUNNER_MOQ_PORT=<port> xcodebuild test`), defaulting to

@@ -816,7 +816,11 @@ public struct TestEmitter: Sendable {
 
     /// The local that holds a mark: `before-delete` → `moqMarkBeforeDelete`.
     static func markVariable(_ name: String) -> String {
-        let words = name.split(whereSeparator: { !($0.isLetter || $0.isNumber) })
+        guard name.wholeMatch(of: /[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*/) != nil else {
+            let bytes = name.precomposedStringWithCanonicalMapping.utf8
+            return "moqMark_" + bytes.map { String(format: "%02x", $0) }.joined()
+        }
+        let words = name.split(separator: "-")
         return "moqMark" + words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
     }
 

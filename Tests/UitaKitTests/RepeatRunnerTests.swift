@@ -164,6 +164,16 @@ struct RepeatRunnerTests {
         #expect(await amoo.calls.allSatisfy { !$0.contains("--runtime-id") })
     }
 
+    @Test("Duplicate runtime IDs are refused before any flow starts")
+    func duplicateRuntime() async throws {
+        let amoo = StubAmoo()
+        await #expect(throws: UitaError.invalidOption(name: "runtime-id", reason: "each runtime ID may be given only once")) {
+            try await RepeatRunner(runner: amoo).run(
+                flow: "flow.amoo.json", runs: 2, runtimes: ["runtime-a", "runtime-a"], outputDirectory: directory())
+        }
+        #expect(await amoo.calls.isEmpty)
+    }
+
     @Test("A runtime that isn't listed, or isn't running, is refused before any run")
     func unknownRuntime() async {
         for id in ["runtime-x", "runtime-d"] {

@@ -77,6 +77,10 @@ Select variants after launch and before the action that sends the request. Gener
 extension steps after launch. If a startup request needs an earlier selection, preserve the
 pre-launch step in the flow and report generation blocked.
 
+For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the
+tap, then check `times: 1` with `since` and again without it to catch extra requests. Use a unique
+mark name for each point in a generated test. Lowercase hyphenated names give readable locals.
+
 `endpoint` is `METHOD /path` as `moq-author endpoint list` shows it; `uita lint --bundle` checks
 every key. A check never compares a credential's value: use `fingerprint_of`.
 

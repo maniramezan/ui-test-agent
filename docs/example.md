@@ -53,6 +53,8 @@ How to start the servers, build the apps and run a flow is under "Commands" in [
   `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
   The two one-shot variants are selected after launch and before sign-in, when the list cannot yet
   have been requested. This preserves the order in both generated tests and flows.
+  The mocked delete-all case verifies zero deletes while the alert is open, marks immediately before
+  confirmation, then verifies one delete since the mark and one in the entire session.
   `pull-to-refresh` (moq): after a mark, `swipe_in_direction` `down` on `tasks.list` with `distance_fraction`
   0.7 over 800 ms pulls the list down, from 15% to 85% of its height, so the pull fits any screen size. Then one
   list request with a Bearer token, exactly one list request in all, and no refused request. The first check
@@ -67,9 +69,9 @@ How to start the servers, build the apps and run a flow is under "Commands" in [
   (`.accessibilityElement(children: .combine)`).
 - `apps/ios/UITests/` holds the XCUITests amoo generated from the flows, unedited. Regenerate one with
   `amoo generate plan --from-flow <flow> --out <dir>`, then
-  `amoo generate test --plan <dir>/plan.json --test-name <Name> --out apps/ios/UITests`, run from `examples/`
-  with `AMOO_EXTENSION_PATH` set; the extensions find `moq.json` through the flow's own variables. amoo doesn't
-  overwrite a generated file, so delete the old one first. The target takes moqserver's `MoqTestSupport`
+  `amoo generate test --plan <dir>/plan.json --test-name <Name> --out <dir>/UITests`, run from `examples/`
+  with `AMOO_EXTENSION_PATH` set. Use a fresh directory. Replace the corresponding file in
+  `apps/ios/UITests` only after generation succeeds. The target takes moqserver's `MoqTestSupport`
   product by repository URL, pinned to a commit until moqserver tags releases.
 
   ```bash

@@ -236,8 +236,9 @@ struct ExtensionHandlerTests {
             ],
             "DELETE /_admin/sessions/S-1": [.status(200)],
         ])
-        let directory = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let parent = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let directory = parent.appending(path: "new/run")
 
         let reply = try await handler(transport).handle(flowEndRequest(outputDir: directory, appTerminated: false))
 

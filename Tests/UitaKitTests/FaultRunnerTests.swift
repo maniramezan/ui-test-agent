@@ -53,6 +53,19 @@ struct FaultRunnerTests {
         return url.path
     }
 
+    @Test("Duplicate runtime IDs are refused before any flow starts")
+    func duplicateRuntime() async throws {
+        let folder = directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let flow = try write("ios/delete.amoo.json", in: folder)
+        let amoo = FaultStubAmoo(catches: [:])
+        await #expect(throws: UitaError.invalidOption(name: "runtime-id", reason: "each runtime ID may be given only once")) {
+            try await FaultRunner(runner: amoo).run(
+                flows: [flow], faults: ["skip-confirm"], runtimes: ["runtime-a", "runtime-a"], outputDirectory: folder)
+        }
+        #expect(await amoo.calls.isEmpty)
+    }
+
     @Test("A fault no flow fails on survives; the others name the flows that caught them")
     func killRate() async throws {
         let folder = directory()

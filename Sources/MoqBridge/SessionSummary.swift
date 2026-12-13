@@ -62,6 +62,7 @@ public struct SessionSummary: Codable, Sendable, Equatable {
     func write(to directory: URL) {
         let url = directory.appending(path: Self.fileName)
         do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(self).write(to: url, options: .atomic)

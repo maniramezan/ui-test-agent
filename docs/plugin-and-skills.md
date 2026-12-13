@@ -36,6 +36,8 @@ way. A skill is installed without this repo, so it restates what a run needs and
   generated tests, the mock bundle and the output directory (never app source, amoo's test context or the per-app
   config), and end with only the JSON report. If a case requires an extension step before launch
   and generation would change that order, keep the flow and report generation blocked.
+  Generate into a fresh directory and replace only the matching generated test on success.
+  A caller run never commits or pushes. Interactive sessions commit only on explicit request.
   - `references/report.md` is that report (schema 2): `versions` (amoo's commit from `amoo doctor --json`), the
     flow, bundle changes, lint and repeat counts, one `generated_test` with its device result and `hand_edits`
     (counts by category and one item per edit: flow step, the code as amoo wrote it, what a reviewer would

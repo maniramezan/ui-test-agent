@@ -44,7 +44,47 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
         try await super.tearDown()
     }
 
-    @MainActor private func waitForExistence(
+    @MainActor func testDeleteAllMocked() throws {
+        let email = app.descendants(matching: .any)["signIn.email"]
+        waitForHittability(email, named: "email", timeout: 10.0)
+        replaceText(in: email, with: "user@example.com")
+        let passwordField = textInput(app.descendants(matching: .any).matching(identifier: "signIn.password"), timeout: 5.0)
+        waitForHittability(passwordField, named: "passwordField", timeout: 5.0)
+        replaceText(in: passwordField, with: "example-password")
+        let submit = app.descendants(matching: .any)["signIn.submit"]
+        waitForHittability(submit, named: "submit", timeout: 5.0)
+        submit.tap()
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch, named: "count", timeout: 10.0)
+        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
+        waitForHittability(count, named: "count", timeout: 5.0)
+        _ = try moq().assertRequest(timeout: 5)
+        let edit = app.descendants(matching: .any)["tasks.edit"]
+        waitForHittability(edit, named: "edit", timeout: 5.0)
+        edit.tap()
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.deleteAll").firstMatch, named: "deleteAll", timeout: 5.0)
+        try moq().selectVariant("empty", for: "GET", path: "/v1/tasks")
+        let deleteAll = app.descendants(matching: .any)["tasks.deleteAll"]
+        waitForHittability(deleteAll, named: "deleteAll", timeout: 5.0)
+        deleteAll.tap()
+        waitForHittability(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "This can't be undone.")).firstMatch, named: "thisCantBeUndone", timeout: 5.0)
+        _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks", times: 0)
+        let moqMarkBeforeConfirmation = try moq().mark()
+        let confirm = app.descendants(matching: .any).matching(identifier: "tasks.deleteAll.confirm").firstMatch
+        waitForHittability(confirm, named: "confirm", timeout: 5.0)
+        confirm.tap()
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.empty").firstMatch, named: "empty", timeout: 10.0)
+        let empty = app.descendants(matching: .any)["tasks.empty"]
+        waitForHittability(empty, named: "empty", timeout: 5.0)
+        _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks", times: 1, since: moqMarkBeforeConfirmation, timeout: 3)
+        _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks", times: 1)
+        try moq().assertNoRejectedRequests()
+        try moq().assertNoUnmatchedRequests()
+        _ = try moq().assertAllRequestsCarrySession()
+    }
+}
+
+private extension DeleteAllMockedTest {
+    @MainActor func waitForExistence(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -61,7 +101,7 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
         )
     }
 
-    @MainActor private func waitForHittability(
+    @MainActor func waitForHittability(
         _ element: XCUIElement,
         named name: String = "Element",
         timeout: TimeInterval? = nil,
@@ -78,28 +118,11 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
         )
     }
 
-    @MainActor private func waitForAbsence(
-        _ element: XCUIElement,
-        named name: String = "Element",
-        timeout: TimeInterval? = nil,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        XCTAssertTrue(
-            waitAnsweringSystemPrompt(timeout: timeout ?? defaultTimeout) {
-                element.wait(for: \.exists, toEqual: false, timeout: $0)
-            },
-            "\(name) still existed after the timeout.\n\(element.debugDescription)",
-            file: file,
-            line: line
-        )
-    }
-
     /// Whether `condition` holds within `timeout`, answering an Apple password prompt that covers
     /// the app, as amoo's `dismiss_system_dialogs` does. `condition` waits for the time it is
     /// given. With `lookFirst`, a prompt is looked for before the first wait, while Safari's view
     /// service runs: evaluating hittability under the sheet raises an error rather than timing out.
-    @MainActor private func waitAnsweringSystemPrompt(
+    @MainActor func waitAnsweringSystemPrompt(
         timeout: TimeInterval,
         lookFirst: Bool = false,
         _ condition: (TimeInterval) -> Bool
@@ -126,7 +149,7 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
     /// Presses the harmless button of an Apple password prompt ("Save Password?") in the app or
     /// in Safari's view service, which draws it. Never presses Save. Returns whether it answered
     /// one, which the test's results show as an activity with a screenshot of the prompt.
-    @MainActor private func answerSystemPasswordPrompt(
+    @MainActor func answerSystemPasswordPrompt(
         onlyWhileItsServiceRuns: Bool = false
     ) -> Bool {
         let service = XCUIApplication(
@@ -154,7 +177,7 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
     }
 
     /// What an Apple password prompt matches: a sheet or an alert with a password title.
-    @MainActor private func systemPasswordPromptPredicate() -> NSPredicate {
+    @MainActor func systemPasswordPromptPredicate() -> NSPredicate {
         let titles: [String] = [
             "Save Password", "Save this password", "Would you like to save this password",
             "Update Password", "Update saved password", "Sign in to Apple Account"
@@ -172,7 +195,7 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
     /// Presses `button` on `prompt`, once more if the prompt stays (a prompt still sliding in can
     /// drop a press). A snapshot of an element that is gone throws instead of failing the test,
     /// so the prompt closing on its own between the look and the press is not a failure.
-    @MainActor private func pressSystemPromptButton(
+    @MainActor func pressSystemPromptButton(
         _ button: XCUIElement,
         labelled label: String,
         on prompt: XCUIElement
@@ -196,7 +219,7 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
         }
     }
 
-    @MainActor private func replaceText(in element: XCUIElement, with text: String) {
+    @MainActor func replaceText(in element: XCUIElement, with text: String) {
         element.tap()
         if let currentValue = element.value as? String, !currentValue.isEmpty {
             let delete: String = XCUIKeyboardKey.delete.rawValue
@@ -207,18 +230,9 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
         }
     }
 
-    @MainActor private func pressBack() {
-        let backButton: XCUIElement = app.navigationBars.buttons.element(boundBy: 0)
-        if backButton.exists, backButton.isHittable {
-            backButton.tap()
-        } else {
-            app.swipeRight()
-        }
-    }
-
     /// The element `set_text` writes to: the query's single match, or among several matches the one
     /// text input. A SwiftUI search bar's magnifier image carries the field's identifier.
-    @MainActor private func textInput(
+    @MainActor func textInput(
         _ query: XCUIElementQuery,
         timeout: TimeInterval? = nil
     ) -> XCUIElement {
@@ -230,45 +244,5 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
         let inputs: XCUIElementQuery = query
             .matching(NSPredicate(format: "elementType IN %@", types))
         return inputs.count == 1 ? inputs.element : query.element
-    }
-
-    @MainActor func testDeleteAllMocked() throws {
-        let email = app.descendants(matching: .any)["signIn.email"]
-        waitForHittability(email, named: "email", timeout: 10.0)
-        replaceText(in: email, with: "user@example.com")
-        let password = textInput(app.descendants(matching: .any).matching(identifier: "signIn.password"), timeout: 5.0)
-        waitForHittability(password, named: "password", timeout: 5.0)
-        replaceText(in: password, with: "example-password")
-        let submit = app.descendants(matching: .any)["signIn.submit"]
-        waitForHittability(submit, named: "submit", timeout: 5.0)
-        submit.tap()
-        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch
-        waitForHittability(count, named: "count", timeout: 10.0)
-        let count2 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
-        waitForHittability(count2, named: "count2", timeout: 5.0)
-        _ = try moq().assertRequest(timeout: 5)
-        let edit = app.descendants(matching: .any)["tasks.edit"]
-        waitForHittability(edit, named: "edit", timeout: 5.0)
-        edit.tap()
-        let deleteAll = app.descendants(matching: .any).matching(identifier: "tasks.deleteAll").firstMatch
-        waitForHittability(deleteAll, named: "deleteAll", timeout: 5.0)
-        try moq().selectVariant("empty", for: "GET", path: "/v1/tasks")
-        let moqMarkBeforeDeleteAll = try moq().mark()
-        let deleteAll2 = app.descendants(matching: .any)["tasks.deleteAll"]
-        waitForHittability(deleteAll2, named: "deleteAll2", timeout: 5.0)
-        deleteAll2.tap()
-        let thisCantBeUndone = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "This can't be undone.")).firstMatch
-        waitForHittability(thisCantBeUndone, named: "thisCantBeUndone", timeout: 5.0)
-        let confirm = app.descendants(matching: .any).matching(identifier: "tasks.deleteAll.confirm").firstMatch
-        waitForHittability(confirm, named: "confirm", timeout: 5.0)
-        confirm.tap()
-        let empty = app.descendants(matching: .any).matching(identifier: "tasks.empty").firstMatch
-        waitForHittability(empty, named: "empty", timeout: 10.0)
-        let empty2 = app.descendants(matching: .any)["tasks.empty"]
-        waitForHittability(empty2, named: "empty2", timeout: 5.0)
-        _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks", times: 1, since: moqMarkBeforeDeleteAll, timeout: 3)
-        try moq().assertNoRejectedRequests()
-        try moq().assertNoUnmatchedRequests()
-        _ = try moq().assertAllRequestsCarrySession()
     }
 }

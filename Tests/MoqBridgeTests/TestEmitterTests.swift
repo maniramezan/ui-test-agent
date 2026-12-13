@@ -112,6 +112,25 @@ struct TestEmitterTests {
             ])
     }
 
+    @Test("Distinct mark names keep distinct Swift and Kotlin locals and matching since references")
+    func markNames() throws {
+        let names = ["before-delete", "before_delete", "beforeDelete", "Before-Delete", "before delete",
+                     "before--delete", "before-2", "before2", "✓", "!", "é"]
+        var locals: Set<String> = []
+        for name in names {
+            let local = TestEmitter.markVariable(name)
+            #expect(locals.insert(local).inserted)
+            #expect(local.wholeMatch(of: /[a-zA-Z_][a-zA-Z_0-9]*/) != nil)
+            let mark = #"{"name":"\#(name)"}"#
+            let since = #"{"since":"\#(name)"}"#
+            #expect(try step("mark", mark).lines == ["let \(local) = try moq().mark()"])
+            #expect(try kotlinStep("mark", mark).lines == ["val \(local) = moq().mark()"])
+            #expect(try step("assert_no_rejected_requests", since).lines == ["try moq().assertNoRejectedRequests(since: \(local))"])
+            #expect(try kotlinStep("assert_no_rejected_requests", since).lines == ["moq().assertNoRejectedRequests(since = \(local))"])
+        }
+        #expect(TestEmitter.markVariable("e\u{301}") == TestEmitter.markVariable("é"))
+    }
+
     @Test("assert_request carries every predicate, one MoqHeaderExpectation per header item")
     func assertRequest() throws {
         let reply = try step(

@@ -135,7 +135,7 @@ them beyond this machine.
 - Android: add `com.github.ArjangConsulting:moqserver:<10-character sha>` from JitPack as
   `androidTestImplementation`, with `androidx.test:runner`, `androidx.test.ext:junit` and, for
   Compose, `ui-test-junit4`.
-- Generated tests go in a folder of their own and are committed unedited.
+- Keep generated tests unedited in a folder of their own. A caller run never commits or pushes.
 
 ## Devices
 

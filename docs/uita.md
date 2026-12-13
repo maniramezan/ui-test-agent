@@ -87,7 +87,8 @@ Add a rule when a mistake has cost a run; each one names what goes wrong, not a 
 
 `uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo <command>]
 [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with `amoo flow`, one
-worker per runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in `amoo.log`. `amoo flow`
+worker per runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in `amoo.log`.
+Both `repeat` and `faults` reject duplicate runtime IDs before scheduling any run. `amoo flow`
 takes `--runtime-id` only as proof of ownership, so uita looks each id up in `amoo env list --json` and passes
 its `--device` and `--port` too; an id that isn't listed as running fails before any run. `--failure-rate`
 works the count out: n ≥ ln(0.05) / ln(1 − p), at least 10 (0.2 → 14, 0.1 → 29). The summary gives the pass
