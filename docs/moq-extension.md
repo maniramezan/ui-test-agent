@@ -113,9 +113,13 @@ in XCUITest's `setUp`, after every extension's setup lines and just before `app.
 and Compose, in the test method before `ActivityScenario.launch` or the context's `launchWrapper`. A
 `select_variant` there answers the app's first request, in the session that setup has already opened.
 amoo refuses, naming the first such step: a built-in step before the launch; a context with
-`harnessLaunchesApp`; and, under `synchronousLifecycle`, any async extension code anywhere in the test
-(`moq.*` steps are never async). Put `moq.mark` after the launch: in XCUITest a mark from before it
-becomes a local of `setUp` that a later `since` can't see, and the session has no requests yet. An
+`harnessLaunchesApp`, unless on iOS it names the harness's `preLaunchHook` (amoo `4bd3729`,
+`codegen.pre_launch_hook`), whose override then holds every extension's setup lines and the steps;
+and async extension code: under `synchronousLifecycle` anywhere in the test, and under a hook
+unless it is declared `async throws` (`moq.*` steps are never async). Put `moq.mark` after the
+launch: in XCUITest a mark from before it becomes a local of `setUp` or the hook, which a later
+`since` can't see, and amoo refuses that (`198275e`), as it does in Espresso and Compose once
+`codeStyle.maxBodyLines` splits the test into step functions; the session has no requests yet anyway. An
 older amoo writes every extension step after the launch. [`uita lint --for-generation`](uita.md)
 refuses a pre-launch `moq.*` or `auth.*` step with such an amoo, and a pre-launch mark with any
 (`pre-launch-step`).
@@ -170,13 +174,17 @@ refused. The harness then owns the rest: the launch keys, `MOQ_PORT` and admin a
 - It needs the harness to launch the app: a test context with `harnessLaunchesApp` (XCUITest) or a
   `launchWrapper` (Espresso or Compose; amoo `1da5c33` launches through it in both). Every phase refuses
   it otherwise, steps included, since amoo's `--allow-incomplete` drops a refused setup silently.
-- Under `harnessLaunchesApp` the harness launches before any generated code runs, so amoo refuses a
-  step the flow has before the launch. A `launchWrapper` takes one, before the wrapper's call, as long
-  as the harness has opened the session by then (in its `@Before`, not inside the wrapper): the step
-  calls the harness's client.
+- Under `harnessLaunchesApp` the harness launches before any generated code runs. On iOS, a context
+  that names the harness's `preLaunchHook` takes a step the flow has before the launch: amoo writes it
+  in the hook's override, and it calls the client expression there, so the harness must have opened
+  this test's session before it calls the hook. Setup adds no line to the hook, only the import.
+  Without the hook, and always on Android, amoo refuses the step. A `launchWrapper` takes one, before
+  the wrapper's call, as long as the harness has opened the session by then (in its `@Before`, not
+  inside the wrapper): the step calls the harness's client.
 - Without a `generatedTests.ios` entry, an XCUITest context with `harnessLaunchesApp` is refused at
   setup, because launch keys set there may come after the harness's launch. `"session": "test"` keeps
-  the old setup anyway. Compose has no such check: the keys reach a wrapper's launch through `{{extras}}`, or
+  the old setup anyway; with a `preLaunchHook`, its keys precede the launch only in a test whose flow
+  has a step before the launch, since amoo uses the hook only then. Compose has no such check: the keys reach a wrapper's launch through `{{extras}}`, or
   the lifecycle callback without it (not run yet), but a harness that also opens a session then has two.
 - `"timeouts": {"30000": "<code>"}` in a platform's entry, with either session owner, writes that code
   for a step's recorded `timeout_ms` of 30000 (`assert_session_reached`, `assert_request`), in the

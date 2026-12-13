@@ -30,8 +30,8 @@ whether amoo can compile each step, `amoo generate test` decides.
   generated test would run the step after the launch, so a startup request would miss its effect
   ([moq extension](moq-extension.md), "Generated tests"). Upgrade amoo, or move the step after the
   launch when startup doesn't depend on it. With the capability, only a `moq.mark` before the launch
-  is refused: a generated XCUITest declares it in `setUp`, out of reach of a later `since`. amoo
-  refuses by name what else it can't place before the launch.
+  is refused: a generated XCUITest declares it in `setUp` or the harness's pre-launch hook, out of
+  reach of a later `since`. amoo refuses by name what else it can't place before the launch.
 - `missing-launch` (error, `--for-generation` only): the flow never launches the app, and the generated
   test would.
 - `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`

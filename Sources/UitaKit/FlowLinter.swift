@@ -193,8 +193,9 @@ public struct FlowLinter: Sendable {
     }
 
     /// An amoo without `codegen.pre_launch_steps` writes these steps after the launch in a generated test.
-    /// Even with `codegen.pre_launch_steps`, a mark before the launch lands in XCUITest's `setUp`, a
-    /// local the test method's `since` can't see; the session is empty before the launch anyway.
+    /// Even with `codegen.pre_launch_steps`, a mark before the launch lands in XCUITest's `setUp` or the
+    /// harness's pre-launch hook, a local the test method's `since` can't see; the session is empty
+    /// before the launch anyway.
     private func preLaunchSteps(_ flow: Flow, before launch: Int) -> [Finding] {
         flow.steps[..<launch].enumerated().compactMap { index, step in
             guard step.extensionPrefix == "moq" || step.extensionPrefix == "auth" else { return nil }
@@ -206,7 +207,7 @@ public struct FlowLinter: Sendable {
             guard step.extensionPrefix == "moq", step.localTool == "mark" else { return nil }
             return Finding(
                 rule: "pre-launch-step", severity: .error, step: index + 1,
-                message: "A generated XCUITest sets a mark from before the launch in setUp, where the test's since can't see it. Mark after the launch: the session has no requests before it.")
+                message: "A generated XCUITest sets a mark from before the launch in setUp or the harness's pre-launch hook, where the test's since can't see it. Mark after the launch: the session has no requests before it.")
         }
     }
 

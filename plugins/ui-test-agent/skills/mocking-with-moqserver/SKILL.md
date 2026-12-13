@@ -80,7 +80,9 @@ without it would run the step after the launch, and `uita lint --for-generation`
 then (`pre-launch-step`). With such an amoo, select a variant after the launch and before the action
 that sends the request, or, when a startup request needs it, ask for amoo to be upgraded. Put
 `moq.mark` after the launch, with any amoo. A context with `harnessLaunchesApp` takes no step before
-the launch: amoo refuses it, naming the step.
+the launch, and amoo refuses it, naming the step, unless on iOS the context names the harness's
+`preLaunchHook` (`codegen.pre_launch_hook` in `amoo capabilities`). The step then runs in the hook,
+so when the harness owns the session it must open it before calling the hook.
 
 For a request gated by a confirmation, check `times: 0` before confirming. Mark just before the
 tap, then check `times: 1` with `since` and again without it to catch extra requests. A generated
