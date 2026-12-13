@@ -51,6 +51,8 @@ How to start the servers, build the apps and run a flow is under "Commands" in [
   (real: `auth.disable_user` mid-session), `load-failure` (moq: a one-shot 500, then Try Again) and `token-refresh`
   (moq: a one-shot 401, then one refresh; `body` checks what sign-in sent, and the two list calls must carry
   `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
+  The two one-shot variants are selected after launch and before sign-in, when the list cannot yet
+  have been requested. This preserves the order in both generated tests and flows.
   `pull-to-refresh` (moq): after a mark, `swipe_in_direction` `down` on `tasks.list` with `distance_fraction`
   0.7 over 800 ms pulls the list down, from 15% to 85% of its height, so the pull fits any screen size. Then one
   list request with a Bearer token, exactly one list request in all, and no refused request. The first check

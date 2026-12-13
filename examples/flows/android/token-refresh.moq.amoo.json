@@ -10,14 +10,14 @@
   },
   "steps": [
     {
-      "name": "The first list request answers 401, as for an expired token",
-      "tool": "moq.select_variant",
-      "arguments": { "endpoint": "GET /v1/tasks", "variant": "unauthorized", "times": 1 }
-    },
-    {
       "name": "Launch against the mock server, in this run's session",
       "tool": "device_launch_app",
       "arguments": { "app_id": "${app_id}", "environment": "APP_FAULT=${app_fault}" }
+    },
+    {
+      "name": "The first list request answers 401, as for an expired token",
+      "tool": "moq.select_variant",
+      "arguments": { "endpoint": "GET /v1/tasks", "variant": "unauthorized", "times": 1 }
     },
     {
       "name": "Sign-in screen is up",

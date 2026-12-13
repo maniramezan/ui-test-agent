@@ -295,6 +295,16 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         return nil
     }
 
+    func launchBaseURL(platform: String?) -> String {
+        let base = baseURL ?? ""
+        guard platform?.lowercased() == "android", var components = URLComponents(string: base) else {
+            return base
+        }
+        components.host = "10.0.2.2"
+        let address = components.string ?? base
+        return address.hasSuffix("/") ? String(address.dropLast()) : address
+    }
+
     private var testRoutesProblem: String? {
         guard let baseURL, let url = URL(string: baseURL), let scheme = url.scheme, let host = url.host(),
             ["http", "https"].contains(scheme)

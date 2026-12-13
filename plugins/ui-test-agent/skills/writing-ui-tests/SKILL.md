@@ -109,7 +109,7 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   `start_covered`) and gives the largest clear fraction as `suggested_distance_fraction`: use that.
   `amoo generate test` refuses a coordinate `swipe`.
 - iOS reports each alert button twice: pick with `"first": true`.
-- Mocked: put `moq.assert_session_reached` after the app's first request and before any other
+- Mocked: require `moq.assert_session_reached` (never optional) after the app's first request and before any other
   request check; end with `moq.assert_no_rejected_requests`, `moq.assert_no_unmatched_requests` and
   `moq.assert_all_requests_carry_session`. Check what a step sent with `moq.assert_request`
   (`headers`, `query`, `body`, `distinct`, `claims`, `since` a `moq.mark`).
@@ -119,6 +119,9 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
 ```bash
 uita lint <flow> [--bundle <bundle.moqproj>] [--amoo <path>] [-- --var <name>=<value>]
 ```
+
+Use the same environment for lint, execution and generation. Lint also checks the active
+extensions' fallback configs (`AMOO_EXT_AUTH_CONFIG` and `AMOO_EXT_MOQ_CONFIG`).
 
 Give it `--amoo <path>` when the runs use an amoo other than the one on `PATH`, and
 `AMOO_EXTENSION_PATH` as for a run: lint runs that amoo's `flow check`, which reports unknown keys,
@@ -170,6 +173,12 @@ What a failure usually means:
 | Passes alone, fails in parallel | Runs share data. Use a mock session or a backend session per run. |
 
 ## 5. Generate the test and run it
+
+Check for `pre-launch-step` warnings, including steps from called flows. amoo runs generated
+`moq.*` and `auth.*` steps after the first launch. If the app's code proves the affected request
+waits for a later action, move the step after launch and before that action and repeat steps 3
+and 4. If startup depends on it or the order is uncertain, keep the flow, skip generation and
+report `blocked` with a `tool` finding naming the step.
 
 ```bash
 amoo generate plan --from-flow <flow> --out <dir>

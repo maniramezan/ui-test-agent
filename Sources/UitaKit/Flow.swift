@@ -7,11 +7,13 @@ public struct Flow: Decodable, Sendable, Equatable {
     public struct Step: Decodable, Sendable, Equatable {
         public var name: String?
         public var tool: String
+        public var optional: Bool?
         public var arguments: [String: JSONValue]?
 
-        public init(name: String? = nil, tool: String, arguments: [String: JSONValue]? = nil) {
+        public init(name: String? = nil, tool: String, optional: Bool? = nil, arguments: [String: JSONValue]? = nil) {
             self.name = name
             self.tool = tool
+            self.optional = optional
             self.arguments = arguments
         }
 

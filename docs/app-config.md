@@ -19,6 +19,10 @@ Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in 
 
 ## Rules
 
+- Lint, flow execution and test generation use the same config lookup. For moq the order is
+  `moq_config`, then `AMOO_EXT_MOQ_CONFIG`. For auth it is `auth_config`, then `moq_config`, then
+  `AMOO_EXT_AUTH_CONFIG`. An environment fallback applies only to an active extension. Relative
+  paths start at the working directory.
 - Unknown keys are refused when a config loads, at any depth: `amoo-ext-moq` checks the top level and its
   sections, `amoo-ext-auth` the top level and `auth`, so a misspelt key can't leave a default in force. Each
   type describes its keys in `ConfigSchema` (`ExtensionKit`) through an exhaustive switch over its

@@ -5,10 +5,10 @@ import SwiftCommons
 /// Answers amoo's flow-extension verbs: opens a moqserver session at flow start, runs `moq.*`
 /// steps inside it, and releases it at flow end.
 public struct ExtensionHandler: Sendable {
-    public static let configVariable = "moq_config"
+    public static let configVariable = PerAppConfig.Source.moq.variable
     public static let portVariable = "moq_port"
     public static let sessionVariable = "moq_session"
-    public static let configEnvironmentVariable = "AMOO_EXT_MOQ_CONFIG"
+    public static let configEnvironmentVariable = PerAppConfig.Source.moq.environmentVariable
     public static let portEnvironmentVariable = "MOQ_PORT"
     /// The first moqserver commit that reports its capabilities.
     public static let minimumServerCommit = "748fae4"
@@ -109,7 +109,7 @@ public struct ExtensionHandler: Sendable {
     private func flowStart(_ request: ExtensionRequest) async throws -> ExtensionReply {
         let vars = request.vars ?? [:]
         guard
-            let rawPath = vars[Self.configVariable] ?? environment[Self.configEnvironmentVariable],
+            let rawPath = PerAppConfig.Source.moq.selection(vars: vars, environment: environment)?.path,
             !rawPath.isEmpty
         else {
             throw BridgeError.configNotGiven

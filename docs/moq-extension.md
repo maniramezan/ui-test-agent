@@ -85,10 +85,10 @@ Snake_case; numbers and booleans may be strings after `${…}` substitution; unk
   another token; don't also list `claim:sub`, which repeats for the same user.
 - `assert_no_rejected_requests {since?}`; `assert_no_unmatched_requests` takes none.
 - `assert_all_requests_carry_session {claims?, include_unattributed?, since?}`.
-- `assert_session_reached {timeout_ms?}` passes once any request reaches this run's session; put it right after
-  the app's launch. A launch without the session key sends the app to its real backend, and every other check
-  would then pass on an empty history. It sends an unfiltered query (`{}`), as `MoqClient.assertRequest()` with
-  no endpoint does.
+- `assert_session_reached {timeout_ms?}` passes once any request reaches this run's session.
+  Make it a required step after the app's first request and before other request checks. A launch
+  without the session key can leave an empty history on which negative assertions pass. The step
+  sends the same unfiltered query (`{}`) as `MoqClient.assertRequest()` with no endpoint.
 - `since` is a mark name or Unix seconds on the server clock.
 
 ## Flow end
@@ -104,6 +104,11 @@ Snake_case; numbers and booleans may be strings after `${…}` substitution; unk
   when one was launched. A check that should fail the run belongs in a step (`assert_session_reached`).
 
 ## Generated tests
+
+amoo emits extension steps in the test body, after the initial app launch, even when the flow used
+them before launch. This applies to both session owners. For a request triggered by a later action,
+select the variant after launch and before that action. If startup itself needs a variant, keep the
+flow and report generation blocked. See [the lint warning](uita.md).
 
 - `emit` is built for all three frameworks. For XCUITest, `amoo generate test` gets `import MoqTestSupport`,
   a `moqSession` member with a `moq()` accessor, setup lines that open one session per test and set the
@@ -147,8 +152,6 @@ refused. The harness then owns the rest: the launch keys, `MOQ_PORT` and admin a
 - It needs the harness to launch the app: a test context with `harnessLaunchesApp` (XCUITest) or a
   `launchWrapper` (Espresso or Compose; amoo `1da5c33` launches through it in both). Every phase refuses
   it otherwise, steps included, since amoo's `--allow-incomplete` drops a refused setup silently.
-- A flow step that came before the launch (a one-shot `select_variant`) runs after the harness has
-  launched the app: inside `launchApp { }`, or after `super.setUp()`.
 - Without a `generatedTests.ios` entry, an XCUITest context with `harnessLaunchesApp` is refused at
   setup, because launch keys set there may come after the harness's launch. `"session": "test"` keeps
   the old setup anyway. Compose has no such check: the keys reach a wrapper's launch through `{{extras}}`, or

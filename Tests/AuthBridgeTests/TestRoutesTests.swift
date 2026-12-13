@@ -83,6 +83,25 @@ struct TestRoutesTests {
         #expect(await transport.sentHeaders.first?["X-Test-Session"] == "run-session")
     }
 
+    @Test("Android flow and generated launch keys reach the Mac while the bridge keeps loopback",
+          arguments: ["127.0.0.1", "localhost", "LOCALHOST"])
+    func androidBaseURL(host: String) async throws {
+        let section = Self.section.replacingOccurrences(of: "127.0.0.1:8081", with: "\(host):8081/api/")
+        let url = try config(section)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let transport = StubTransport(["GET /api/": [(200, "")], "GET /api": [(200, "")]])
+        let reply = try await handler(transport).handle(
+            request(#"{"protocol":1,"verb":"flow_start","run":{"platform":"android"},"vars":{"auth_config":"\#(url.path)"}}"#))
+        #expect(reply.state?.backend?.baseURL == "http://\(host):8081/api/")
+        let address = try #require(reply.launchEnvironment?["APP_BASE_URL"])
+        #expect(address == "http://10.0.2.2:8081/api")
+        let emitter = AuthEmitter(environment: ["AMOO_EXT_AUTH_CONFIG": url.path])
+        for framework in ["compose", "espresso"] {
+            let generated = emitter.handle(EmitRequest(framework: framework, phase: "setup", protocols: [1, 2]))
+            #expect(generated.lines?.contains(#"authLaunchExtras["APP_BASE_URL"] = "\#(address)""#) == true)
+        }
+    }
+
     @Test("flow_start fails when the backend doesn't answer")
     func flowStartBackendDown() async throws {
         let url = try config(Self.section)

@@ -38,9 +38,9 @@ public typealias AuthReply = FlowReply<AuthState>
 /// Answers amoo's flow-extension verbs for `auth.*` steps: account fixtures on an identity-provider
 /// emulator or through the backend's own test routes, put back at flow end so runs stay independent.
 public struct AuthHandler: Sendable {
-    public static let configVariable = "auth_config"
-    public static let moqConfigVariable = "moq_config"
-    public static let configEnvironmentVariable = "AMOO_EXT_AUTH_CONFIG"
+    public static let configVariable = PerAppConfig.Source.auth.variable
+    public static let moqConfigVariable = PerAppConfig.Source.moq.variable
+    public static let configEnvironmentVariable = PerAppConfig.Source.auth.environmentVariable
 
     /// The steps this build implements, each taking `{email}`.
     public static let steps = ["disable_user", "enable_user", "delete_user", "revoke_tokens"]
@@ -106,8 +106,7 @@ public struct AuthHandler: Sendable {
     private func flowStart(_ request: AuthRequest) async throws -> AuthReply {
         let vars = request.vars ?? [:]
         guard
-            let rawPath = vars[Self.configVariable] ?? vars[Self.moqConfigVariable]
-                ?? environment[Self.configEnvironmentVariable],
+            let rawPath = PerAppConfig.Source.auth.selection(vars: vars, environment: environment)?.path,
             !rawPath.isEmpty
         else {
             throw AuthError.configNotGiven
@@ -138,7 +137,7 @@ public struct AuthHandler: Sendable {
             state.runAccounts = emails.isEmpty ? nil : emails
             return AuthReply(ok: true, message: message, state: state, vars: vars.isEmpty ? nil : vars)
         case .testRoutes:
-            return try await backendFlowStart(config, configPath: configURL.path)
+            return try await backendFlowStart(config, configPath: configURL.path, platform: request.run?.platform)
         }
     }
 
@@ -264,13 +263,13 @@ public struct AuthHandler: Sendable {
 
     /// `test-routes`: checks the backend answers and, when the config names a session header,
     /// gives the run its own session and the app the launch keys to join it.
-    private func backendFlowStart(_ config: AuthConfig, configPath: String) async throws -> AuthReply {
+    private func backendFlowStart(_ config: AuthConfig, configPath: String, platform: String?) async throws -> AuthReply {
         let baseURL = config.baseURL ?? ""
         let session = config.sessionHeader == nil ? nil : makeSessionID()
         let backend = BackendState(
             baseURL: baseURL, sessionHeader: config.sessionHeader, session: session, routes: config.routes ?? [:])
         try await TestRoutesClient(state: backend, transport: transport).checkReachable()
-        var values = ["baseURL": baseURL]
+        var values = ["baseURL": config.launchBaseURL(platform: platform)]
         values["sessionId"] = session
         let launchEnvironment = (config.launchEnvironment ?? [:]).mapValues {
             AuthConfig.render($0, open: "{{", close: "}}", values: values)

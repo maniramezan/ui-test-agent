@@ -49,15 +49,18 @@ public struct FlowLinter: Sendable {
     private let endpoints: Set<String>?
     /// Where relative paths in the flow's variables resolve: amoo's working directory.
     private let workingDirectory: URL
+    private let environment: [String: String]
     private let fileExists: @Sendable (String) -> Bool
 
     public init(
         endpoints: Set<String>? = nil,
         workingDirectory: URL = URL(filePath: FileManager.default.currentDirectoryPath),
+        environment: [String: String] = ProcessInfo.processInfo.environment,
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
         self.endpoints = endpoints.map { Set($0.map(Self.normalized)) }
         self.workingDirectory = workingDirectory
+        self.environment = environment
         self.fileExists = fileExists
     }
 
@@ -102,6 +105,7 @@ public struct FlowLinter: Sendable {
         var findings: [Finding] = []
         findings += appLifetime(flow)
         findings += sessionReached(flow)
+        findings += preLaunchSteps(flow)
         findings += extensionsStarted(flow)
         findings += configFiles(flow)
         findings += sharedAccounts(flow)
@@ -153,11 +157,13 @@ public struct FlowLinter: Sendable {
             return []
         }
         let moqSteps = flow.steps.enumerated().filter { $0.element.extensionPrefix == "moq" }
-        guard let reached = moqSteps.first(where: { $0.element.localTool == "assert_session_reached" }) else {
+        guard let reached = moqSteps.first(where: {
+            $0.element.localTool == "assert_session_reached" && $0.element.optional != true
+        }) else {
             return [
                 Finding(
                     rule: "session-reached", severity: .error,
-                    message: "Add moq.assert_session_reached after the app's first request. Without it, a launch that never joined the session leaves an empty history, and every other request check passes on it.")
+                    message: "Add a required moq.assert_session_reached after the app's first request. Without it, a launch that never joined the session leaves an empty history, and every other request check passes on it.")
             ]
         }
         guard
@@ -171,6 +177,18 @@ public struct FlowLinter: Sendable {
                 rule: "session-reached", severity: .warning, step: early.offset + 1,
                 message: "moq.\(early.element.localTool) runs before moq.assert_session_reached (step \(reached.offset + 1)). Check the session was reached first, so this step can't pass on an empty history.")
         ]
+    }
+
+    private func preLaunchSteps(_ flow: Flow) -> [Finding] {
+        guard let launch = flow.steps.firstIndex(where: { $0.tool == "device_launch_app" }) else {
+            return []
+        }
+        return flow.steps[..<launch].enumerated().compactMap { index, step in
+            guard step.extensionPrefix == "moq" || step.extensionPrefix == "auth" else { return nil }
+            return Finding(
+                rule: "pre-launch-step", severity: .warning, step: index + 1,
+                message: "amoo generates \(step.tool) after the first app launch. Move it after launch only if startup cannot depend on it. Otherwise keep the flow and block generation.")
+        }
     }
 
     /// Variables alone don't start an extension: it needs a step of its own or a declaration.
@@ -195,23 +213,19 @@ public struct FlowLinter: Sendable {
     private func configFiles(_ flow: Flow) -> [Finding] {
         var findings: [Finding] = []
         var checked: Set<String> = []
-        for name in ["moq_config", "auth_config"] {
-            guard let raw = flow.vars?[name], let path = flow.resolved(raw) else {
-                continue
-            }
-            let full = path.hasPrefix("/") ? path : workingDirectory.appending(path: path).standardizedFileURL.path
-            if !fileExists(full) {
+        for source in PerAppConfig.Source.allCases {
+            guard let (name, path, url) = configFile(source, flow: flow) else { continue }
+            let full = url.path
+            guard checked.insert(full).inserted else { continue }
+            if path.isEmpty || !fileExists(full) {
                 findings.append(
                     Finding(
                         rule: "config-missing", severity: .error,
                         message: "\(name) is \(path), which doesn't exist under \(workingDirectory.path). Relative paths resolve against the directory amoo runs in."))
                 continue
             }
-            guard checked.insert(full).inserted else {
-                continue
-            }
             // Both sections at once: each extension checks only its own when it starts.
-            findings += AppConfigDocument.problems(at: URL(filePath: full)).map {
+            findings += AppConfigDocument.problems(at: url).map {
                 Finding(rule: "config-invalid", severity: .error, message: "\(name) \(path): \($0)")
             }
         }
@@ -302,25 +316,27 @@ public struct FlowLinter: Sendable {
         return findings
     }
 
-    /// The moq config the extension would read, through `moq_config`.
-    private func moqConfig(_ flow: Flow) -> AppConfig? {
-        guard let raw = flow.vars?["moq_config"], let path = flow.resolved(raw) else {
+    private func configFile(
+        _ source: PerAppConfig.Source, flow: Flow
+    ) -> (name: String, path: String, url: URL)? {
+        let activeEnvironment = flow.uses(extension: source.rawValue) ? environment : [:]
+        guard let (name, raw) = source.selection(vars: flow.vars ?? [:], environment: activeEnvironment),
+            let path = name == source.environmentVariable ? raw : flow.resolved(raw)
+        else {
             return nil
         }
-        let full = path.hasPrefix("/") ? path : workingDirectory.appending(path: path).standardizedFileURL.path
-        return try? AppConfig.load(from: URL(filePath: full))
+        let url = path.hasPrefix("/") ? URL(filePath: path) : workingDirectory.appending(path: path).standardizedFileURL
+        return (name, path, url)
     }
 
-    /// The auth section the extension would read: `auth_config`, else `moq_config`.
+    private func moqConfig(_ flow: Flow) -> AppConfig? {
+        guard let url = configFile(.moq, flow: flow)?.url else { return nil }
+        return try? AppConfig.load(from: url)
+    }
+
     private func authConfig(_ flow: Flow) -> AuthConfig? {
-        for name in ["auth_config", "moq_config"] {
-            guard let raw = flow.vars?[name], let path = flow.resolved(raw) else {
-                continue
-            }
-            let full = path.hasPrefix("/") ? path : workingDirectory.appending(path: path).standardizedFileURL.path
-            return try? AuthConfig.load(from: URL(filePath: full))
-        }
-        return nil
+        guard let url = configFile(.auth, flow: flow)?.url else { return nil }
+        return try? AuthConfig.load(from: url)
     }
 
     /// A `since` that names no earlier mark fails at run time, after the device work is done.

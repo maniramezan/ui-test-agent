@@ -15,9 +15,6 @@ public typealias AuthEmitRequest = EmitRequest
 public struct AuthEmitter: Sendable {
     public static let supportedFrameworks: Set<String> = ["xcuitest", "espresso", "compose"]
 
-    /// The development machine's loopback as an Android emulator reaches it.
-    static let emulatorHostLoopback = "10.0.2.2"
-
     private static let logger = Logger.forType(subsystem: "UITestAgent", AuthEmitter.self)
 
     private let environment: [String: String]
@@ -102,8 +99,7 @@ public struct AuthEmitter: Sendable {
     /// The per-app config, found as `flow_start` finds it: the flow variables, then the environment.
     private func config(vars: [String: String]) throws -> AuthConfig {
         guard
-            let rawPath = vars[AuthHandler.configVariable] ?? vars[AuthHandler.moqConfigVariable]
-                ?? environment[AuthHandler.configEnvironmentVariable],
+            let rawPath = PerAppConfig.Source.auth.selection(vars: vars, environment: environment)?.path,
             !rawPath.isEmpty
         else {
             throw ArgumentError(
@@ -121,7 +117,7 @@ public struct AuthEmitter: Sendable {
 
     /// One fresh session id per test, and the launch keys that make the app join it.
     private func setup(_ config: AuthConfig) -> EmitReply {
-        var values = ["baseURL": Self.escaped(config.baseURL ?? "")]
+        var values = ["baseURL": Self.escaped(config.launchBaseURL(platform: "ios"))]
         if config.sessionHeader != nil {
             values["sessionId"] = "\\(authSession)"
         }
@@ -180,24 +176,13 @@ public struct AuthEmitter: Sendable {
 
     // MARK: Kotlin
 
-    /// The backend as a test on an Android emulator reaches it: the config's loopback host
-    /// becomes the emulator's alias for the development machine.
-    static func emulatorBaseURL(_ baseURL: String) -> String {
-        var base = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
-        for host in AuthConfig.loopbackHosts.sorted() {
-            base = base.replacingOccurrences(of: "://\(host)", with: "://\(emulatorHostLoopback)")
-            base = base.replacingOccurrences(of: "://[\(host)]", with: "://\(emulatorHostLoopback)")
-        }
-        return base
-    }
-
     /// One fresh session id per test, and the launch keys that make the app join it. amoo's
     /// generated test builds the launch intent itself, so the keys are added by a lifecycle
     /// callback just before the activity's `onCreate` reads them.
     /// With `callback`, an `ActivityLifecycleCallback` adds the launch keys to the activity's
     /// intent; without, they go back as `launch_environment`, read from a member.
     private func kotlinSetup(_ config: AuthConfig, callback: Bool) -> EmitReply {
-        var values = ["baseURL": Self.kotlinEscaped(Self.emulatorBaseURL(config.baseURL ?? ""))]
+        var values = ["baseURL": Self.kotlinEscaped(config.launchBaseURL(platform: "android"))]
         if config.sessionHeader != nil {
             values["sessionId"] = "$authSession"
         }
@@ -251,7 +236,7 @@ public struct AuthEmitter: Sendable {
     }
 
     private func kotlinMembers(_ config: AuthConfig, launchKeys: Bool, callback: Bool) -> [String] {
-        let base = Self.kotlinEscaped(Self.emulatorBaseURL(config.baseURL ?? ""))
+        let base = Self.kotlinEscaped(config.launchBaseURL(platform: "android"))
         var members: [String] = []
         var header = ""
         if let sessionHeader = config.sessionHeader {

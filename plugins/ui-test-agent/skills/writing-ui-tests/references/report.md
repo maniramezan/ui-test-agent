@@ -71,6 +71,8 @@ Never report a count you didn't read from a tool's output.
   - an app without its per-app config: `blocked_by` says `onboarding-an-app` comes first, and the
     run doesn't start it;
   - the same step failing twice in the same way while you make the flow pass, before `uita repeat`;
+  - an extension step must run before launch or its safe order is uncertain (`pre-launch-step`).
+    Leave `generated_test` null and name the step and the order change in a `tool` finding and `blocked_by`.
   - `amoo generate test` refusing a step of a flow that passes: `generated_test` is `null`,
     `blocked_by` names the step, and a `tool` finding says what amoo refused;
   - generation stopped by a binding amoo's test context or the per-app config lacks (a

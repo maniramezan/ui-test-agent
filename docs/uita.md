@@ -17,11 +17,16 @@ telemetry` shows, turns on or off, and deletes the usage records ([telemetry](te
 from the directory amoo runs in. Rules:
 
 - `terminate-app-at-end`: an app is launched and not ended (error with a mock session, else warning).
-- `session-reached`: a mocked flow that launches an app has no `moq.assert_session_reached` (error), or runs
-  a request check before it (warning).
+- `session-reached`: a mocked flow that launches an app has no required
+  `moq.assert_session_reached` (error), or runs a request check before the first required one (warning).
+  An optional failure still lets amoo pass a run with an empty session.
+- `pre-launch-step` (warning) identifies each `moq.*` or `auth.*` step before the first
+  `device_launch_app`. Generated tests execute these steps after launch. Keep the original flow and
+  block generation if startup depends on their effects or ordering is uncertain.
 - `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`
   entry starts that extension.
-- `config-missing`: a config variable's path doesn't exist.
+- `config-missing` reports an empty or missing config path. Lint, including account and launch checks,
+  uses the same [config precedence](app-config.md) as the active extensions.
 - `shared-account-changed`: an `auth.*` step changes an account other runs can use: on the emulator, any
   `email` but a `runAccounts` entry's `${<name>_email}`; on a backend, any step when the auth section has
   no `sessionHeader`. Parallel runs of such a flow collide.

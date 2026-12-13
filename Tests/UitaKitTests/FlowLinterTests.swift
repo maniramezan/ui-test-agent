@@ -211,6 +211,35 @@ struct FlowLinterTests {
         ])
     }
 
+    @Test("An optional session assertion cannot prove the app reached the mock session")
+    func optionalSessionCheck() throws {
+        let optional = Self.good.replacingOccurrences(
+            of: #""tool": "moq.assert_session_reached""#, with: #""tool": "moq.assert_session_reached", "optional": true"#)
+        let findings = try lint(optional)
+        #expect(findings.map(\.rule) == ["session-reached"])
+        #expect(findings.first?.severity == .error)
+        var required = try flow(optional)
+        required.steps.insert(.init(tool: "moq.assert_session_reached", optional: false), at: 3)
+        #expect(FlowLinter(fileExists: { _ in true }).lint(required).isEmpty)
+    }
+
+    @Test("Code generation moves extension steps across the first launch only")
+    func preLaunchSteps() throws {
+        let result = try lint(
+            """
+            {"terminate_app_at_end": true, "steps": [
+              {"tool": "moq.select_variant", "arguments": {"endpoint": "GET /v1/tasks", "variant": "empty"}},
+              {"tool": "device_launch_app"},
+              {"tool": "moq.assert_session_reached"},
+              {"tool": "moq.mark", "arguments": {"name": "before-relaunch"}},
+              {"tool": "device_launch_app"}
+            ]}
+            """)
+        #expect(result.map(\.rule) == ["pre-launch-step"])
+        #expect(result.first?.severity == .warning)
+        #expect(result.first?.step == 1)
+    }
+
     @Test("Variables alone don't start an extension")
     func extensionNotStarted() throws {
         let moq = try lint(#"{"vars": {"moq_port": "8095"}, "steps": [{"tool": "screenshot"}]}"#)

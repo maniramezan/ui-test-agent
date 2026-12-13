@@ -115,6 +115,36 @@ struct AppConfigDocumentTests {
         #expect(findings.first?.message.contains("${deleted_email}") == true)
     }
 
+    @Test("Lint reads the same auth config as a run, with explicit variables first")
+    func authEnvironment() throws {
+        let shared = try write(
+            #"{"auth":{"provider":"test-routes","baseURL":"http://127.0.0.1:8081","routes":{"disable_user":{"method":"PUT","path":"/a/{email}"}}}}"#)
+        defer { try? FileManager.default.removeItem(at: shared) }
+        let linter = FlowLinter(
+            workingDirectory: shared.deletingLastPathComponent(),
+            environment: ["AMOO_EXT_AUTH_CONFIG": shared.lastPathComponent, "AMOO_EXT_MOQ_CONFIG": "unused.json"])
+        var flow = Flow(steps: [.init(tool: "auth.disable_user", arguments: ["email": .string("user@example.com")])])
+        #expect(linter.lint(flow).map(\.rule) == ["shared-account-changed"])
+        flow.vars = ["moq_config": Self.root.appending(path: "examples/moq.json").path]
+        #expect(linter.lint(flow).isEmpty)
+        flow.vars?["auth_config"] = shared.path
+        #expect(linter.lint(flow).map(\.rule) == ["shared-account-changed"])
+    }
+
+    @Test("Only an active extension reads its fallback config, including launch keys")
+    func environmentConfigValidation() {
+        let linter = FlowLinter(
+            workingDirectory: Self.root,
+            environment: ["AMOO_EXT_AUTH_CONFIG": "missing.json", "AMOO_EXT_MOQ_CONFIG": "examples/moq.json"])
+        var flow = Flow(platform: "ios", terminateAppAtEnd: true, steps: [
+            .init(tool: "device_launch_app", arguments: ["environment": .string("APP_MOCK_SESSION=fixed")]),
+            .init(tool: "moq.assert_session_reached"),
+        ])
+        #expect(linter.lint(flow).map(\.rule) == ["launch-key-conflict"])
+        flow.extensions = ["auth"]
+        #expect(linter.lint(flow).map(\.rule) == ["config-missing", "launch-key-conflict"])
+    }
+
     @Test("On a backend, only a config without a sessionHeader makes account changes shared")
     func sharedBackend() throws {
         let routes = #""provider": "test-routes", "baseURL": "http://127.0.0.1:8081", "routes": {"disable_user": {"method": "PUT", "path": "/a/{email}"}}"#

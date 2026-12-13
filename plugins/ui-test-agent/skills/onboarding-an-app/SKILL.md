@@ -100,6 +100,11 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
   `timeouts`, a recorded `timeout_ms` to the harness's timeout constant, seconds in Swift and
   milliseconds in Kotlin) and `auth.generatedTests` (a call to the app's own helper per `auth.*` step).
 
+The auth launch template `{{baseURL}}` reaches the Mac through `10.0.2.2` on an Android emulator
+in both flows and generated tests. Leave the auth config's own URL on loopback.
+Lint uses the same lookup as execution and generation. For moq, set `moq_config` or fall back to
+`AMOO_EXT_MOQ_CONFIG`. For auth the order is `auth_config`, `moq_config`, then `AMOO_EXT_AUTH_CONFIG`.
+
 Check it with `amoo-ext-moq config check --config <file>`, which also prints each platform's
 generated-tests mode, and with `uita lint` on a flow that names it (rule `config-invalid`, both
 sections at once).

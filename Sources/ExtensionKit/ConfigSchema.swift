@@ -160,6 +160,26 @@ public protocol ConfigSchemaDescribed {
 /// The per-app config file as a whole. Each extension reads its own sections and leaves the
 /// others alone, so the top-level keys are listed here for both.
 public enum PerAppConfig {
+    public enum Source: String, CaseIterable, Sendable {
+        case moq
+        case auth
+
+        public var variable: String { rawValue + "_config" }
+        public var environmentVariable: String { "AMOO_EXT_" + rawValue.uppercased() + "_CONFIG" }
+
+        public func selection(
+            vars: [String: String], environment: [String: String]
+        ) -> (name: String, path: String)? {
+            if let path = vars[variable] {
+                return (variable, path)
+            }
+            if self == .auth, let path = vars[Source.moq.variable] {
+                return (Source.moq.variable, path)
+            }
+            return environment[environmentVariable].map { (environmentVariable, $0) }
+        }
+    }
+
     /// `$schema` lets an editor find the published schema.
     public static let schemaKey = "$schema"
     /// The section `amoo-ext-auth` reads.

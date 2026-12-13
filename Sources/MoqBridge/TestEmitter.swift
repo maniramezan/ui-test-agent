@@ -166,8 +166,7 @@ public struct TestEmitter: Sendable {
     /// The per-app config when a path is given; nil when none is. A path that doesn't load fails.
     private func optionalConfig(vars: [String: String]) throws -> AppConfig? {
         guard
-            let rawPath = vars[ExtensionHandler.configVariable]
-                ?? environment[ExtensionHandler.configEnvironmentVariable],
+            let rawPath = PerAppConfig.Source.moq.selection(vars: vars, environment: environment)?.path,
             !rawPath.isEmpty
         else {
             return nil
