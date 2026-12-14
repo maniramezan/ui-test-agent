@@ -110,8 +110,13 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   is `assert_visible` with `contains_text` on the count the data gives (or `assert_value` with
   `expected`), not `assert_visible` on the count's id, which passes whatever it says. Ask of each
   check: would it fail if the app got this result wrong?
-- Every tap states its outcome (`expect_id`, `expect_contains_text`, `expect_absent: true` for
-  something that should close) or is followed by an assertion.
+- Every tap states its outcome (`expect_id` or `expect_contains_text`; for something that should
+  close, `expect_absent: true` together with the `expect_*` that names it) or is followed by an
+  assertion.
+- Wait for a field before typing into it after a launch or relaunch, or after a screen change no
+  earlier step has waited out: `wait_for` its id with `timeout_ms` 10000. `tap_element` and
+  `assert_visible` wait up to 5 s for their element, but `fill_field` without `timeout_ms` takes
+  one look, which can come before the screen is drawn.
 - Let a dialog, alert or sheet settle with `wait_for` and `idle: true` before tapping inside it.
   For a confirmation that gates a request, assert zero such requests while the alert is visible.
   Mark immediately before confirming, then check the count since that mark and the total count.
@@ -195,6 +200,7 @@ What a failure usually means:
 | A request check finds 0 | The action didn't reach the app, the endpoint key is wrong, or the server isn't capturing headers or query. |
 | Every request times out on Android | The app targets API 37 and is kept off local-network addresses. |
 | Passes alone, fails in parallel | Runs share data. Use a mock session or a backend session per run. |
+| `fill_field` fails with `selector_miss` though the capture shows the field | It looked once, before the screen was drawn. `wait_for` the field first. |
 
 ## 5. Generate the test and run it
 
