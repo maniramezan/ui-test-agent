@@ -57,7 +57,11 @@ way. A skill is installed without this repo, so it restates what a run needs and
     It compares the summaries for the reported flow and checks each numbered repeat outcome against its
     exit status and the total. A pass requires an answered dialog when the summary requests one.
     Without `--require-summaries`, missing summaries are allowed for standalone
-    consistency checks. The caller still verifies the native device results.
+    consistency checks. Use `--require-native` for caller runs. The validator's
+    `scripts/native_results.py` checks one generated class against the requested devices using
+    xcresulttool test nodes or raw Android instrumentation logs. Duplicate devices, reused log files
+    and incomplete passing evidence are refused. The caller supplies the serial for each Android log
+    and checks that artifacts came from the current build.
     A caller reloads or restarts its moqserver when `bundle_changes` isn't empty, since the generated test
     falls back to the config's port.
     An `amoo` item plus `versions` is a complete codegen report. Whoever forwards it makes
@@ -75,7 +79,27 @@ way. A skill is installed without this repo, so it restates what a run needs and
 
 ## The eval
 
-Each case, platform and backend runs as a headless session in a scratch copy of `examples/` with every flow
+List supported combinations with `python3 scripts/prepare-eval.py`. The list comes from the case
+files and includes additions beyond the original comparison set. Select one combination per
+invocation and use a fresh directory for each harness. Preparation starts no agent or device.
+
+```bash
+python3 scripts/prepare-eval.py --case filter --platform ios --backend moq \
+  --device <first> --device <second> --output <new-directory>
+```
+
+The script stages the input files in a fresh Git index so `git diff` shows changes to the bundle.
+Use only the prepared `app` as the working directory. Start the local servers separately.
+For Codex, install the plugin first and use an absolute path for the writing skill.
+
+```bash
+codex exec --ephemeral --json --output-schema "$skill/assets/report.schema.json" \
+  --output-last-message ../report.json "$(cat ../prompt.txt)" > ../events.jsonl
+```
+
+Use a harness environment with the device, build and loopback permissions the skill needs.
+Validate the report and evidence independently before scoring. Record unavailable cost as
+unknown. Each case, platform and backend runs as a headless session in a scratch copy of `examples/` with every flow
 and generated test removed, with the tools on `PATH`:
 `claude -p "<case fields>" --plugin-dir plugins/ui-test-agent --agent ui-test-agent:ui-test-agent
 --model <model> --permission-mode auto --max-budget-usd 10 --output-format stream-json --verbose`, with

@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -30,6 +31,9 @@ jobs:
       - name: Test the tools
         run: swift test --parallel
 
+      - name: Verify native result parsing
+        run: python3 -B Tests/test_native_results.py
+
       - name: Test the example server
         run: swift test --package-path examples/server --parallel
 
@@ -49,3 +53,21 @@ jobs:
           for skill in plugins/ui-test-agent/skills/*/; do
             "$RUNNER_TEMP/skills-ref/bin/agentskills" validate "$skill"
           done
+
+  integration:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build pinned tools and generate the example suite
+        run: |
+          bash scripts/build-tools.sh "$RUNNER_TEMP/tools"
+          export AMOO_EXTENSION_PATH="$PWD/.build/debug"
+          export PATH="$AMOO_EXTENSION_PATH:$RUNNER_TEMP/tools/amoo-ai/.build/debug:$RUNNER_TEMP/tools/moqserver/server/.build/debug:$PATH"
+          python3 scripts/check-mock-data.py
+          python3 scripts/generate-example.py "$RUNNER_TEMP/generated"
+          cd examples
+          uita coverage flows/*/*.moq.amoo.json --bundle mocks/example.moqproj

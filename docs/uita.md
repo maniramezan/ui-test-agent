@@ -188,14 +188,15 @@ lists the bundle's endpoint and variant pairs no flow selects or checks, with no
 selects it with `moq.select_variant` (by name or reference name, one-shot or not), or when it is the
 endpoint's default and a `moq.assert_request` expects at least one request while no untimed
 selection is in force for that endpoint; steps are walked in order, `reset_variant` clears a
-selection and `activate_scenario` all of them. The default is the declared one, else the first
+selection. After `activate_scenario`, every endpoint may be overridden until individually reset.
+An unresolved untimed selection also suppresses default credit for each possible target. The default is the declared one, else the first
 variant without a condition, as the server picks it. Variants the server serves on its own, by
 `request_match` or `call_count`, are listed apart and left out of the count unless selected,
 since coverage can't tell whether a run got them. Also lists endpoints no `moq.assert_request`
 names, selections the bundle doesn't have, steps with an endpoint or variant only known at run
 time, and `activate_scenario` steps, whose pairs aren't counted (`moq-author` can't list a
 scenario's variants yet). GraphQL operations of one endpoint count as one endpoint. The bundle is
-read with `moq-author endpoint list` and `endpoint get`; `${name}`s are filled from `vars`. Exits 0
+read with `moq-author endpoint list` and sequential `endpoint get` calls because concurrent readers can return `E_PROJECT_BUSY`; `${name}`s are filled from `vars`. Exits 0
 whatever the coverage.
 
 ## Not built: triage

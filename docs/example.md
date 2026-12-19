@@ -10,6 +10,22 @@ must do" 3, "Small screenshots", "Devices"). Change them in the same commit.
 
 How to start the servers, build the apps and run a flow is under "Commands" in [AGENTS.md](../AGENTS.md).
 
+To rebuild the entire suite without editing the checked-in tests, export the tools as in the
+[README](../README.md) and run from the repository root. The output directory must be new.
+The script copies tracked example inputs, excludes native tests and the backend, lints all
+flows and generates each test from a fresh plan. Start the servers from the original checkout.
+
+```bash
+scratch=$(mktemp -d)
+python3 scripts/generate-example.py "$scratch/example"
+(cd "$scratch/example/apps/android" && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
+(cd "$scratch/example/apps/ios" && xcodegen generate && xcodebuild build-for-testing \
+  -scheme ExampleApp -derivedDataPath "$scratch/derived" -destination 'generic/platform=iOS Simulator')
+```
+
+These builds establish compilation only. Run the generated tests on the requested devices
+and check the per-device results separately.
+
 - The backend keeps its data in memory, one seeded data set per `X-Test-Session` value plus a shared one for
   requests without the header. A real-backend flow gets its own session from `amoo-ext-auth` (`test-routes`
   provider) and the app joins it through `APP_TEST_SESSION`, so real-backend runs are as independent as mocked

@@ -70,7 +70,10 @@ the lint and repeat counts with the saved `uita lint --for-generation --json` an
 `uita repeat --json` output for the same flow. Use `--require-summaries` for caller runs.
 It requires the corresponding file for each non-null summary and checks repeat numbering,
 exit statuses and pass totals. A command that stops without JSON leaves its field null and
-needs an explanation in findings. It can't see device results: check those yourself.
+needs an explanation in findings. Use `--require-native` and the device arguments in step 6.
+The validator checks the generated class and compares native outcomes with the reported counts.
+Use a fresh result directory. Android serials come from the caller's command mapping and cannot
+be independently recovered from instrumentation stdout.
 
 ## Status
 

@@ -16,6 +16,10 @@ the app must do", 4). Change them in the same commit.
 moqserver has no record or pass-through (proxy) mode, by the user's decision, and this repo doesn't propose
 one. Recording belongs in the app, where it sees exactly what the app sends; moqserver stays "not a recorder".
 
+From the repository root, run `python3 scripts/check-mock-data.py` with both tools on PATH.
+It creates disposable bundles from a synthetic HAR and endpoint and variant upserts, validates
+each strictly, then checks the JSON served on loopback. Device capture is a separate check.
+
 ## Recording
 
 The loop runs without app-specific export code:

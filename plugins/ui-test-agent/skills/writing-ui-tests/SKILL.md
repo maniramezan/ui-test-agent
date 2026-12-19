@@ -294,10 +294,10 @@ TEST_RUNNER_MOQ_PORT=<port> xcodebuild test -scheme <Scheme> \
   -destination 'platform=iOS Simulator,id=<a>' -destination 'platform=iOS Simulator,id=<b>' \
   -parallel-testing-enabled YES -parallel-testing-worker-count 2 \
   -only-testing:<target>/<GeneratedClass> -resultBundlePath <output_dir>/<GeneratedClass>.xcresult
-xcrun xcresulttool get test-results tests --path <output_dir>/<GeneratedClass>.xcresult
+xcrun xcresulttool get test-results tests --path <output_dir>/<GeneratedClass>.xcresult > <output_dir>/tests.json
 
-adb -s <serial> shell am instrument -w -e class <test-class> -e MOQ_PORT <port> \
-  <test-package>/androidx.test.runner.AndroidJUnitRunner
+adb -s <serial> shell am instrument -w -r -e class <test-class> -e MOQ_PORT <port> \
+  <test-package>/androidx.test.runner.AndroidJUnitRunner > <output_dir>/<serial>.log
 ```
 
 A mocked test reads the moqserver port at run time and falls back to the config's port when it
@@ -305,7 +305,9 @@ gets none, so pass the port the last `uita repeat` used: `TEST_RUNNER_MOQ_PORT` 
 above, before the command, never as a build setting after it), `-e MOQ_PORT` to `am instrument`.
 
 Count a device only when its result names the test and shows it ran: in `xcresulttool`'s output,
-a `Device` node under the test case; from `am instrument`, the class and `OK (1 test)`. A build, an
+a `Device` node under the test case; from raw `am instrument`, a start code 1 and
+finish code 0 for the same class and method followed by instrumentation code -1. A finish code
+of -1 or -2 is a failure. A build, an
 empty selection, a skipped test or a zero exit status proves nothing. A requested device with no
 result is a finding, and the run is `blocked` unless a run failed.
 
@@ -330,8 +332,15 @@ blocker with its stderr and leave that count null. Check command exit codes sepa
 the extra dialog requirement when using `--expect-system-dialog`.
 
 ```bash
-python3 <this skill's folder>/scripts/validate_report.py <draft> --require-summaries --lint <lint-json> --repeat <repeat-json>
+python3 <this skill's folder>/scripts/validate_report.py <draft> --require-summaries --require-native \
+  --lint <lint-json> --repeat <repeat-json> --device <a> --device <b> --ios-results <output_dir>/tests.json
 ```
+
+Use each requested device ID once. On Android replace `--ios-results` and its value with
+`--android-result <a>=<output_dir>/<a>.log --android-result <b>=<output_dir>/<b>.log`.
+When no native test ran, omit device and result arguments. Keep both requirement flags.
+If evidence cannot be parsed, preserve it, investigate the discrepancy and report a blocker
+when execution cannot be established. A confirmed failure still takes precedence.
 
 Exit 0 means the report is consistent, including reports of a failure or blocker. Correct
 discrepancies from the evidence. Never change a measured result to pass validation. Return

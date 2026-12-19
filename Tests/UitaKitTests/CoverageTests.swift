@@ -75,6 +75,21 @@ struct CoverageTests {
         #expect(report.unchecked.isEmpty)
     }
 
+    @Test("A scenario or unresolved selection cannot prove default coverage until reset")
+    func uncertainDefaults() throws {
+        let check = #"{"tool":"moq.assert_request","arguments":{"endpoint":"GET /v1/me"}}"#
+        let reset = #"{"tool":"moq.reset_variant","arguments":{"endpoint":"GET /v1/me"}}"#
+        for selection in [
+            #"{"tool":"moq.activate_scenario","arguments":{"name":"empty"}}"#,
+            #"{"tool":"moq.select_variant","arguments":{"endpoint":"GET /v1/me","variant":"${later}"}}"#,
+        ] {
+            let unknown = try flow([selection, check].joined(separator: ","))
+            let cleared = try flow([selection, reset, check].joined(separator: ","))
+            #expect(CoverageReport(flows: [unknown], endpoints: Self.endpoints).covered.isEmpty)
+            #expect(CoverageReport(flows: [cleared], endpoints: Self.endpoints).covered == [pair("GET /v1/me", "ok")])
+        }
+    }
+
     @Test("A variant is selected by its reference name, and a selected conditional variant counts")
     func identifiers() throws {
         let selected = try flow(

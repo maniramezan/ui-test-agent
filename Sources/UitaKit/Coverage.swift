@@ -173,22 +173,26 @@ public struct CoverageReport: Codable, Sendable, Equatable {
                 let endpoint = flow.string("endpoint", of: step).map(FlowLinter.normalized)
                 switch step.localTool {
                 case "select_variant":
+                    if step.arguments?["times"] == nil {
+                        if let endpoint {
+                            overridden.insert(endpoint)
+                        } else {
+                            overridden = Set(byKey.keys)
+                        }
+                    }
                     guard let endpoint, let variant = flow.string("variant", of: step) else {
                         unresolved += 1
                         continue
                     }
                     let name = byKey[endpoint]?.variant(named: variant)?.name ?? variant
                     selected.insert(Pair(endpoint: endpoint, variant: name))
-                    if step.arguments?["times"] == nil {
-                        overridden.insert(endpoint)
-                    }
                 case "reset_variant":
                     if let endpoint {
                         overridden.remove(endpoint)
                     }
                 case "activate_scenario":
                     scenarios += 1
-                    overridden.removeAll()
+                    overridden = Set(byKey.keys)
                 case "assert_request":
                     guard let endpoint else {
                         if step.arguments?["endpoint"] != nil {

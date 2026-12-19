@@ -18,7 +18,17 @@ Firebase needs no emulator.
 
 ## Check the tools without a device
 
-Use macOS 15 or later with Swift 6.2 or later and Python 3. From this checkout, set
+Use macOS 15 or later with Swift 6.2 or later and Python 3. For a clean source setup,
+run the following from this checkout with a new destination directory. The script clones
+amoo and moqserver at pinned commits, builds their CLIs and this checkout, and lints
+the example. Run the two exports printed at the end in the shell that starts the agent.
+Keep the source directories in place.
+
+```bash
+bash scripts/build-tools.sh <new-directory>
+```
+
+For existing builds, set
 `AMOO_BIN` and `MOQ_BIN` to the absolute directories containing the source builds.
 Start the agent from a shell with the same exports so it finds the same executables.
 
@@ -69,9 +79,15 @@ report validator with Python 3, from the app's repo, where the flow paths in the
 output resolve. Supply each summary option for which the command produced JSON.
 
 ```bash
-python3 <ui-test-agent>/plugins/ui-test-agent/skills/writing-ui-tests/scripts/validate_report.py <report> --require-summaries \
-  --lint <lint-json> --repeat <repeat-json>
+python3 <ui-test-agent>/plugins/ui-test-agent/skills/writing-ui-tests/scripts/validate_report.py <report> --require-summaries --require-native \
+  --lint <lint-json> --repeat <repeat-json> --device <a> --device <b> --ios-results <tests-json>
 ```
+
+Use the JSON from `xcrun xcresulttool get test-results tests --path <bundle>`. On Android replace
+`--ios-results <tests-json>` with `--android-result <a>=<log-a> --android-result <b>=<log-b>`
+using separate `adb -s <serial> shell am instrument -w -r` logs. Supply all requested device IDs.
+Omit device and result arguments when no native test ran. The caller must associate logs with
+the right serial and build.
 
 With `--require-summaries`, each reported lint or repeat count needs its full JSON output.
 The validator reconciles individual repeat outcomes with exit statuses and totals.

@@ -119,7 +119,8 @@ for skill in plugins/ui-test-agent/skills/*/; do <venv>/bin/agentskills validate
 `.github/workflows/ci.yml` runs `swift test --parallel`, the example server's tests, `claude plugin
 validate --strict` (Claude Code pinned by npm version) and skills-ref's `agentskills validate` on each
 skill (pinned by hash) on `macos-26`, for every push and pull request to `main`; each push to `main` gets a
-run of its own.
+run of its own. Manual CI runs also build pinned tools, check synthetic HAR import and endpoint
+authoring against live servers, regenerate the example tests and run coverage without devices.
 
 The flows, generated tests and skills here need amoo `b440aab` or later (a build of amoo's `main` reports
 `0.6.0+87` or more). amoo 0.6.0, the current Homebrew release (`d0ecef0`), predates `call` steps (`64f59c7`; uita
@@ -176,8 +177,8 @@ In rough order.
 2. **Codex eval.** The first eval's 16 case, platform and backend pairs through `codex exec`, with a Haiku rerun on
    the same commit; the plan awaits the user's approval for device runs and quota.
 3. **`uita triage`.** Design constraints in [docs/uita.md](docs/uita.md); the class names need the user's yes.
-4. **Recording path.** No agent run has used it yet, and a bundle written from the app's code with
-   `moq-author endpoint upsert` is unexercised.
+4. **Recording path.** No agent run has used it yet. `scripts/check-mock-data.py` exercises synthetic HAR
+   import and endpoint upserts through a live loopback server.
 5. **Android on a physical device.** The auth extension turns the backend's loopback host into `10.0.2.2`,
    which assumes an emulator; a device needs `adb reverse` and a way to say so.
 6. **Pins.** moqserver's clients are pinned by commit (`examples/apps/ios/project.yml`,

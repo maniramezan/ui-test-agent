@@ -5,6 +5,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+import native_results
+
 
 def require(condition, message):
     if not condition:
@@ -152,6 +155,10 @@ def main():
     parser.add_argument("--repeat", type=Path)
     parser.add_argument("--require-summaries", action="store_true",
                         help="Require saved uita output for every reported count and verify individual repeat outcomes")
+    parser.add_argument("--require-native", action="store_true")
+    parser.add_argument("--device", action="append", default=[])
+    parser.add_argument("--ios-results", type=Path)
+    parser.add_argument("--android-result", action="append", default=[])
     args = parser.parse_args()
     try:
         schema = read(Path(__file__).resolve().parents[1] / "assets/report.schema.json")
@@ -159,9 +166,10 @@ def main():
         check_shape(report, schema, schema["$defs"])
         check_result(report)
         check_summaries(report, args.lint, args.repeat, args.require_summaries)
+        native_results.verify(report, args, read)
     except (OSError, ValueError, RecursionError) as error:
         sys.exit(str(error))
-    except (KeyError, TypeError, AttributeError):
+    except (IndexError, KeyError, TypeError, AttributeError):
         sys.exit("Invalid summary format")
 
 
