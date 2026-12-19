@@ -203,7 +203,8 @@ public struct FaultRunner: Sendable {
                 }
             }
             let checks = await run(jobs, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
-            results = faults.map { fault in FaultResult(fault: fault, checks: checks.filter { $0.fault == fault }) }
+            let grouped = Dictionary(grouping: checks, by: \.fault)
+            results = faults.map { FaultResult(fault: $0, checks: grouped[$0] ?? []) }
         }
         let summary = FaultSummary(
             flows: flows, faults: faults, baseline: baseline, results: results,

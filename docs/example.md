@@ -2,7 +2,7 @@
 
 `examples/` is the public end-to-end target: one API (`openapi.yaml`), a real local backend (`server/`), a mock
 bundle (`mocks/example.moqproj`), an id catalog (`ids.json`), flows (`flows/<platform>/`) and app implementations
-side by side under `apps/`. Each case exists as a pair: `<case>.real.amoo.json` runs against the backend with no
+side by side under `apps/`. Each case declares which backends it supports. `<case>.real.amoo.json` runs against the backend with no
 mocks, `<case>.moq.amoo.json` against a moqserver session with request checks.
 
 Restated in: the `writing-ui-tests` skill (steps 2, 4 and 5) and the `onboarding-an-app` skill ("What the app
@@ -38,7 +38,9 @@ How to start the servers, build the apps and run a flow is under "Commands" in [
   an app that targets 37 off local-network addresses, which include `10.0.2.2`, until a permission is granted,
   and every request then times out.
 - `apps/android/app/src/androidTest/kotlin/` holds the Compose tests amoo generated from `flows/android/`,
-  unedited (`amoo generate test --ui-toolkit compose`). Install both APKs and run them on each device in
+  unedited (`amoo generate test --ui-toolkit compose`). Generate directly under the staged
+  `src/androidTest/kotlin/` root to keep the default package. To select one test, pass its bare
+  class name, for example `-e class FilterMockedTest`. Rebuild after generation. Install both APKs and run them on each device in
   parallel; name the devices, since `connectedAndroidTest` would also use emulators that belong to someone else:
 
   ```bash

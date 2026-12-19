@@ -200,7 +200,7 @@ struct Uita: AsyncParsableCommand {
         @Argument(help: "The flow file (*.amoo.json).")
         var flow: String
 
-        @Option(name: .long, help: "How many times to run the flow.")
+        @Option(name: .long, help: "How many times to run the flow (1 to 10000, default 10).")
         var runs: Int?
 
         @Option(name: .long, help: "The failure rate to be able to see, between 0 and 1.")
@@ -229,10 +229,16 @@ struct Uita: AsyncParsableCommand {
         }
 
         private func repeatFlow(into span: inout Span) async throws {
+            if runs != nil && failureRate != nil {
+                throw ValidationError("Choose either --runs or --failure-rate")
+            }
             if let failureRate, !(failureRate > 0 && failureRate < 1) {
                 throw ValidationError("--failure-rate must be between 0 and 1")
             }
             let count = runs ?? failureRate.map(RunCount.needed(failureRate:)) ?? RunCount.minimum
+            if failureRate != nil && count > RunCount.maximum {
+                throw ValidationError("--failure-rate would require more than \(RunCount.maximum) runs")
+            }
             let summary: RepeatSummary
             do {
                 summary = try await RepeatRunner(amoo: amoo).run(
@@ -249,7 +255,7 @@ struct Uita: AsyncParsableCommand {
                 print(summary.text)
             }
             UitaSpans.repeated(summary, runtimes: runtimeId.count, into: &span)
-            let unmet = expectSystemDialog ? summary.noSystemDialogMessage : nil
+            let unmet = summary.expectSystemDialog == true ? summary.noSystemDialogMessage : nil
             if let unmet {
                 FileHandle.standardError.write(Data((unmet + "\n").utf8))
             }

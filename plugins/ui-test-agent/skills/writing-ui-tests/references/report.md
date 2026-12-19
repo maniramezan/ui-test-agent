@@ -67,7 +67,10 @@ where it doesn't apply.
 Never report a count you didn't read from a tool's output. The skill's `scripts/validate_report.py`,
 run from `app_repo`, checks the JSON against the schema and the status rules below, and compares
 the lint and repeat counts with the saved `uita lint --for-generation --json` and
-`uita repeat --json` output for the same flow. It can't see device results: check those yourself.
+`uita repeat --json` output for the same flow. Use `--require-summaries` for caller runs.
+It requires the corresponding file for each non-null summary and checks repeat numbering,
+exit statuses and pass totals. A command that stops without JSON leaves its field null and
+needs an explanation in findings. It can't see device results: check those yourself.
 
 ## Status
 
@@ -75,6 +78,7 @@ the lint and repeat counts with the saved `uita lint --for-generation --json` an
   or more), and the generated test passing on every requested device (two or more). Count only
   runs that happened: a skipped or unselected test doesn't count.
 - `blocked` when the run couldn't go on, with `blocked_by` saying why:
+  - a repeat with `expectSystemDialog: true` and all runs passing but no dialog answered;
   - a missing input field, or a tool missing at the preflight;
   - a lint error you couldn't fix, a warning included when the app's config makes warnings errors,
     whether before any device run or at generation;

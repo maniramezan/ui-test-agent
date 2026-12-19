@@ -53,7 +53,7 @@ public struct AuthCall: Sendable {
             }
             if verb == "emit" {
                 let request = try JSONDecoder().decode(AuthEmitRequest.self, from: input)
-                output = try encoder.encode(try emitter.handle(request))
+                output = try encoder.encode(emitter.handle(request))
             } else {
                 let request = try JSONDecoder().decode(AuthRequest.self, from: input)
                 protocolVersion = request.protocol

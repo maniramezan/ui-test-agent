@@ -145,7 +145,8 @@ struct PluginManifestTests {
     }
 
     private func validateReport(
-        _ report: [String: Any], lint: [String: Any]? = nil, repeatSummary: [String: Any]? = nil
+        _ report: [String: Any], lint: [String: Any]? = nil, repeatSummary: [String: Any]? = nil,
+        requireSummaries: Bool = false
     ) async throws -> Int32 {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -157,6 +158,7 @@ struct PluginManifestTests {
         }
         let script = Self.writingSkill.appending(path: "scripts/validate_report.py")
         var arguments = [script.path, try write(report, "report.json")]
+        if requireSummaries { arguments.append("--require-summaries") }
         if let lint { arguments += ["--lint", try write(lint, "lint.json")] }
         if let repeatSummary { arguments += ["--repeat", try write(repeatSummary, "repeat.json")] }
         return try await ProcessRunner().run("python3", arguments, output: nil).status
@@ -220,6 +222,35 @@ struct PluginManifestTests {
         #expect(try await validateReport(report, lint: [flow: [["severity": "warning"]]]) == 1)
         #expect(try await validateReport(report, repeatSummary: ["flow": flow, "runs": 14, "passed": 13]) == 1)
         #expect(try await validateReport(report, repeatSummary: ["flow": "other", "runs": 14, "passed": 14]) == 1)
+    }
+
+    @Test("Caller validation requires complete summaries and reconciles each repeat outcome")
+    func callerEvidence() async throws {
+        let report = try reportExample()
+        let flow = try #require(report["flow"] as? String)
+        let lint = [flow: [String]()]
+        var summary: [String: Any] = ["flow": flow, "runs": 14, "passed": 14]
+        #expect(try await validateReport(report, lint: lint, requireSummaries: true) == 1)
+        #expect(try await validateReport(report, repeatSummary: summary, requireSummaries: true) == 1)
+        func status() async throws -> Int32 {
+            try await validateReport(report, lint: lint, repeatSummary: summary, requireSummaries: true)
+        }
+        #expect(try await status() == 1)
+        var outcomes: [[String: Any]] = (1...14).map { ["run": $0, "passed": true, "exitStatus": 0] }
+        summary["outcomes"] = outcomes
+        #expect(try await status() == 0)
+        summary["expectSystemDialog"] = true
+        #expect(try await status() == 1)
+        outcomes[1]["dismissedDialog"] = 1
+        summary["outcomes"] = outcomes
+        #expect(try await status() == 0)
+        for change: [String: Any] in [
+            ["run": 2], ["run": true], ["exitStatus": 1], ["exitStatus": 1, "passed": false],
+        ] {
+            outcomes[0] = ["run": 1, "passed": true, "exitStatus": 0].merging(change) { _, new in new }
+            summary["outcomes"] = outcomes
+            #expect(try await status() == 1)
+        }
     }
 
     @Test("The report example in references/report.md is valid against assets/report.schema.json")

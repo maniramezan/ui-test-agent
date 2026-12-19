@@ -115,6 +115,7 @@ struct RepeatRunnerTests {
         #expect(RunCount.needed(failureRate: 0.1) == 29)
         #expect(RunCount.needed(failureRate: 0.5) == 10)
         #expect(RunCount.needed(failureRate: 0) == 10)
+        #expect(RunCount.needed(failureRate: 1e-30) > RunCount.maximum)
         #expect(abs(RunCount.ruledOutFailureRate(afterPasses: 14) - 0.193) < 0.001)
     }
 
@@ -184,6 +185,16 @@ struct RepeatRunnerTests {
             }
             #expect(await amoo.calls.isEmpty)
         }
+    }
+
+    @Test("Oversized runs stop before allocating jobs")
+    func oversizedRuns() async {
+        let amoo = StubAmoo()
+        await #expect(throws: UitaError.self) {
+            try await RepeatRunner(runner: amoo).run(
+                flow: "flow.amoo.json", runs: RunCount.maximum + 1, runtimes: [], outputDirectory: directory())
+        }
+        #expect(await amoo.calls.isEmpty)
     }
 
     @Test("Zero runs is refused")
@@ -317,6 +328,7 @@ struct RepeatRunnerTests {
             let summary = try await RepeatRunner(runner: StubAmoo()).run(
                 flow: flow, runs: 1, runtimes: [], outputDirectory: directory(), expectSystemDialog: true)
             #expect(summary.runs == 1)
+            #expect(summary.expectSystemDialog == true)
         }
         let disabled = try write(
             "off.amoo.json",

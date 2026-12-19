@@ -102,7 +102,25 @@ def same_file(first, second):
     return isinstance(first, str) and isinstance(second, str) and Path(first).resolve() == Path(second).resolve()
 
 
-def check_summaries(report, lint_path, repeat_path):
+def check_outcomes(summary):
+    outcomes = summary.get("outcomes")
+    require(isinstance(outcomes, list) and len(outcomes) == summary["runs"],
+            "Repeat needs one outcome per run")
+    passed = 0
+    for number, outcome in enumerate(outcomes, 1):
+        require(type(outcome["run"]) is int and outcome["run"] == number,
+                "Repeat outcomes must be numbered consecutively from 1")
+        require(type(outcome["exitStatus"]) is int and type(outcome["passed"]) is bool
+                and outcome["passed"] == (outcome["exitStatus"] == 0),
+                f"Run {number} disagrees with its exit status")
+        passed += outcome["passed"]
+    require(passed == summary["passed"], "Repeat pass count disagrees with outcomes")
+
+
+def check_summaries(report, lint_path, repeat_path, require_summaries):
+    if require_summaries:
+        require(report["lint"] is None or lint_path, "Missing --lint for reported lint counts")
+        require(report["repeat"] is None or repeat_path, "Missing --repeat for reported repeat counts")
     if lint_path:
         lint = read(lint_path)
         matches = [findings for flow, findings in lint.items() if same_file(flow, report["flow"])]
@@ -118,6 +136,13 @@ def check_summaries(report, lint_path, repeat_path):
         counts = {key: summary[key] for key in ("runs", "passed")}
         require(all(type(value) is int for value in counts.values()) and report["repeat"] == counts,
                 "Repeat counts disagree with uita")
+        if require_summaries or "outcomes" in summary:
+            check_outcomes(summary)
+        require(type(summary.get("expectSystemDialog", False)) is bool, "Invalid dialog expectation")
+        if summary.get("expectSystemDialog") and report["status"] == "passed":
+            require(any(type(item.get("dismissedDialog")) is int and item["dismissedDialog"] > 0
+                        for item in summary.get("outcomes", [])),
+                    "No run answered the required system dialog")
 
 
 def main():
@@ -125,13 +150,15 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--lint", type=Path)
     parser.add_argument("--repeat", type=Path)
+    parser.add_argument("--require-summaries", action="store_true",
+                        help="Require saved uita output for every reported count and verify individual repeat outcomes")
     args = parser.parse_args()
     try:
         schema = read(Path(__file__).resolve().parents[1] / "assets/report.schema.json")
         report = read(args.report)
         check_shape(report, schema, schema["$defs"])
         check_result(report)
-        check_summaries(report, args.lint, args.repeat)
+        check_summaries(report, args.lint, args.repeat, args.require_summaries)
     except (OSError, ValueError, RecursionError) as error:
         sys.exit(str(error))
     except (KeyError, TypeError, AttributeError):

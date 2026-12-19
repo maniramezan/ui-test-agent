@@ -41,7 +41,8 @@ way. A skill is installed without this repo, so it restates what a run needs and
   and report generation blocked, asking for amoo to be upgraded.
   Use `uita lint --for-generation` before generation. Check accessibility expectations against
   the platform's supported assertions and inspect the emitted checks. Count a device only when
-  its result names the generated test. Keep per-device evidence in the output directory.
+  its result names the generated test. Rebuild and install both Android APKs after generation.
+  Select the emitted class by its declared package, if any. Keep per-device evidence in the output directory.
   Generate into a fresh directory and replace only the matching generated test on success.
   A caller run never commits or pushes. Interactive sessions commit only on explicit request.
   - `references/report.md` is that report (schema 2): `versions` (amoo's commit from `amoo doctor --json`), the
@@ -52,8 +53,11 @@ way. A skill is installed without this repo, so it restates what a run needs and
     strict structured outputs take (every key required, `null` where it doesn't apply), so `codex exec
     --output-schema` can enforce it. The skill's `scripts/validate_report.py` also checks the
     verdict, counts, hand edits and evidence levels with Python 3's standard library. Give it
-    `--lint` and `--repeat` with the respective JSON outputs when those commands ran. It compares
-    the summaries for the reported flow. The caller still verifies the native device results.
+    `--require-summaries` and supply `--lint` and `--repeat` with the respective JSON outputs when available.
+    It compares the summaries for the reported flow and checks each numbered repeat outcome against its
+    exit status and the total. A pass requires an answered dialog when the summary requests one.
+    Without `--require-summaries`, missing summaries are allowed for standalone
+    consistency checks. The caller still verifies the native device results.
     A caller reloads or restarts its moqserver when `bundle_changes` isn't empty, since the generated test
     falls back to the config's port.
     An `amoo` item plus `versions` is a complete codegen report. Whoever forwards it makes

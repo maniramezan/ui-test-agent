@@ -16,6 +16,26 @@ its admin routes. moqserver is the app's mocked API: it only reads the token the
 by claim and to record who made each call. Neither talks to the other, and an app that doesn't sign in through
 Firebase needs no emulator.
 
+## Check the tools without a device
+
+Use macOS 15 or later with Swift 6.2 or later and Python 3. From this checkout, set
+`AMOO_BIN` and `MOQ_BIN` to the absolute directories containing the source builds.
+Start the agent from a shell with the same exports so it finds the same executables.
+
+```bash
+swift build
+export AMOO_EXTENSION_PATH="$PWD/.build/debug"
+export PATH="$AMOO_EXTENSION_PATH:${AMOO_BIN:?Set AMOO_BIN}:${MOQ_BIN:?Set MOQ_BIN}:$PATH"
+amoo --version
+uita --version
+amoo-ext-moq config check --config examples/moq.json
+(cd examples && uita lint flows/*/*.amoo.json --for-generation --bundle mocks/example.moqproj)
+```
+
+Expect amoo 0.6.1 or later, or a source build of main at least `0.6.0+87`, and no lint errors.
+This checks flow inputs and extension discovery. For the live servers and device runs,
+follow [the example](docs/example.md).
+
 ## Install the skills
 
 Three [Agent Skills](https://agentskills.io) hold the agent's behaviour: `writing-ui-tests`, `mocking-with-moqserver` and
@@ -46,14 +66,17 @@ To run one case unattended and get a JSON report back, hand `writing-ui-tests` t
 "Running a case for a caller" section lists them. The Claude Code subagent follows the same steps.
 Before accepting the result, check the named test's result on each device and run the skill's
 report validator with Python 3, from the app's repo, where the flow paths in the report and in uita's
-output resolve. Omit a summary option when that command never ran.
+output resolve. Supply each summary option for which the command produced JSON.
 
 ```bash
-python3 <ui-test-agent>/plugins/ui-test-agent/skills/writing-ui-tests/scripts/validate_report.py <report> \
+python3 <ui-test-agent>/plugins/ui-test-agent/skills/writing-ui-tests/scripts/validate_report.py <report> --require-summaries \
   --lint <lint-json> --repeat <repeat-json>
 ```
 
-The validator checks consistency, including whether the reported counts match the tool outputs.
+With `--require-summaries`, each reported lint or repeat count needs its full JSON output.
+The validator reconciles individual repeat outcomes with exit statuses and totals.
+It checks `--expect-system-dialog` when recorded in the summary. Check native device results
+and command exit codes separately, especially with older summaries.
 Exit 0 means the report is consistent. Read its `status` for the test verdict.
 
 ## Status

@@ -5,6 +5,7 @@ import SwiftCommons
 /// How many runs it takes to see a flake.
 public enum RunCount {
     public static let minimum = 10
+    public static let maximum = 10_000
 
     /// Runs needed to see, with 95% confidence, at least one failure of a flow that fails
     /// `failureRate` of the time: n ≥ ln(0.05) / ln(1 − p), and never fewer than ten.
@@ -12,7 +13,8 @@ public enum RunCount {
         guard failureRate > 0, failureRate < 1 else {
             return minimum
         }
-        return max(minimum, Int((log(0.05) / log(1 - failureRate)).rounded(.up)))
+        let count = (log(0.05) / log1p(-failureRate)).rounded(.up)
+        return max(minimum, Int(exactly: count) ?? Int.max)
     }
 
     /// The failure rate that `runs` straight passes rule out with 95% confidence.
@@ -68,6 +70,7 @@ public struct RepeatSummary: Codable, Sendable, Equatable {
     public var runs: Int
     public var passed: Int
     public var wallSeconds: Double
+    public var expectSystemDialog: Bool?
     /// Per-run flow time in milliseconds, from amoo's reports.
     public var fastestMs: Int?
     public var medianMs: Int?
@@ -205,8 +208,8 @@ public struct RepeatRunner: Sendable {
         flow: String, runs: Int, runtimes: [String], outputDirectory: URL, extraArguments: [String] = [],
         expectSystemDialog: Bool = false
     ) async throws -> RepeatSummary {
-        guard runs > 0 else {
-            throw UitaError.invalidOption(name: "runs", reason: "must be at least 1")
+        guard (1...RunCount.maximum).contains(runs) else {
+            throw UitaError.invalidOption(name: "runs", reason: "must be between 1 and \(RunCount.maximum)")
         }
         if expectSystemDialog,
             !(try await AmooFlowCheck(runner: runner, amoo: amoo)
@@ -234,7 +237,8 @@ public struct RepeatRunner: Sendable {
             Self.logger.error("amoo didn't start", error: error, context: "feature=repeat")
             throw error
         }
-        let summary = RepeatSummary(flow: flow, outcomes: outcomes, wallSeconds: Date().timeIntervalSince(started))
+        var summary = RepeatSummary(flow: flow, outcomes: outcomes, wallSeconds: Date().timeIntervalSince(started))
+        summary.expectSystemDialog = expectSystemDialog
         Self.logger.infoPublic("Repeated a flow runs=\(summary.runs) passed=\(summary.passed)")
         return summary
     }

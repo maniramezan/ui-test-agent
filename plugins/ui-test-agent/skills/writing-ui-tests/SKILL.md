@@ -172,6 +172,7 @@ Run every `amoo` and `uita` command from the app's repo, even for a scratch flow
 output directory: amoo finds `amoo.config.json`, and with it the screenshot scale, by walking up
 from the working directory. `env up` calls started together each get their own device and port.
 
+Use either `--runs` or `--failure-rate`. With neither, repeat runs 10 times. The maximum is 10,000.
 `--failure-rate 0.2` runs 14 times. Use 0.1 (29 runs) for a flow that will gate merges. Give each
 `--runtime-id` once (`repeat` and `faults` refuse a duplicate); several run in parallel. Save stdout
 under `output_dir` for the report. The summary groups failures by step, tool and failure kind.
@@ -187,6 +188,7 @@ evidence for people reading a run, not input for you.
 
 To measure a flow against a system dialog (the Save Password sheet on a simulator with AutoFill
 on), add `--expect-system-dialog`: the command fails unless amoo answered one in at least one run.
+If every run passed but none answered the required dialog, report `blocked` and keep the actual counts.
 The flow must set `"dismiss_system_dialogs": true`, or the command refuses it. The summary says
 in how many runs it was answered and in which a step failed with it in front. Don't use it on a
 simulator started with `--disable-password-autofill`: no sheet comes up, so it always fails.
@@ -255,9 +257,10 @@ the test target, replacing only the corresponding generated test. Preserve the p
 on failure. Never overwrite hand-written tests or discard local edits.
 
 amoo appends `Test` to the name: pass the case's name in UpperCamelCase, with `Mocked` for a mocked
-case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`). A Kotlin test takes its
-`package` from the folders below `androidTest/kotlin/`: write it into the app's package folder and
-run it as `-e class <package>.<GeneratedClass>` using the emitted class name.
+case (`--test-name SwipeDeleteMocked` writes `SwipeDeleteMockedTest`). Kotlin uses the test context's
+`kotlinPackage` or infers the package from folders below the source root. Preserve the target's
+layout. Read the emitted package and class to form `<test-class>`. With no package declaration,
+use the bare class name. The instrumentation APK's application ID is separate.
 Keep the generated file unedited. Change the flow and regenerate if necessary. Never commit or
 push in a caller run. In an interactive session, commit only when explicitly requested.
 `amoo generate test` refuses a step it can't compile, such as a coordinate `swipe` or `drag`
@@ -271,6 +274,17 @@ again. When `git check-ignore` shows the `.xcodeproj` is ignored, run the genera
 the project is tracked, or you can't tell, don't regenerate it: run the test as it is, and if it
 selects no test, the run is `blocked`, naming the file the project must add.
 
+On Android, rebuild the app and instrumentation APKs **after** moving the generated file.
+From the Android project, use the module and variant the app specifies. For a debug app module,
+build once, then install both fresh artifacts on each reserved emulator. Stop on a build or
+install failure. Running instrumentation against an earlier APK can pass an obsolete test.
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+adb -s <serial> install -r -t <app-apk>
+adb -s <serial> install -r -t <androidTest-apk>
+```
+
 Run the generated test on at least two devices at once, never one. On iOS one command takes every
 device, builds once and writes one result bundle; on Android, start one command per device. Keep
 the results under `output_dir`. On a real backend leave out the mock port.
@@ -282,7 +296,7 @@ TEST_RUNNER_MOQ_PORT=<port> xcodebuild test -scheme <Scheme> \
   -only-testing:<target>/<GeneratedClass> -resultBundlePath <output_dir>/<GeneratedClass>.xcresult
 xcrun xcresulttool get test-results tests --path <output_dir>/<GeneratedClass>.xcresult
 
-adb -s <serial> shell am instrument -w -e class <package>.<GeneratedClass> -e MOQ_PORT <port> \
+adb -s <serial> shell am instrument -w -e class <test-class> -e MOQ_PORT <port> \
   <test-package>/androidx.test.runner.AndroidJUnitRunner
 ```
 
@@ -310,11 +324,13 @@ generation fits the app.
 
 For a caller, save the draft under `output_dir` and check it from `app_repo`, where the flow
 paths in it and in uita's output resolve, against the last lint output (step 5's, or step 3's when
-the run stopped earlier) and step 4's repeat summary. Leave out an option only when that command
-never ran.
+the run stopped earlier) and step 4's repeat summary. Supply each summary option for which the command produced JSON. Keep `--require-summaries` even for a blocker. Save the full JSON including every
+repeat outcome. If a command stops before producing JSON, report the missing summary as a
+blocker with its stderr and leave that count null. Check command exit codes separately, including
+the extra dialog requirement when using `--expect-system-dialog`.
 
 ```bash
-python3 <this skill's folder>/scripts/validate_report.py <draft> --lint <lint-json> --repeat <repeat-json>
+python3 <this skill's folder>/scripts/validate_report.py <draft> --require-summaries --lint <lint-json> --repeat <repeat-json>
 ```
 
 Exit 0 means the report is consistent, including reports of a failure or blocker. Correct

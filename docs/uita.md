@@ -140,9 +140,11 @@ Add a rule when a mistake has cost a run; each one names what goes wrong, not a 
 
 ## repeat
 
-`uita repeat <flow> (--runs <n> | --failure-rate <p>) --output-dir <dir> [--runtime-id <id>]… [--amoo <command>]
+`uita repeat <flow> [--runs <n> | --failure-rate <p>] --output-dir <dir> [--runtime-id <id>]… [--amoo <command>]
 [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with `amoo flow`, one
 worker per runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in `amoo.log`.
+With neither count option, repeat defaults to 10 runs. Supplying both is a usage error.
+Explicit and calculated counts above 10,000 are refused before allocating jobs.
 Both `repeat` and `faults` reject duplicate runtime IDs before scheduling any run. `amoo flow`
 takes `--runtime-id` only as proof of ownership, so uita looks each id up in `amoo env list --json` and passes
 its `--device` and `--port` too; an id that isn't listed as running fails before any run. `--failure-rate`
@@ -157,7 +159,8 @@ both; a run with no readable report is in neither. uita reads only that the fiel
 value: a dialog's title and buttons stay in `report.json`, and neither count goes into telemetry. Exits 1
 unless every run passed. With `--expect-system-dialog` it also exits 1 unless amoo answered a system dialog in
 at least one run, since passes that never met the dialog say nothing about it, and says so on stderr. With the
-flag, a flow that never sets `dismiss_system_dialogs` is refused before any run. An invalid option exits 64.
+flag, JSON includes `expectSystemDialog: true` even when all runs passed but none answered a dialog.
+With the flag, a flow that never sets `dismiss_system_dialogs` is refused before any run. An invalid option exits 64.
 
 ## faults
 
