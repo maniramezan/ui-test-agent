@@ -210,6 +210,7 @@ passed. A failed run says where and why in `failure`; start from its `reason`:
   also ends amoo and prints no summary), can skip the extensions' `flow_end`: an account an `auth.*` step
   disabled or deleted stays that way, and a session on the backend's test routes stays open. Put such an
   account back before the next run.
+- `cleanup`: reserved, not reported yet.
 - none: uita doesn't know the cause; read the step's message.
 
 The summary groups failures by step, tool, kind and reason. Open one failing run's `report.json`

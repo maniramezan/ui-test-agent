@@ -44,6 +44,7 @@ Restated in: README.md ("Telemetry"). Change it in the same commit.
   `FailureReason`; left out when the failure has none) and `uita.count`.
 - When amoo or an extension adds a tool or failure kind, add it to `Token`'s lists; until then it is `_OTHER`.
 - A run through amoo leaves one span per extension call (`step` carries `uita.step.tool`) and one for the
-  uita command; `uita lint` also leaves one `describe` span per extension each flow uses, since `amoo flow
-  check` describes them.
+  uita command. `describe` spans come from `amoo flow check`, one per extension the flow uses (`uita lint`
+  for every flow; `coverage`, `faults` and `repeat --expect-system-dialog` for a flow with a `call` step),
+  and from `uita doctor`, one per extension it finds.
 - A uita command ended by a signal leaves no span of its own.
