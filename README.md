@@ -111,7 +111,7 @@ Exit 0 means the report is consistent. Read its `status` for the test verdict.
 Working on a public example, not yet released: a release workflow exists, but nothing has been tagged. What exists:
 
 - `amoo-ext-moq`: lets `amoo flow` open an isolated moqserver session per run and drive it with `moq.*` steps (variants, marks, checks on what the app sent: headers, query, token claims).
-- `amoo-ext-auth`: `auth.*` steps that disable, delete or revoke accounts and put them back at flow end, on a Firebase Auth emulator or through the app backend's own test routes. With test routes it can also give each run its own data set on the backend, so real-backend runs go in parallel.
+- `amoo-ext-auth`: `auth.*` steps that disable, delete or revoke accounts and put them back at flow end, on a Firebase Auth emulator or through the app backend's own test routes. It can also give each run a user pool of its own, a tenant on the emulator or a data set on the backend, so real-backend runs go in parallel.
 - Both write the matching test code when amoo generates an XCUITest or a Compose/Espresso test from a flow.
 - `uita`: checks flows without a device (`uita lint`, with `--for-generation` to check launch order before code generation), runs one many times across devices, grouping the failures (`uita repeat`), runs flows against an app launched with each of its planted faults to show which ones no flow catches (`uita faults`), lists the mock variants no flow selects or checks (`uita coverage`), and checks that the tools and servers a run needs are there and new enough (`uita doctor`).
 - The plugin: three skills any Agent Skills harness can load, packaged for Claude Code (with a subagent) and Codex.

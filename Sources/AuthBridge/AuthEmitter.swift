@@ -11,7 +11,9 @@ public typealias AuthEmitRequest = EmitRequest
 /// template for it.
 ///
 /// It writes Swift for XCUITest and Kotlin for Espresso and Compose. The `firebase-emulator`
-/// provider writes nothing for setup and teardown and answers `ok: false` for an untemplated step.
+/// provider writes setup only with `tenantPerRun`, a tenant id per test and the launch keys that
+/// carry it, and answers `ok: false` for an untemplated step. A step that selects its account by
+/// `uid` or `kind` has no generated form with either provider.
 public struct AuthEmitter: Sendable {
     public static let supportedFrameworks: Set<String> = ["xcuitest", "espresso", "compose"]
 
@@ -55,14 +57,28 @@ public struct AuthEmitter: Sendable {
             if let sent = request.step {
                 (request.step, expressions) = try EmitExpressions.preparing(sent)
             }
+            if request.phase == "step", let step = request.step, AuthHandler.steps.contains(step.tool) {
+                let selector = try AuthArgumentCheck.selector(of: step.tool, in: step.arguments ?? [:])
+                guard selector.argument == .email else {
+                    return .unsupported(
+                        "amoo-ext-auth can't write auth.\(step.tool) by \(selector.argument.rawValue) in a generated test: routes and auth.generatedTests templates only take an email")
+                }
+            }
             if request.phase == "step", let step = request.step,
                 let template = config.generatedTests?[platform]?[step.tool]
             {
                 return expressions.placing(in: try Self.templated(step, template: template, kotlin: kotlin))
             }
             guard config.provider == .testRoutes else {
-                // The emulator provider opens nothing per run, so a test needs no setup or
-                // teardown from it; only its steps have no generated form.
+                // The emulator makes a tenant when the app first names it, so a test of its own
+                // tenant only needs an id. Without one the provider opens nothing per run.
+                if request.phase == "setup", config.hasRunPool {
+                    Self.logger.infoPublic("Handled \(context) with a tenant per test")
+                    return kotlin ? kotlinSetup(config, callback: !request.placesKotlinLaunchEnvironment) : setup(config)
+                }
+                if request.phase == "teardown", config.hasRunPool, kotlin {
+                    return kotlinTeardown(config, callback: !request.placesKotlinLaunchEnvironment)
+                }
                 if request.phase == "setup" || request.phase == "teardown" {
                     Self.logger.infoPublic("Handled \(context) with no code for \(config.provider.rawValue)")
                     return EmitReply()
@@ -118,7 +134,7 @@ public struct AuthEmitter: Sendable {
     /// One fresh session id per test, and the launch keys that make the app join it.
     private func setup(_ config: AuthConfig) -> EmitReply {
         var values = ["baseURL": Self.escaped(config.launchBaseURL(platform: "ios"))]
-        if config.sessionHeader != nil {
+        if config.hasRunPool {
             values["sessionId"] = "\\(authSession)"
         }
         let lines = (config.launchEnvironment ?? [:]).sorted(by: { $0.key < $1.key }).map { key, template in
@@ -138,7 +154,7 @@ public struct AuthEmitter: Sendable {
     /// The app's own helper call for a step, from the config's template: each placeholder becomes
     /// the step's argument as a string literal of the test's language.
     static func templated(_ step: EmitRequest.Step, template: String, kotlin: Bool) throws -> EmitReply {
-        let email = try AuthArgumentCheck.email(of: step.tool, in: step.arguments ?? [:])
+        let email = try email(of: step)
         let line = AuthConfig.render(
             template, open: "{{", close: "}}", values: ["email": kotlin ? kotlinLiteral(email) : literal(email)])
         guard !kotlin else {
@@ -156,8 +172,17 @@ public struct AuthEmitter: Sendable {
         return EmitReply(lines: [line], requires: requires.isEmpty ? nil : requires)
     }
 
+    /// The email of a step `answer` let through, the only selector with a generated form.
+    private static func email(of step: EmitRequest.Step) throws -> String {
+        let selector = try AuthArgumentCheck.selector(of: step.tool, in: step.arguments ?? [:])
+        guard case .email(let email) = selector else {
+            throw ArgumentError(name: selector.argument.rawValue, reason: "has no form in a generated test")
+        }
+        return email
+    }
+
     private func step(_ step: EmitRequest.Step, config: AuthConfig, kotlin: Bool) throws -> EmitReply {
-        let email = try AuthArgumentCheck.email(of: step.tool, in: step.arguments ?? [:])
+        let email = try Self.email(of: step)
         guard AuthHandler.steps.contains(step.tool) else {
             throw ArgumentError(name: "tool", reason: "auth.\(step.tool) is not a step of this build")
         }
@@ -182,6 +207,11 @@ public struct AuthEmitter: Sendable {
         }
     }
 
+    /// What `authSession` names, in the comment above it.
+    private static func pool(_ config: AuthConfig) -> String {
+        config.provider == .firebaseEmulator ? "tenant on the auth emulator" : "data set on the backend"
+    }
+
     // MARK: Kotlin
 
     /// One fresh session id per test, and the launch keys that make the app join it. amoo's
@@ -191,14 +221,14 @@ public struct AuthEmitter: Sendable {
     /// intent; without, they go back as `launch_environment`, read from a member.
     private func kotlinSetup(_ config: AuthConfig, callback: Bool) -> EmitReply {
         var values = ["baseURL": Self.kotlinEscaped(config.launchBaseURL(platform: "android"))]
-        if config.sessionHeader != nil {
+        if config.hasRunPool {
             values["sessionId"] = "$authSession"
         }
         let extras = (config.launchEnvironment ?? [:]).sorted(by: { $0.key < $1.key }).map { key, template in
             let value = AuthConfig.render(Self.kotlinEscaped(template), open: "{{", close: "}}", values: values)
             return "authLaunchExtras[\(Self.kotlinLiteral(key))] = \"\(value)\""
         }
-        var imports = ["java.net.HttpURLConnection", "java.net.URL"]
+        var imports = config.provider == .testRoutes ? ["java.net.HttpURLConnection", "java.net.URL"] : []
         var lines: [String] = []
         if !extras.isEmpty, !callback {
             lines = extras
@@ -210,7 +240,7 @@ public struct AuthEmitter: Sendable {
             ]
             lines = extras + ["ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(authLaunchCallback)"]
         }
-        if config.sessionHeader != nil {
+        if config.hasRunPool {
             imports.append("java.util.UUID")
         }
         var reply = EmitReply(
@@ -245,12 +275,14 @@ public struct AuthEmitter: Sendable {
         let base = Self.kotlinEscaped(config.launchBaseURL(platform: "android"))
         var members: [String] = []
         var header = ""
-        if let sessionHeader = config.sessionHeader {
+        if config.hasRunPool {
             members.append(
                 """
-                /** This test's own data set on the backend, so tests running at the same time don't see each other's changes. */
+                /** This test's own \(Self.pool(config)), so tests running at the same time don't see each other's changes. */
                 private val authSession = UUID.randomUUID().toString()
                 """)
+        }
+        if let sessionHeader = config.sessionHeader {
             header = "\n    connection.setRequestProperty(\(Self.kotlinLiteral(sessionHeader)), authSession)"
         }
         if launchKeys {
@@ -269,6 +301,9 @@ public struct AuthEmitter: Sendable {
                     }
                 }
                 """)
+        }
+        guard config.provider == .testRoutes else {
+            return members
         }
         members.append(
             """
@@ -309,14 +344,19 @@ public struct AuthEmitter: Sendable {
         let base = Self.escaped(baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL)
         var members: [String] = []
         var header = ""
-        if let sessionHeader = config.sessionHeader {
+        if config.hasRunPool {
             members.append(
                 """
-                /// This test's own data set on the backend, so tests running at the same time
+                /// This test's own \(Self.pool(config)), so tests running at the same time
                 /// don't see each other's changes.
                 private let authSession = UUID().uuidString.lowercased()
                 """)
+        }
+        if let sessionHeader = config.sessionHeader {
             header = "\n    request.setValue(authSession, forHTTPHeaderField: \(Self.literal(sessionHeader)))"
+        }
+        guard config.provider == .testRoutes else {
+            return members
         }
         members.append(
             """

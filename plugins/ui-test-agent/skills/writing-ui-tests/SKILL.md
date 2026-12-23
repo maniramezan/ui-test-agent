@@ -97,15 +97,20 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   Mocked: set `moq_config` in `vars`, and `moq_port` on the command line (`--var moq_port=<port>`).
   A flow's top level takes only amoo's own keys (`platform`, `vars`, `extensions`, `steps`,
   `terminate_app_at_end`, `dismiss_system_dialogs`, …); amoo refuses any other key.
-- An `auth.*` step (disable, enable, delete, revoke) acts only on an account no other run uses: on
-  the emulator, `${<name>_email}` of a `runAccounts` entry in the auth config, signed in with
-  `${<name>_password}`; on a backend, one whose config has a `sessionHeader`. `uita lint` refuses
-  anything else (`shared-account-changed`): `uita repeat` runs copies of the flow at once. Declare
-  the variables empty in `vars` (`"deleted_email": ""`, `"deleted_password": ""`); the run fills them.
-  For its generated test, map those variables in the app's amoo test context (`varExpressions`) to
-  the harness code that creates the test's own account, and give each `auth.*` step an
-  `auth.generatedTests` template in the per-app config (`{{email}}` takes the code); without both,
-  `amoo generate` refuses the flow. Never put a fixture value there instead.
+- An `auth.*` step (disable, enable, delete, revoke) takes exactly one of `email`, `uid` (the provider's
+  id) or `kind: "anonymous"` (all of them in the run's own user pool; none there fails the step, so wait
+  until the app has signed in). It acts only on an account no other run uses:
+  - on the emulator, any account when the auth config has `tenantPerRun`, which `uid` and `kind` need;
+    without it, `${<name>_email}` of a `runAccounts` entry, signed in with `${<name>_password}`;
+  - on a backend, by `email` only, when the config has a `sessionHeader`.
+
+  `uita lint` refuses anything else (`shared-account-changed`): `uita repeat` runs copies of the flow at
+  once. Declare the `runAccounts` variables empty in `vars` (`"deleted_email": ""`,
+  `"deleted_password": ""`); the run fills them. For its generated test, map those variables in the app's
+  amoo test context (`varExpressions`) to the harness code that creates the test's own account, and give
+  each `auth.*` step an `auth.generatedTests` template in the per-app config (`{{email}}` takes the code);
+  without both, `amoo generate` refuses the flow. Never put a fixture value there instead. A step by `uid`
+  or `kind` has no generated form, so `amoo generate` always refuses its flow.
 - Sign-in: a test account that exists only in a backend on this machine or in the mock bundle (seed
   data, fixtures) goes in `vars` (`email`, `password`) and is typed with `fill_field`, so the flow and
   its generated test run unattended. An account on any shared or real system never goes in a flow:
@@ -202,8 +207,9 @@ passed. A failed run says where and why in `failure`; start from its `reason`:
   report (`kind` `report_missing` or `report_unreadable`; read the run's `amoo.log`). On a `moq.assert_*`
   step, moqserver runs without the capture flag the check needs (`capture_off`) or couldn't check every
   request (`request_check_undecided`, such as a body cut at the capture limit): the message says which.
-- `unsupported_capability`: the moqserver is too old for the step, or the config's `auth.routes` lacks the
-  step's route (`kind` `missing_capability`). The message names what is missing.
+- `unsupported_capability`: the moqserver is too old for the step, the config's `auth.routes` lacks the
+  step's route, or a `test-routes` step selects by `uid` or `kind` (`kind`
+  `missing_capability`). The message names what is missing.
 - `timeout`: uita stopped the run at `--run-timeout` (seconds per run, default 600, `0` for none; exit
   status 124). Read the end of the run's `amoo.log` for where it hung. Raise the limit only for a flow
   that needs longer when it passes. A run stopped so, or by interrupting uita (Ctrl-C or SIGTERM, which

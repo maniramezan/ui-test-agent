@@ -67,10 +67,10 @@
         },
         "launchEnvironment" : {
           "additionalProperties" : {
-            "description" : "A launch value; may use {{sessionId}} and {{baseURL}}.",
+            "description" : "A launch value; may use {{sessionId}} and, with test-routes, {{baseURL}}.",
             "type" : "string"
           },
-          "description" : "test-routes: launch keys for the app.",
+          "description" : "test-routes, or firebase-emulator with tenantPerRun (where {{sessionId}} is the run's tenant): launch keys for the app.",
           "type" : "object"
         },
         "projectId" : {
@@ -148,6 +148,10 @@
         "sessionHeader" : {
           "description" : "test-routes: the header that names a run's own data set on the backend.",
           "type" : "string"
+        },
+        "tenantPerRun" : {
+          "description" : "firebase-emulator: give each run a tenant of its own, with accounts and runAccounts in it; the app joins it through launchEnvironment's {{sessionId}}.",
+          "type" : "boolean"
         }
       },
       "required" : [

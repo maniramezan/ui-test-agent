@@ -17,11 +17,14 @@ public enum StepCatalog {
     ]
 
     public static let auth: [String: Set<String>] = [
-        "disable_user": ["email"],
-        "enable_user": ["email"],
-        "delete_user": ["email"],
-        "revoke_tokens": ["email"],
+        "disable_user": accountSelectors,
+        "enable_user": accountSelectors,
+        "delete_user": accountSelectors,
+        "revoke_tokens": accountSelectors,
     ]
+
+    /// A step takes exactly one of these.
+    private static let accountSelectors: Set<String> = ["email", "uid", "kind"]
 
     /// The arguments of `prefix.step`; nil when this repo doesn't offer that step.
     public static func arguments(of step: String, in prefix: String) -> Set<String>? {

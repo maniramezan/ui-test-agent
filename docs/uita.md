@@ -51,15 +51,15 @@ whether amoo can compile each step, `amoo generate test` decides.
   entry starts that extension.
 - `config-missing` reports an empty or missing config path. Lint, including account and launch checks,
   uses the same [config precedence](app-config.md) as the active extensions.
-- `shared-account-changed`: an `auth.*` step changes an account other runs can use: on the emulator, any
-  `email` but a `runAccounts` entry's `${<name>_email}`; on a backend, any step when the auth section has
-  no `sessionHeader`. Parallel runs of such a flow collide.
+- `shared-account-changed`: an `auth.*` step changes an account other runs can use: on the emulator without
+  `tenantPerRun`, any `uid` or `kind`, and any `email` but a `runAccounts` entry's `${<name>_email}`; on a
+  backend, any step when the auth section has no `sessionHeader`. Parallel runs of such a flow collide.
 - `config-invalid`: the config has an unknown key, or a problem either extension would refuse at start.
   Both sections are checked, whichever extensions the flow uses; a file both variables name is checked
   once.
 - `launch-key-conflict`: a `device_launch_app` or `start_session` environment, with its `${name}`s
   filled, sets a key that an extension the flow starts also sets (the moq config's
-  `platforms.<platform>.launchEnvironment`, a `test-routes` auth section's `launchEnvironment`). The
+  `platforms.<platform>.launchEnvironment`, the auth section's `launchEnvironment`). The
   flow's value wins, at run time and in a generated test: an error when the extension's value is made
   per run (`{{sessionId}}`, `{{baseURL}}`), since the app would launch without the run's session or
   port, else a warning. Also an error when a flow starts both extensions and both set a key: one value
@@ -112,7 +112,8 @@ whether amoo can compile each step, `amoo generate test` decides.
   `ExtensionKit`; a step that passes its catalog entry to `StepArguments` trips an assertion in
   tests when it reads an argument the catalog doesn't list.
 - `invalid-argument`: a `moq.*` or `auth.*` argument has a value its extension would refuse (a
-  `headers` object where an array goes, `times: 0` on `select_variant`, an empty `email`). Each
+  `headers` object where an array goes, `times: 0` on `select_variant`, an empty `email`, two account
+  selectors in one `auth.*` step). Each
   step is parsed by the extension's own code (`MoqArgumentCheck`, `AuthArgumentCheck`): a moq step
   runs against a stand-in server that refuses every call, so whatever parsing finds before the
   first call is what a run would find on a server with the step's capabilities. Only the first

@@ -3,12 +3,12 @@ import ExtensionKit
 /// Reads an `auth.*` step's arguments, for a run, for `emit` and for `uita lint`, so the three
 /// agree on what a step may pass.
 public enum AuthArgumentCheck {
-    /// The account the step acts on.
-    static func email(of tool: String, in arguments: [String: JSONValue]) throws -> String {
+    /// The account, or accounts, the step acts on.
+    static func selector(of tool: String, in arguments: [String: JSONValue]) throws -> AccountSelector {
         var parsed = StepArguments(arguments, accepted: StepCatalog.auth[tool])
-        let email = try parsed.string("email")
+        let selector = try AccountSelector(from: &parsed)
         try parsed.finish()
-        return email
+        return selector
     }
 
     /// The argument a run of `auth.<tool>` would refuse and why, or nil when its arguments parse
@@ -18,7 +18,7 @@ public enum AuthArgumentCheck {
             return nil
         }
         do {
-            _ = try email(of: tool, in: arguments)
+            _ = try selector(of: tool, in: arguments)
             return nil
         } catch let error as ArgumentError {
             return error

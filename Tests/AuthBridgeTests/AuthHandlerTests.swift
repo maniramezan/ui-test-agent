@@ -16,6 +16,8 @@ actor StubTransport: HTTPTransport {
     private(set) var sent: [Sent] = []
     /// The header fields of each request, in the order of `sent`.
     private(set) var sentHeaders: [[String: String]] = []
+    /// The query of each request, in the order of `sent`.
+    private(set) var sentQueries: [String?] = []
 
     init(_ replies: [String: [(Int, String)]]) {
         self.replies = replies
@@ -24,6 +26,7 @@ actor StubTransport: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let method = request.httpMethod ?? "GET"
         let url = try #require(request.url)
+        sentQueries.append(url.query(percentEncoded: false))
         let key = "\(method) \(url.path(percentEncoded: false))"
         let body = request.httpBody.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
         sent.append(Sent(method: method, path: url.path(percentEncoded: false), body: body))
@@ -209,11 +212,11 @@ struct AuthHandlerTests {
     @Test("A step fails on an unknown email or an unknown argument")
     func stepFailures() async throws {
         let missing = try await handler(StubTransport([Self.lookup: [(200, Self.none)]])).handle(stepRequest("disable_user"))
-        #expect(missing.message == AuthError.noAccount(email: "user@example.com").errorDescription)
+        #expect(missing.message == AuthError.noAccount(.email("user@example.com")).errorDescription)
         #expect(missing.result == ExtensionFailureKind.usageError.result)
         let extra = try await handler(StubTransport([:])).handle(
-            stepRequest("disable_user", arguments: #"{"email":"user@example.com","uid":"u-1"}"#))
-        #expect(extra.message == ArgumentError(name: "uid", reason: "not an argument of this step").errorDescription)
+            stepRequest("disable_user", arguments: #"{"email":"user@example.com","id":"u-1"}"#))
+        #expect(extra.message == ArgumentError(name: "id", reason: "not an argument of this step").errorDescription)
         #expect(extra.result == ExtensionFailureKind.usageError.result)
         let malformed = try await handler(StubTransport([Self.lookup: [(200, "[]")]])).handle(stepRequest("disable_user"))
         #expect(malformed.result == ExtensionFailureKind.toolError.result)

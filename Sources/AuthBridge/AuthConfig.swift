@@ -106,7 +106,8 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     /// run gets a fresh id, sent on every route call and given to the app through
     /// `launchEnvironment`.
     public var sessionHeader: String?
-    /// `test-routes`: launch keys for the app; values may use `{{sessionId}}` and `{{baseURL}}`.
+    /// Launch keys for the app. With `test-routes`, values may use `{{sessionId}}` and
+    /// `{{baseURL}}`; with `firebase-emulator` and `tenantPerRun`, `{{sessionId}}`, the run's tenant.
     public var launchEnvironment: [String: String]?
     /// `test-routes`: a route per step name (`disable_user`, …), plus `release`, called at flow
     /// end to drop the run's data set.
@@ -119,6 +120,10 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     public var accounts: [DeclaredAccount]?
     /// `firebase-emulator`: accounts each run creates for itself.
     public var runAccounts: [RunAccount]?
+    /// `firebase-emulator`: gives each run a tenant of its own, so no run sees another's accounts.
+    /// `accounts` and `runAccounts` are created in it, and the app joins it through
+    /// `launchEnvironment`.
+    public var tenantPerRun: Bool?
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case provider
@@ -131,6 +136,15 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         case generatedTests
         case accounts
         case runAccounts
+        case tenantPerRun
+    }
+
+    /// Whether each run gets a user pool of its own, so its steps can't reach another run's accounts.
+    public var hasRunPool: Bool {
+        switch provider {
+        case .firebaseEmulator: tenantPerRun == true
+        case .testRoutes: sessionHeader != nil
+        }
     }
 
     /// Where per-run accounts get their addresses: `.test` is reserved, so none can be real.
@@ -150,7 +164,8 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         routes: [String: Route]? = nil,
         generatedTests: [String: [String: String]]? = nil,
         accounts: [DeclaredAccount]? = nil,
-        runAccounts: [RunAccount]? = nil
+        runAccounts: [RunAccount]? = nil,
+        tenantPerRun: Bool? = nil
     ) {
         self.provider = provider
         self.host = host
@@ -162,6 +177,7 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         self.generatedTests = generatedTests
         self.accounts = accounts
         self.runAccounts = runAccounts
+        self.tenantPerRun = tenantPerRun
     }
 
     private struct File: Decodable {
@@ -201,14 +217,43 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         let providerProblem: String?
         switch provider {
         case .firebaseEmulator:
-            providerProblem =
-                (projectId ?? "").isEmpty
-                ? "auth.projectId is empty"
-                : host.flatMap { $0.isEmpty ? nil : ServerAddress.hostAndPortProblem($0) }.map { "auth.host \($0)" }
+            providerProblem = emulatorProblem
         case .testRoutes:
             providerProblem = testRoutesProblem
         }
         return providerProblem ?? generatedTestsProblem ?? accountsProblem ?? runAccountsProblem
+    }
+
+    private var emulatorProblem: String? {
+        guard !(projectId ?? "").isEmpty else {
+            return "auth.projectId is empty"
+        }
+        if let host, !host.isEmpty, let problem = ServerAddress.hostAndPortProblem(host) {
+            return "auth.host \(problem)"
+        }
+        guard tenantPerRun == true else {
+            return launchEnvironment?.isEmpty == false
+                ? "auth.launchEnvironment on the firebase-emulator provider needs auth.tenantPerRun" : nil
+        }
+        return launchEnvironmentProblem(placeholders: ["sessionId"])
+            ?? (launchesWithSession
+                ? nil : "auth.launchEnvironment has no {{sessionId}}, so the app would never join the run's tenant")
+    }
+
+    /// Whether a launch key carries the run's id to the app.
+    private var launchesWithSession: Bool {
+        (launchEnvironment ?? [:]).values.contains {
+            Self.placeholders(in: $0, open: "{{", close: "}}").contains("sessionId")
+        }
+    }
+
+    private func launchEnvironmentProblem(placeholders: Set<String>) -> String? {
+        for (key, value) in (launchEnvironment ?? [:]).sorted(by: { $0.key < $1.key }) {
+            for placeholder in Self.placeholders(in: value, open: "{{", close: "}}") where !placeholders.contains(placeholder) {
+                return "auth.launchEnvironment.\(key) uses unknown placeholder {{\(placeholder)}}"
+            }
+        }
+        return nil
     }
 
     /// The arguments each step's template must use: all of them, so a template can't act on
@@ -342,24 +387,21 @@ public struct AuthConfig: Codable, Sendable, Equatable {
                 return "auth.routes.\(name).path uses unknown placeholder {\(placeholder)}"
             }
         }
-        let usesSession = (launchEnvironment ?? [:]).values.contains {
-            Self.placeholders(in: $0, open: "{{", close: "}}").contains("sessionId")
+        if let problem = launchEnvironmentProblem(placeholders: ["sessionId", "baseURL"]) {
+            return problem
         }
-        for (key, value) in (launchEnvironment ?? [:]).sorted(by: { $0.key < $1.key }) {
-            for placeholder in Self.placeholders(in: value, open: "{{", close: "}}")
-            where !["sessionId", "baseURL"].contains(placeholder) {
-                return "auth.launchEnvironment.\(key) uses unknown placeholder {{\(placeholder)}}"
-            }
+        guard tenantPerRun != true else {
+            return "auth.tenantPerRun is only for the firebase-emulator provider; here auth.sessionHeader keeps runs apart"
         }
         if let sessionHeader {
             guard !sessionHeader.isEmpty else {
                 return "auth.sessionHeader is empty"
             }
-            guard usesSession else {
+            guard launchesWithSession else {
                 return "auth.launchEnvironment has no {{sessionId}}, so the app would never join the run's session"
             }
         } else {
-            if usesSession {
+            if launchesWithSession {
                 return "auth.launchEnvironment uses {{sessionId}} but auth.sessionHeader is not set"
             }
             if routes[Self.releaseRoute] != nil {

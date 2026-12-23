@@ -27,7 +27,9 @@ extension AuthConfig: ConfigSchemaDescribed {
                 case .launchEnvironment:
                     ConfigSchema.Property(
                         key.rawValue,
-                        .map(.string("A launch value; may use {{sessionId}} and {{baseURL}}."), "test-routes: launch keys for the app."))
+                        .map(
+                            .string("A launch value; may use {{sessionId}} and, with test-routes, {{baseURL}}."),
+                            "test-routes, or firebase-emulator with tenantPerRun (where {{sessionId}} is the run's tenant): launch keys for the app."))
                 case .routes:
                     ConfigSchema.Property(
                         key.rawValue, .map(Route.configSchema, "test-routes: a route per step name, plus \(releaseRoute)."))
@@ -47,6 +49,12 @@ extension AuthConfig: ConfigSchemaDescribed {
                         .array(
                             RunAccount.configSchema,
                             "firebase-emulator: accounts each run creates for itself, for steps that change or delete an account."))
+                case .tenantPerRun:
+                    ConfigSchema.Property(
+                        key.rawValue,
+                        .boolean(
+                            "firebase-emulator: give each run a tenant of its own, with accounts and runAccounts in it; the app joins it through launchEnvironment's {{sessionId}}."
+                        ))
                 }
             },
             "Where the flow's account steps act (amoo-ext-auth).")

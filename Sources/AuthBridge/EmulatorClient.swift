@@ -19,6 +19,13 @@ public struct AccountSnapshot: Codable, Sendable, Equatable {
     /// without one.
     public var password: String?
 
+    var email: String? {
+        guard case .string(let email) = record["email"] else {
+            return nil
+        }
+        return email
+    }
+
     init(lookup user: [String: JSONValue]) throws {
         guard case .string(let localId) = user["localId"] else {
             throw AuthError.malformedResponse(action: "accounts:lookup")
@@ -43,6 +50,8 @@ struct EmulatorClient {
 
     let host: String
     let projectId: String
+    /// The tenant every call acts in; nil for the project's own accounts.
+    let tenant: String?
     let transport: any HTTPTransport
 
     private var root: URL {
@@ -54,11 +63,14 @@ struct EmulatorClient {
         }
     }
 
-    /// The project's `accounts:<action>` route, or `accounts` itself (an admin sign-up) for nil.
+    /// The project's or the tenant's `accounts:<action>` route, or `accounts` itself (an admin
+    /// sign-up) for nil.
     private func accounts(_ action: String?) throws -> URL {
-        try root.appending(path: "identitytoolkit.googleapis.com/v1/projects")
-            .appending(path: projectId)
-            .appending(path: action.map { "accounts:\($0)" } ?? "accounts")
+        var url = try root.appending(path: "identitytoolkit.googleapis.com/v1/projects").appending(path: projectId)
+        if let tenant {
+            url = url.appending(path: "tenants").appending(path: tenant)
+        }
+        return url.appending(path: action.map { "accounts:\($0)" } ?? "accounts")
     }
 
     func checkReachable() async throws {
@@ -75,13 +87,90 @@ struct EmulatorClient {
         }
     }
 
-    /// The account with this email, or nil when there is none.
-    func lookup(email: String) async throws -> AccountSnapshot? {
-        let body = try await post("lookup", ["email": .array([.string(email)])])
+    /// Makes the tenant. The emulator makes one that doesn't exist, with every sign-in method on, the
+    /// first time anything names it; its create route would pick the id itself.
+    func makeTenant() async throws {
+        let id = try ownTenant()
+        let url = try root.appending(path: "identitytoolkit.googleapis.com/v2/projects").appending(path: projectId)
+            .appending(path: "tenants").appending(path: id)
+        let body = try await send(URLRequest(url: url), action: "tenants")
+        guard body["tenantId"] == .string(id), body["enableAnonymousUser"] == .bool(true) else {
+            throw AuthError.malformedResponse(action: "tenants")
+        }
+    }
+
+    private func ownTenant() throws -> String {
+        guard let tenant, !tenant.isEmpty else {
+            throw AuthError.noRunPool(.firebaseEmulator)
+        }
+        return tenant
+    }
+
+    /// The account an email or a uid names, or nil when there is none.
+    func lookup(_ selector: AccountSelector) async throws -> AccountSnapshot? {
+        let fields: [String: JSONValue]
+        switch selector {
+        case .email(let email): fields = ["email": .array([.string(email)])]
+        case .uid(let uid): fields = ["localId": .array([.string(uid)])]
+        case .kind: throw AuthError.unsupportedSelector(.kind, provider: .firebaseEmulator)
+        }
+        let body = try await post("lookup", fields)
         guard case .array(let users) = body["users"], case .object(let user) = users.first else {
             return nil
         }
         return try AccountSnapshot(lookup: user)
+    }
+
+    /// Every account of a kind in the tenant. Without a tenant this throws: the project's accounts
+    /// are every run's. So does an answer that holds an account of another tenant.
+    func accounts(of kind: AccountSelector.Kind) async throws -> [AccountSnapshot] {
+        let tenant = try ownTenant()
+        let action = "accounts:batchGet"
+        var found: [AccountSnapshot] = []
+        var cursors: Set<String> = []
+        var cursor: String?
+        repeat {
+            var query = [URLQueryItem(name: "maxResults", value: "1000")]
+            if let cursor {
+                query.append(URLQueryItem(name: "nextPageToken", value: cursor))
+            }
+            let body = try await send(URLRequest(url: try accounts("batchGet").appending(queryItems: query)), action: action)
+            guard case .array(let users) = body["users"] ?? .array([]) else {
+                throw AuthError.malformedResponse(action: action)
+            }
+            for user in users {
+                guard case .object(let user) = user, user["tenantId"] == .string(tenant) else {
+                    throw AuthError.malformedResponse(action: action)
+                }
+                if Self.isOf(kind, user) {
+                    found.append(try AccountSnapshot(lookup: user))
+                }
+            }
+            cursor = nil
+            if case .string(let next) = body["nextPageToken"], !next.isEmpty {
+                guard cursors.insert(next).inserted else {
+                    throw AuthError.malformedResponse(action: action)
+                }
+                cursor = next
+            }
+        } while cursor != nil
+        return found
+    }
+
+    /// The emulator marks no record as anonymous. One is an account that has signed in
+    /// (`lastRefreshAt`) with nothing to sign in with: no email, phone, password or linked provider,
+    /// and no custom token (`customAuth`). An admin-made account without a credential never signed in.
+    static func isOf(_ kind: AccountSelector.Kind, _ user: [String: JSONValue]) -> Bool {
+        switch kind {
+        case .anonymous:
+            guard user["lastRefreshAt"] != nil, user["customAuth"] != .bool(true) else {
+                return false
+            }
+            if case .array(let linked) = user["providerUserInfo"], !linked.isEmpty {
+                return false
+            }
+            return ["email", "phoneNumber", "passwordHash"].allSatisfy { user[$0] == nil }
+        }
     }
 
     func update(localId: String, _ fields: [String: JSONValue]) async throws {
@@ -120,11 +209,17 @@ struct EmulatorClient {
         let action = action.map { "accounts:\($0)" } ?? "accounts"
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 10
-        request.setValue("Bearer owner", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(JSONValue.object(fields))
-        Self.logger.debugPublic("POST \(action) project=\(projectId)")
+        return try await send(request, action: action)
+    }
+
+    /// Sends an admin request and returns the JSON object it answers with.
+    private func send(_ request: URLRequest, action: String) async throws -> [String: JSONValue] {
+        var request = request
+        request.timeoutInterval = 10
+        request.setValue("Bearer owner", forHTTPHeaderField: "Authorization")
+        Self.logger.debugPublic("Calling \(action) project=\(projectId) tenant=\(tenant ?? "-")")
         let (data, response) = try await transport.send(request)
         let body = try? JSONDecoder().decode(JSONValue.self, from: data)
         guard (200..<300).contains(response.statusCode) else {

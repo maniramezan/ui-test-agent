@@ -10,16 +10,30 @@ not for") and README.md ("What you need"). Change them in the same commit.
 
 ## Steps
 
-- Steps, each `{email}`: `auth.disable_user`, `auth.enable_user`, `auth.delete_user`, `auth.revoke_tokens`.
-  An unknown email fails the step.
+- Steps: `auth.disable_user`, `auth.enable_user`, `auth.delete_user`, `auth.revoke_tokens`. Each takes
+  exactly one selector:
+  - `email`: the account with this email.
+  - `uid`: the account with this id, the provider's own.
+  - `kind`: every account of the kind in the run's own user pool. The only value is `"anonymous"`. A run
+    without a pool of its own (no `tenantPerRun` on the emulator, no `sessionHeader` with `test-routes`)
+    refuses it before calling anything, since it would change other runs' accounts too.
+- A selector that matches no account fails the step, `kind` included: an app that never joined the run's
+  pool would otherwise pass. The message of a `kind` step gives the number of accounts it changed.
+- `firebase-emulator` takes all three selectors. `test-routes` takes `email` only; the others fail with
+  `missing_capability`.
 - A step that fails has a `failure_kind` in its `result`, from the list the moq extension uses
-  ([a failed step](moq-extension.md)): `missing_capability` for a step with no route in `auth.routes`,
-  `usage_error` for a wrong argument, config or email, `environment_error` for an emulator or backend that
+  ([a failed step](moq-extension.md)): `missing_capability` for a step with no route in `auth.routes`
+  or a selector the provider can't use, `usage_error` for a wrong argument or config, an account that isn't
+  there, or a `kind` without a pool of the run's own, `environment_error` for an emulator or backend that
   didn't answer or refused, `tool_error` for an answer that made no sense.
 - The flow finds the config through the var `auth_config`, then `moq_config`, then `AMOO_EXT_AUTH_CONFIG`.
-- A step changes only an account no other run uses: a per-run account on the emulator, or a backend session
-  with `test-routes`. `uita lint` refuses any other (`shared-account-changed`); the tool keeps no lock or
-  hold of its own, and a run doesn't refuse a step on a shared account: only lint protects it.
+- A step changes only an account no other run uses: a per-run account or any account in the run's own tenant
+  on the emulator, or a backend session with `test-routes`. `uita lint` refuses any other
+  (`shared-account-changed`); the tool keeps no lock or hold of its own, and a run doesn't refuse an `email`
+  or `uid` step on a shared account: only lint protects it. A `uid` without a tenant is always refused by
+  lint: it can be a declared account's, and no variable holds the uid of the run's own.
+- Providers sit behind `AccountProvider` (`Sources/AuthBridge/AccountProvider.swift`), which says what adding
+  one takes. Step parsing, the pool check and the selector check are shared, in `AuthHandler`.
 
 ## The `firebase-emulator` provider
 
@@ -56,16 +70,35 @@ not for") and README.md ("What you need"). Change them in the same commit.
   `<name>_email` and `<name>_password` in amoo's test context (`varExpressions`) to the harness code that
   creates the test's own account. The `auth.*` steps then need an `auth.generatedTests` template, which takes
   the code as `{{email}}`; the moq steps write it in place ([variables as code](moq-extension.md)).
+- A tenant per run: with `"tenantPerRun": true`, `flow_start` makes a tenant with a fresh id, creates
+  `accounts` and `runAccounts` inside it, and returns `launchEnvironment` with `{{sessionId}}` filled with
+  the tenant id. The app must use it: `"launchEnvironment": {"APP_AUTH_TENANT": "{{sessionId}}"}` in the
+  config, and in the app, for test launches, `Auth.auth().tenantID` (iOS) or
+  `FirebaseAuth.getInstance().tenantId` (Android) set before the first sign-in. A `launchEnvironment` with no
+  `{{sessionId}}`, with `{{baseURL}}`, or without `tenantPerRun` is refused on this provider. A backend that
+  looks accounts up through an admin SDK has to look in the token's tenant (`firebase.tenant`); one that only
+  verifies tokens needs nothing. Every step then acts in the tenant alone, so a shared project's email or uid
+  isn't found, nothing is recorded to restore, and `flow_end` leaves the tenant in place; restart the
+  emulator to clear them.
+- How a tenant and an anonymous account look, checked against firebase-tools 16.0.1: the emulator makes a
+  tenant the first time a request names it, with every sign-in method on, and its create route picks the id
+  itself, so `flow_start` reads the tenant to make it and fails unless anonymous sign-in is on. A listing
+  (`accounts:batchGet`, in pages of 1000) has no anonymous flag. The step takes an account that has signed in
+  (`lastRefreshAt`) and has no email, phone, password, linked provider or `customAuth`; an account the admin
+  route made without a credential never signed in. One an anonymous user linked to a credential no longer
+  counts. Any listed account of another tenant fails the step before it changes one.
 - Declared `accounts` are for signing in. A flow that changes one (and so could undo a parallel run's) is
   refused by `uita lint`. An app that still changes a declared account in parallel runs gets whatever the
   runs leave, until the next start recreates a deleted one or fails on a changed one.
-- `flow_end` puts back every shared account a step changed, as the run first found it: re-enables or
+- Without a tenant, `flow_end` puts back every shared account a step changed, by `email` or `uid`, as the
+  run first found it: re-enables or
   re-disables it, or recreates a deleted one with its id, fields and password (the emulator keeps the password
   readable in its fake hash). A revocation can't be undone; the next run signs in fresh.
 - Emulator differences, checked against firebase-tools 15.18.0: after `revoke_tokens`, ID tokens issued earlier
   fail, but the emulator still exchanges an old refresh token, unlike production. After `disable_user`, both
   sign-in and refresh fail with `USER_DISABLED`.
-- It calls the emulator's admin routes (`accounts:lookup`, `update`, `delete`, `batchCreate`) with the
+- It calls the emulator's admin routes (`accounts:lookup`, `update`, `delete`, `batchCreate`, `batchGet`, and
+  the tenant) with the
   emulator's `owner` token.
 
 ## The `test-routes` provider
@@ -103,11 +136,16 @@ shows the section):
   `auth_config` and `moq_config`, then `AMOO_EXT_AUTH_CONFIG`. In Kotlin the launch keys reach the app the
   way the moq extension's do, and `baseURL`'s loopback host becomes `10.0.2.2`, the development machine
   as an Android emulator reaches it. The `firebase-emulator` provider writes nothing for setup and
-  teardown, and answers `ok: false` for a step without a template.
+  teardown without `tenantPerRun`, and answers `ok: false` for a step without a template.
+- With `tenantPerRun`, setup writes a per-test `authSession` tenant id and the launch keys that carry it. The
+  emulator makes the tenant at the app's first sign-in, so `accounts` don't exist in it: harness code that
+  creates an account, and a step template's helper, act in the tenant `authSession` names.
+- A step by `uid` or `kind` has no generated form with either provider: `emit` answers `ok: false`, even with
+  a template, since routes and templates only take an email.
 - A step can call the app's own test helper instead, with either provider: `"generatedTests": {"ios":
   {"delete_user": "try deleteTestAccount(email: {{email}})"}, "android": {"delete_user":
   "deleteTestAccount(email = {{email}})"}}` in the auth section. The template must use every argument the
-  step takes (today `{{email}}`), unquoted: it is written as a string literal of the language (Kotlin
+  step takes (only `{{email}}`), unquoted: it is written as a string literal of the language (Kotlin
   escapes `$`). Swift steps require `throws` when the line has `try`, and `async` when it has `await`.
   Only templated steps change; setup, teardown and other steps stay as the provider writes them. Platforms
   other than `ios` and `android`, unknown steps and placeholders, and multi-line templates are refused when

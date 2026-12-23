@@ -568,7 +568,7 @@ struct FlowLinterTests {
         #expect(findings.allSatisfy { $0.severity == .error })
         #expect(findings[0].message.contains("Did you mean times?"))
         #expect(findings[1].message.contains("It takes no arguments."))
-        #expect(findings[2].message.contains("It takes email."))
+        #expect(findings[2].message.contains("Did you mean uid?"))
     }
 
     @Test("Extension argument values are parsed as a run parses them; run-time values and unknown marks are left alone")

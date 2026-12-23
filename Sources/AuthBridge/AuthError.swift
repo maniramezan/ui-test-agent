@@ -11,7 +11,10 @@ public enum AuthError: Error, Equatable, LocalizedError {
     case emulatorNotReachable(url: String, projectId: String)
     case emulatorRefused(action: String, status: Int, reason: String?)
     case malformedResponse(action: String)
-    case noAccount(email: String)
+    case noAccount(AccountSelector)
+    /// A step names a kind of account, and the run has no user pool of its own.
+    case noRunPool(AuthConfig.Provider)
+    case unsupportedSelector(AccountSelector.Argument, provider: AuthConfig.Provider)
     case noRunState
     case backendNotReachable(url: String)
     case noRoute(step: String)
@@ -40,8 +43,15 @@ public enum AuthError: Error, Equatable, LocalizedError {
             "The auth emulator refused \(action) (\(status))" + (reason.map { ": \($0)" } ?? "")
         case .malformedResponse(let action):
             "Unexpected response from the auth emulator to \(action)"
-        case .noAccount(let email):
-            "The auth emulator has no account with email \(email)"
+        case .noAccount(.kind(let kind)):
+            "0 \(kind.rawValue) accounts in this run's tenant: the app hasn't signed in yet, an earlier step deleted them, or the app didn't join the tenant that auth.launchEnvironment gives it"
+        case .noAccount(let selector):
+            "The auth emulator has no account with \(selector.description)"
+        case .noRunPool(let provider):
+            "kind selects every account of that kind, and without a user pool of its own this run would change other runs' accounts too. "
+                + (provider == .firebaseEmulator ? "Set auth.tenantPerRun to true" : "Set auth.sessionHeader")
+        case .unsupportedSelector(let argument, let provider):
+            "The \(provider.rawValue) provider can't select an account by \(argument.rawValue)"
         case .noRunState:
             "No auth state for this run; flow_start did not succeed"
         case .backendNotReachable(let url):
@@ -72,6 +82,8 @@ extension AuthError: TelemetryClassified {
         case .emulatorRefused: Name("AuthError.emulatorRefused")
         case .malformedResponse: Name("AuthError.malformedResponse")
         case .noAccount: Name("AuthError.noAccount")
+        case .noRunPool: Name("AuthError.noRunPool")
+        case .unsupportedSelector: Name("AuthError.unsupportedSelector")
         case .noRunState: Name("AuthError.noRunState")
         case .backendNotReachable: Name("AuthError.backendNotReachable")
         case .noRoute: Name("AuthError.noRoute")
@@ -83,7 +95,8 @@ extension AuthError: TelemetryClassified {
 
     public var failureClass: FailureClass {
         switch self {
-        case .configNotGiven, .configUnreadable, .configInvalid, .hostNotGiven, .notAnEmulator, .noAccount, .noRoute:
+        case .configNotGiven, .configUnreadable, .configInvalid, .hostNotGiven, .notAnEmulator, .noAccount, .noRunPool,
+            .unsupportedSelector, .noRoute:
             .usage
         case .emulatorNotReachable, .emulatorRefused, .noRunState, .backendNotReachable, .backendRefused,
             .accountMismatch, .accountNotCreated:
@@ -96,10 +109,10 @@ extension AuthError: TelemetryClassified {
     /// The `failure_kind` a step that threw this error replies with.
     var failureKind: ExtensionFailureKind {
         switch self {
-        case .noRoute:
+        case .noRoute, .unsupportedSelector:
             .missingCapability
         case .configNotGiven, .configUnreadable, .configInvalid, .hostNotGiven, .notAnEmulator, .emulatorNotReachable,
-            .emulatorRefused, .malformedResponse, .noAccount, .noRunState, .backendNotReachable, .backendRefused,
+            .emulatorRefused, .malformedResponse, .noAccount, .noRunPool, .noRunState, .backendNotReachable, .backendRefused,
             .accountMismatch, .accountNotCreated:
             ExtensionFailureKind(failureClass)
         }

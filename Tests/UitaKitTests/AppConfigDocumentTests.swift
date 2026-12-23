@@ -145,6 +145,48 @@ struct AppConfigDocumentTests {
         #expect(findings.first?.message.contains("${deleted_email}") == true)
     }
 
+    @Test("A uid or a kind is shared unless each run has a user pool of its own")
+    func sharedSelectors() throws {
+        let emulator = #""provider": "firebase-emulator", "projectId": "p", "runAccounts": [{"name": "own", "password": "secret123"}]"#
+        let routes = #""provider": "test-routes", "baseURL": "http://127.0.0.1:8081", "routes": {"disable_user": {"method": "PUT", "path": "/a/{email}"}}"#
+        let session = #""launchEnvironment": {"APP_SESSION": "{{sessionId}}"}"#
+        for (auth, expected) in [
+            (emulator, [2, 3, 4, 5]),
+            (#"\#(emulator), "tenantPerRun": true, \#(session)"#, []),
+            (routes, [1, 2, 3, 4, 5]),
+            (#"\#(routes), "sessionHeader": "X-Test-Session", \#(session)"#, []),
+        ] {
+            let url = try write(#"{"auth": {\#(auth)}}"#)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let flow = try JSONDecoder().decode(
+                Flow.self,
+                from: Data(
+                    #"""
+                    {"vars": {"auth_config": "\#(url.path)"}, "steps": [
+                      {"tool": "auth.disable_user", "arguments": {"email": "${own_email}"}},
+                      {"tool": "auth.disable_user", "arguments": {"email": "user@example.com"}},
+                      {"tool": "auth.disable_user", "arguments": {"uid": "u-1"}},
+                      {"tool": "auth.disable_user", "arguments": {"kind": "anonymous"}},
+                      {"tool": "auth.disable_user", "arguments": {"email": "${own_email}", "kind": "${kind}"}}]}
+                    """#.utf8))
+            let findings = FlowLinter().lint(flow).filter { $0.rule == "shared-account-changed" }
+            #expect(findings.map(\.step) == expected, "\(auth)")
+            #expect(findings.allSatisfy { $0.severity == .error })
+        }
+    }
+
+    @Test("A launch key of the emulator's tenant is the auth extension's, as a backend session's is")
+    func tenantLaunchKey() throws {
+        let url = try write(
+            #"{"auth": {"provider": "firebase-emulator", "projectId": "p", "tenantPerRun": true, "launchEnvironment": {"APP_AUTH_TENANT": "{{sessionId}}"}}}"#)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let flow = Flow(extensions: ["auth"], vars: ["auth_config": url.path], steps: [
+            .init(tool: "device_launch_app", arguments: ["environment": .string("APP_AUTH_TENANT=fixed")])
+        ])
+        let findings = FlowLinter().lint(flow).filter { $0.rule == "launch-key-conflict" }
+        #expect(findings.map(\.severity) == [.error])
+    }
+
     @Test("Lint reads the same auth config as a run, with explicit variables first")
     func authEnvironment() throws {
         let shared = try write(

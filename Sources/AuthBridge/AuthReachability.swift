@@ -10,7 +10,7 @@ extension AuthConfig {
         switch provider {
         case .firebaseEmulator:
             let host = try resolvedHost(environment: environment)
-            try await EmulatorClient(host: host, projectId: projectId ?? "", transport: transport).checkReachable()
+            try await EmulatorClient(host: host, projectId: projectId ?? "", tenant: nil, transport: transport).checkReachable()
             return host
         case .testRoutes:
             let address = baseURL ?? ""

@@ -269,17 +269,16 @@ public struct FlowLinter: Sendable {
 
     /// A step that changes an account another run can also use makes parallel runs of the flow,
     /// `uita repeat` on several runtimes included, fail or undo each other. On the emulator each
-    /// run creates its own (`runAccounts`); a backend keeps runs apart with a `sessionHeader`.
+    /// run creates its own (`runAccounts`) or has a tenant of its own (`tenantPerRun`); a backend
+    /// keeps runs apart with a `sessionHeader`. Without either, a `uid` is always refused: nothing
+    /// tells whether it is a declared account's, and no variable holds one of the run's own.
     private func sharedAccounts(_ flow: Flow) -> [Finding] {
         let changing = flow.steps.enumerated().filter { $0.element.extensionPrefix == "auth" }
-        guard !changing.isEmpty, let config = authConfig(flow) else {
+        guard !changing.isEmpty, let config = authConfig(flow), !config.hasRunPool else {
             return []
         }
         switch config.provider {
         case .testRoutes:
-            guard config.sessionHeader == nil else {
-                return []
-            }
             return changing.map {
                 Finding(
                     rule: "shared-account-changed", severity: .error, step: $0.offset + 1,
@@ -288,6 +287,11 @@ public struct FlowLinter: Sendable {
         case .firebaseEmulator:
             let own = Set((config.runAccounts ?? []).map { "${\($0.emailVariable)}" })
             return changing.compactMap { item in
+                if let selected = Self.selectorOutsideRunPool(item.element) {
+                    return Finding(
+                        rule: "shared-account-changed", severity: .error, step: item.offset + 1,
+                        message: "auth.\(item.element.localTool) changes \(selected), so parallel runs of this flow collide. Give each run a user pool of its own with auth.tenantPerRun.")
+                }
                 guard case .string(let email) = item.element.arguments?["email"], !own.contains(email) else {
                     return nil
                 }
@@ -298,6 +302,20 @@ public struct FlowLinter: Sendable {
                         + (names.isEmpty ? "." : " (\(names))."))
             }
         }
+    }
+
+    /// What a `uid` or `kind` step selects in a project every run shares; nil for a step with neither.
+    private static func selectorOutsideRunPool(_ step: Flow.Step) -> String? {
+        func isGiven(_ name: String) -> Bool {
+            step.arguments?[name].map { $0 != .null } ?? false
+        }
+        if isGiven("kind") {
+            return "every account of a kind in the project all runs share, and a run refuses the step"
+        }
+        if isGiven("uid") {
+            return "an account by its uid in the project all runs share, which can be a declared one or another run's"
+        }
+        return nil
     }
 
     /// A launch key set twice: by the flow and an extension it starts, where the flow's value
@@ -311,7 +329,7 @@ public struct FlowLinter: Sendable {
         }
         var moq: [String: Owner] = [:]
         var auth: [String: Owner] = [:]
-        if flow.uses(extension: "auth"), let config = authConfig(flow), config.provider == .testRoutes {
+        if flow.uses(extension: "auth"), let config = authConfig(flow) {
             for (key, value) in config.launchEnvironment ?? [:] {
                 auth[key] = Owner(name: "the auth extension (auth.launchEnvironment)", perRun: value.contains("{{"))
             }

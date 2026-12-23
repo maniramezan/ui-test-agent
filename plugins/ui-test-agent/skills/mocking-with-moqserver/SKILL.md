@@ -147,7 +147,7 @@ untimed selection that could affect it. Check requests with `moq.assert_request`
 ## What mocks are not for
 
 A case about real server behaviour (an account disabled mid-session, data that must persist) belongs
-on the real backend, with `auth.*` steps and a backend session. A mock only proves what the app does
+on the real backend, with `auth.*` steps and a user pool or backend session of the run's own. A mock only proves what the app does
 with the answer you scripted.
 
 The other way round: when a case is only what the app does once the server says its credential is
