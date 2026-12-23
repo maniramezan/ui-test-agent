@@ -28,4 +28,12 @@ notes=.github/release-notes/$version.md
 [ -f "$root/$notes" ] || fail "write the release notes in $notes first"
 grep -q '[^[:space:]]' "$root/$notes" || fail "$notes is empty"
 
-echo "$version: the tools, both plugin manifests and the release notes agree"
+# The tarball ships the plugin's README, and the tag shows the other two. Line breaks and backticks are
+# flattened first, so a phrase that wraps is found too. A tool other than this repo's may have no release yet.
+stale='not yet released|there is no release|no release or homebrew formula|nothing has been tagged|on hold'
+for doc in plugins/ui-test-agent/README.md README.md AGENTS.md; do
+    found=$(tr -s '[:space:]`*' ' ' < "$root/$doc" | grep -oiE "$stale" | sort -u | paste -sd ';' - || true)
+    [ -z "$found" ] || fail "$doc still says nothing is released: $found"
+done
+
+echo "$version: the tools, both plugin manifests, the release notes and the docs agree"

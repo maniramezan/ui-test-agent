@@ -226,13 +226,19 @@ struct RepoDocsTests {
         }
     }
 
-    @Test("The release workflow pins the same actions and validators as CI")
-    func releasePinsMatchCI() throws {
+    @Test("The release workflow pins every action by commit, and shares CI's checkout and validator pins")
+    func releasePins() throws {
         let release = try text(".github/workflows/release.yml")
         let ci = try text(".github/workflows/ci.yml")
-        let pins = release.matches(of: /[\w.@\/-]+@[0-9][0-9a-f.]+|[\w.\/-]+-requirements\.txt/).map { String($0.0) }
-        #expect(pins.count == 3)
-        for pin in pins {
+        let actions = release.matches(of: /uses: (\S+)/).map { String($0.1) }
+        #expect(actions.count == 3)
+        for action in actions {
+            #expect(action.wholeMatch(of: /[\w.\/-]+@[0-9a-f]{40}/) != nil, "\(action) isn't pinned by commit")
+        }
+        let validators = release.matches(of: /@anthropic-ai\/claude-code@[0-9.]+|[\w.\/-]+-requirements\.txt/)
+            .map { String($0.0) }
+        #expect(validators.count == 2)
+        for pin in actions.filter({ $0.hasPrefix("actions/checkout@") }) + validators {
             #expect(ci.contains(pin), "release.yml pins \(pin), which ci.yml doesn't")
         }
     }

@@ -176,11 +176,12 @@ In rough order.
 
 1. **Release.** On hold; the steps are ready: `.github/workflows/release.yml` runs on a pushed bare version
    tag, and nothing has been tagged. It refuses a tag that differs from `ToolInfo.version` or either plugin
-   manifest, or that has no hand-written notes in `.github/release-notes/<version>.md`, then publishes a
-   universal macOS tarball and its checksum (`scripts/check-release.sh`, `scripts/package-release.sh`). The
-   approved plan is 0.1.0 and a `ui-test-agent` formula in amoo's Homebrew tap, which isn't written. It is held
-   until a full app suite generated through amoo passes its gates with no hand edits, the amoo gaps that suite
-   finds are closed, and amoo releases at `b440aab` or later.
+   manifest, that has no hand-written notes in `.github/release-notes/<version>.md`, whose commit isn't on
+   `main`, or while this file or either README still says nothing is released (reword them in the release
+   commit). Then it publishes a universal macOS tarball and its checksum (`scripts/check-release.sh`,
+   `scripts/package-release.sh`). The approved plan is 0.1.0 and a `ui-test-agent` formula in amoo's Homebrew
+   tap, which isn't written. It is held until a full app suite generated through amoo passes its gates with no
+   hand edits, the amoo gaps that suite finds are closed, and amoo releases at `b440aab` or later.
 2. **Codex eval.** One of the first eval's 16 pairs, Android filter on the real backend, still needs a passing
    `codex exec` run. It goes last, after the rest is done and confirmed.
 3. **`uita triage`.** Design constraints in [docs/uita.md](docs/uita.md); the class names need the user's yes.

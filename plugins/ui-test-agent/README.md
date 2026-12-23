@@ -55,7 +55,7 @@ bash scripts/build-tools.sh <new-directory>
 ```
 
 Run the two `export` lines it prints in the shell that starts your agent, and keep both directories in place.
-To use existing builds or skip moqserver, see the
+To use existing builds, see the
 [repo's README](https://github.com/maniramezan/ui-test-agent#check-the-tools-without-a-device).
 
 You also need Xcode for iOS or the Android SDK for Android, and Python 3 to validate reports.
