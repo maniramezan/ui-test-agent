@@ -91,20 +91,8 @@ struct AuthTelemetryLeakTests {
             ("\(marker)", #"{"protocol":1,"verb":"\#(marker)","run":\#(run)}"#),
             ("step", #"{"protocol":7,"verb":"step"}"#),
             ("step", marker),
-            (
-                "emit",
-                #"{"framework":"xcuitest","phase":"step","vars":{"auth_config":"\#(routesConfig.path)"},"step":{"tool":"disable_user","arguments":{"email":"\#(email)"}}}"#
-            ),
             ("emit", #"{"framework":"\#(marker)","phase":"\#(marker)"}"#),
             ("flow_start", #"{"protocol":1,"verb":"flow_start","run":\#(run),"vars":{"auth_config":"\#(accountsConfig.path)"}}"#),
-            (
-                "emit",
-                #"{"framework":"xcuitest","phase":"step","vars":{"auth_config":"\#(accountsConfig.path)"},"step":{"tool":"disable_user","arguments":{"email":"\#(email)"}}}"#
-            ),
-            (
-                "emit",
-                #"{"framework":"compose","phase":"step","vars":{"auth_config":"\#(accountsConfig.path)"},"step":{"tool":"disable_user","arguments":{"email":"\#(email)"}}}"#
-            ),
         ]
         var classes: Set<FailureClass> = []
         for (verb, request) in requests {
@@ -116,5 +104,52 @@ struct AuthTelemetryLeakTests {
             }
         }
         #expect(classes.isSuperset(of: [.usage, .environment, .tool]))
+    }
+
+    @Test("A decoded emit request, answered or refused, leaks no planted value", arguments: [nil, [1, 2]] as [[Int]?])
+    func emits(protocols: [Int]?) async throws {
+        let marker = Self.marker
+        let routesConfig = try configFile("""
+            "auth": {"provider": "test-routes", "baseURL": "http://127.0.0.1:8081", "sessionHeader": "X-\(marker)",
+            "launchEnvironment": {"\(marker)": "{{sessionId}}"},
+            "routes": {"disable_user": {"method": "PUT", "path": "/\(marker)/{email}"}}}
+            """)
+        let accountsConfig = try configFile("""
+            "auth": {"provider": "firebase-emulator", "host": "127.0.0.1:9099", "projectId": "demo-\(marker)",
+            "accounts": [{"email": "\(marker)@example.com", "password": "pw-\(marker)", "claims": {"\(marker)": "\(marker)"}}],
+            "generatedTests": {"ios": {"disable_user": "\(marker)({{email}})"}}}
+            """)
+        let negotiated = try protocols.map { #","protocols":\#(String(decoding: try JSONEncoder().encode($0), as: UTF8.self))"# } ?? ""
+        func body(_ framework: String, _ phase: String, _ config: URL) -> String {
+            let step = #","step":{"tool":"disable_user","arguments":{"email":"\#(marker)@example.com"}}"#
+            return #"{"protocol":1\#(negotiated),"verb":"emit","framework":"\#(framework)","phase":"\#(phase)","vars":{"auth_config":"\#(config.path)"}\#(phase == "step" ? step : "")}"#
+        }
+        // Each request, whether it is answered with code, and text its lines or refusal must hold.
+        let requests: [(String, Bool, String)] = [
+            (body("xcuitest", "setup", routesConfig), true, "app.launchEnvironment[\"\(marker)\"]"),
+            (body("xcuitest", "step", routesConfig), true, "try authExpect(\"PUT\", \"/\(marker)/"),
+            (body("compose", "step", routesConfig), true, "authExpect(\"PUT\", \"/\(marker)/"),
+            (body("xcuitest", "step", accountsConfig), true, "\(marker)(\"\(marker)@example.com\")"),
+            (body("compose", "step", accountsConfig), false, "test-routes provider only"),
+            (body(marker, "step", routesConfig), false, "does not generate \(marker) code"),
+        ]
+        for (request, answered, expected) in requests {
+            let call = AuthCall(
+                handler: AuthHandler(environment: [:], transport: StubTransport([:])), emitter: AuthEmitter(environment: [:]))
+            let response = await call.respond(verb: "emit", input: Data(request.utf8))
+            #expect(response.error == nil)
+            let data = try #require(response.output)
+            let reply = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(reply["protocol"] as? Int == (protocols == nil ? 1 : 2))
+            if answered {
+                #expect(reply["ok"] as? Bool != false, "\(reply)")
+                let lines = try #require(reply["lines"] as? [String], "\(reply)")
+                #expect(lines.joined(separator: "\n").contains(expected), "\(lines)")
+            } else {
+                #expect(reply["ok"] as? Bool == false)
+                #expect((reply["message"] as? String)?.contains(expected) == true, "\(reply)")
+            }
+            try expectClean(response, "emit \(request.prefix(120))")
+        }
     }
 }

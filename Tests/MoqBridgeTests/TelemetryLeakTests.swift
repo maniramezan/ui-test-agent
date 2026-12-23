@@ -101,14 +101,6 @@ struct MoqTelemetryLeakTests {
             ("\(Self.marker)", #"{"protocol":1,"verb":"\#(Self.marker)","run":\#(run)}"#),
             ("step", #"{"protocol":"\#(Self.marker)"}"#),
             ("step", Self.marker),
-            (
-                "emit",
-                #"{"framework":"xcuitest","phase":"step","vars":\#(vars),"step":{"tool":"assert_request","arguments":{"endpoint":"GET /\#(Self.marker)"}}}"#
-            ),
-            (
-                "emit",
-                #"{"framework":"compose","phase":"step","vars":\#(vars),"step":{"tool":"assert_request","arguments":{"endpoint":"GET /x","body":[{"path":"$.\#(Self.marker)","in":["\#(Self.marker)",{"\#(Self.marker)":null}]}],"distinct":["claim:\#(Self.marker)"],"increasing":["\#(Self.marker)"]}}}"#
-            ),
             ("emit", #"{"framework":"\#(Self.marker)","phase":"\#(Self.marker)"}"#),
         ]
         var classes: Set<FailureClass> = []
@@ -120,6 +112,48 @@ struct MoqTelemetryLeakTests {
             }
         }
         #expect(classes.isSuperset(of: [.usage, .tool]))
+    }
+
+    @Test("A decoded emit request, answered or refused, leaks no planted value", arguments: [nil, [1, 2]] as [[Int]?])
+    func emits(protocols: [Int]?) async throws {
+        let config = try configFile()
+        let vars = #"{"moq_config":"\#(config.path)","moq_port":"18080","\#(Self.marker)":"\#(Self.marker)"}"#
+        let negotiated = try protocols.map { #","protocols":\#(String(decoding: try JSONEncoder().encode($0), as: UTF8.self))"# } ?? ""
+        let head = #""protocol":1\#(negotiated),"verb":"emit","vars":\#(vars)"#
+        let condition = #""body":[{"path":"$.\#(Self.marker)","in":["\#(Self.marker)",{"\#(Self.marker)":null}]}],"distinct":["claim:\#(Self.marker)"]"#
+        // Each request, whether it is answered with code, and text its lines or refusal must hold.
+        let requests: [(String, Bool, String)] = [
+            (#"{\#(head),"framework":"xcuitest","phase":"setup"}"#, true, "createSession()"),
+            (
+                #"{\#(head),"framework":"xcuitest","phase":"step","step":{"tool":"assert_request","arguments":{"endpoint":"GET /\#(Self.marker)"}}}"#,
+                true, "assertRequest(endpoint: \"GET /\(Self.marker)\")"
+            ),
+            (
+                #"{\#(head),"framework":"compose","phase":"step","step":{"tool":"assert_request","arguments":{"endpoint":"GET /x",\#(condition),"increasing":["body:$.\#(Self.marker)"]}}}"#,
+                true, "MoqRequestKey.Claim(\"\(Self.marker)\")"
+            ),
+            (
+                #"{\#(head),"framework":"compose","phase":"step","step":{"tool":"assert_request","arguments":{"endpoint":"GET /x",\#(condition),"increasing":["\#(Self.marker)"]}}}"#,
+                false, "'\(Self.marker)' is not a key"
+            ),
+            (#"{\#(head),"framework":"\#(Self.marker)","phase":"\#(Self.marker)"}"#, false, "does not generate \(Self.marker) code"),
+        ]
+        for (body, answered, expected) in requests {
+            let response = await call(StubTransport([:])).respond(verb: "emit", input: Data(body.utf8))
+            #expect(response.error == nil)
+            let data = try #require(response.output)
+            let reply = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(reply["protocol"] as? Int == (protocols == nil ? 1 : 2))
+            if answered {
+                #expect(reply["ok"] as? Bool != false, "\(reply)")
+                let lines = try #require(reply["lines"] as? [String], "\(reply)")
+                #expect(lines.joined(separator: "\n").contains(expected), "\(lines)")
+            } else {
+                #expect(reply["ok"] as? Bool == false)
+                #expect((reply["message"] as? String)?.contains(expected) == true, "\(reply)")
+            }
+            try expectClean(response, "emit \(body.prefix(120))")
+        }
     }
 
     @Test("A malformed server answer is our defect and gets a feedback link, in the reply and the record")
