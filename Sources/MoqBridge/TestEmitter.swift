@@ -261,8 +261,8 @@ public struct TestEmitter: Sendable {
             let value = try LaunchTemplate.render(
                 Self.kotlinEscaped(template),
                 values: [
-                    LaunchTemplate.baseURL: "$moqBaseUrl",
-                    LaunchTemplate.sessionId: "$moqSessionId",
+                    LaunchTemplate.baseURL: "${moqBaseUrl}",
+                    LaunchTemplate.sessionId: "${moqSessionId}",
                 ])
             lines.append("moqLaunchExtras[\(Self.kotlinLiteral(key))] = \"\(value)\"")
         }

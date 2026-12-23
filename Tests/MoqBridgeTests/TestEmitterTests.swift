@@ -250,8 +250,8 @@ struct TestEmitterTests {
         #expect(lines.first == #"val moqPort = InstrumentationRegistry.getArguments().getString("MOQ_PORT") ?: "8080""#)
         #expect(lines.contains(#"val moqBaseUrl = "http://10.0.2.2:$moqPort""#))
         #expect(lines.contains("val moqClient = MoqClient(moqBaseUrl).createSession()"))
-        #expect(lines.contains(#"moqLaunchExtras["APP_MOCK_BASE_URL"] = "$moqBaseUrl/api""#))
-        #expect(lines.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "$moqSessionId""#))
+        #expect(lines.contains(#"moqLaunchExtras["APP_MOCK_BASE_URL"] = "${moqBaseUrl}/api""#))
+        #expect(lines.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "${moqSessionId}""#))
         #expect(lines.last == "ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(moqLaunchCallback)")
 
         let teardown = try TestEmitter(environment: [:]).handle(
@@ -275,7 +275,7 @@ struct TestEmitterTests {
             "APP_MOCK_BASE_URL": #"moqLaunchExtras.getValue("APP_MOCK_BASE_URL")"#,
             "APP_MOCK_SESSION": #"moqLaunchExtras.getValue("APP_MOCK_SESSION")"#,
         ])
-        #expect(reply.lines?.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "$moqSessionId""#) == true)
+        #expect(reply.lines?.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "${moqSessionId}""#) == true)
         #expect(reply.lines?.contains { $0.contains("Lifecycle") } == false)
         #expect(reply.members?.contains { $0.contains("ActivityLifecycleCallback") } == false)
         #expect(reply.imports?.contains { $0.contains(".lifecycle.") } == false)
