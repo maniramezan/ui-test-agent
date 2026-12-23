@@ -82,9 +82,9 @@ and check the per-device results separately.
   waits for the request, so a retry has happened before the count.
 - iOS reports each button of a SwiftUI alert twice, with the same id. A tap on one names its pick
   (`"first": true`). A tap that should bring the alert up states its outcome as the alert's text
-  (`expect_contains_text`), not as a button's id: the flow accepts two matches of an `expect_id`, but the
-  generated test's check for it needs exactly one. Let an alert settle (`wait_for` with `idle: true`) before
-  tapping it.
+  (`expect_contains_text`), not as a button's id: the id matches two elements, and the flow and the generated
+  test both settle for the first, so the check doesn't show which one appeared. Let an alert settle
+  (`wait_for` with `idle: true`) before tapping it.
 - An accessibility identifier on a container such as `ContentUnavailableView` lands on every child, so a
   selector for it matches several elements. The app combines the container into one element first
   (`.accessibilityElement(children: .combine)`).

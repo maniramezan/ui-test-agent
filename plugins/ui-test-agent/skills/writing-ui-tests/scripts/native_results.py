@@ -51,8 +51,12 @@ def android_result(text, name):
         elif line.startswith("INSTRUMENTATION_STATUS_CODE: "):
             records.append((fields.get("class"), fields.get("test"), int(line.split(": ")[1])))
             fields = {}
-    require(len(records) == 2 and records[0][:2] == records[1][:2]
-            and records[0][0] == name and records[0][1] and records[0][2] == 1,
+    started = records and records[0][0] == name and records[0][1] and records[0][2] == 1
+    # A process that dies mid-test reports the crash for the run and never finishes the test.
+    if (started and len(records) == 1 and "INSTRUMENTATION_RESULT: shortMsg=Process crashed" in text
+            and text.strip().endswith("INSTRUMENTATION_CODE: 0")):
+        return False
+    require(started and len(records) == 2 and records[0][:2] == records[1][:2],
             f"Expected one start and finish for {name}")
     status = records[1][2]
     if status in (-1, -2):

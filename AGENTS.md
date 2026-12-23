@@ -174,8 +174,8 @@ In rough order.
    `ui-test-agent` formula in amoo's Homebrew tap. It is held until a full app suite generated through amoo
    passes its gates with no hand edits, the amoo gaps that suite finds are closed, and amoo releases at
    `b440aab` or later.
-2. **Codex eval.** The first eval's 16 case, platform and backend pairs through `codex exec`, with a Haiku rerun on
-   the same commit; the plan awaits the user's approval for device runs and quota.
+2. **Codex eval.** One of the first eval's 16 pairs, Android filter on the real backend, still needs a passing
+   `codex exec` run. It goes last, after the rest is done and confirmed.
 3. **`uita triage`.** Design constraints in [docs/uita.md](docs/uita.md); the class names need the user's yes.
 4. **Recording path.** No agent run has used it yet. `scripts/check-mock-data.py` exercises synthetic HAR
    import and endpoint upserts through a live loopback server.

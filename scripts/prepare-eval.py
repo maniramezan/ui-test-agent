@@ -47,6 +47,8 @@ def main():
         target = app / file
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / file, target)
+    # project.yml lists this source folder, so XcodeGen needs it even with no test in it.
+    (app / "apps/ios/UITests").mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q"], cwd=app, check=True)
     subprocess.run(["git", "add", "."], cwd=app, check=True)
     prompt = f"""Use ui-test-agent:writing-ui-tests in caller mode. Return only the schema 2 JSON report.

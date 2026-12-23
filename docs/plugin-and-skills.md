@@ -59,8 +59,9 @@ way. A skill is installed without this repo, so it restates what a run needs and
     Without `--require-summaries`, missing summaries are allowed for standalone
     consistency checks. Use `--require-native` for caller runs. The validator's
     `scripts/native_results.py` checks one generated class against the requested devices using
-    xcresulttool test nodes or raw Android instrumentation logs. Duplicate devices, reused log files
-    and incomplete passing evidence are refused. The caller supplies the serial for each Android log
+    xcresulttool test nodes or raw Android instrumentation logs. An Android test whose process crashes
+    before it finishes counts as failed. Duplicate devices, reused log files and incomplete passing
+    evidence are refused. The caller supplies the serial for each Android log
     and checks that artifacts came from the current build.
     A caller reloads or restarts its moqserver when `bundle_changes` isn't empty, since the generated test
     falls back to the config's port.

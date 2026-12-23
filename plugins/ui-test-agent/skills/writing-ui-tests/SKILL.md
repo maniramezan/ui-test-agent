@@ -307,7 +307,8 @@ above, before the command, never as a build setting after it), `-e MOQ_PORT` to 
 Count a device only when its result names the test and shows it ran: in `xcresulttool`'s output,
 a `Device` node under the test case; from raw `am instrument`, a start code 1 and
 finish code 0 for the same class and method followed by instrumentation code -1. A finish code
-of -1 or -2 is a failure. A build, an
+of -1 or -2 is a failure, and so is a start code 1 with no finish when the log then reports
+`shortMsg=Process crashed` and instrumentation code 0. A build, an
 empty selection, a skipped test or a zero exit status proves nothing. A requested device with no
 result is a finding, and the run is `blocked` unless a run failed.
 

@@ -27,6 +27,15 @@ class NativeResultsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 native_results.android_result(text, name)
 
+    def test_android_process_crash(self):
+        name = "com.example.app.FilterTest"
+        start = instrumentation().split("INSTRUMENTATION_STATUS_CODE: 1\n")[0] + "INSTRUMENTATION_STATUS_CODE: 1\n"
+        crash = "INSTRUMENTATION_RESULT: shortMsg=Process crashed.\nINSTRUMENTATION_CODE: 0\n"
+        self.assertFalse(native_results.android_result(start + crash, name))
+        for text in [start, start + "INSTRUMENTATION_CODE: 0\n", crash, start + crash[:-5]]:
+            with self.assertRaises(ValueError):
+                native_results.android_result(text, name)
+
     def test_requested_devices(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "FilterTest.kt"
