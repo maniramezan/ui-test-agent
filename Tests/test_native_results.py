@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins/ui-test-agent/skills/writing-ui-tests/scripts"))
 
 import native_results
+import validate_report
 
 
 def instrumentation(status=0, name="com.example.app.FilterTest"):
@@ -74,6 +75,20 @@ class NativeResultsTests(unittest.TestCase):
             subprocess.run(command, cwd=root, check=True)
             command.extend(["--device", "c"])
             self.assertEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 1)
+
+    def test_repeat_outcomes(self):
+        def summary(**outcome):
+            run = {"run": 1, "passed": False, "exitStatus": 0, **outcome}
+            return {"runs": 1, "passed": int(run["passed"]), "outcomes": [run]}
+
+        missing = {"kind": "report_missing"}
+        for valid in [summary(passed=True), summary(failure=missing), summary(exitStatus=1),
+                      summary(exitStatus=1, failure={"step": 3, "kind": "selector_miss"})]:
+            validate_report.check_outcomes(valid)
+        for invalid in [summary(), summary(failure={}), summary(failure="missing"),
+                        summary(passed=True, exitStatus=1), summary(passed=True, failure=missing)]:
+            with self.assertRaises(ValueError):
+                validate_report.check_outcomes(invalid)
 
     def test_ios(self):
         nodes = [{"nodeType": "Device", "name": "First", "result": "Passed"},

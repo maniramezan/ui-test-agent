@@ -30,7 +30,9 @@ public struct RunOutcome: Codable, Sendable, Equatable {
         public var step: Int?
         public var name: String?
         public var tool: String?
-        /// amoo's classification of the failure; the grouping key, never the message text.
+        /// amoo's classification of the failure; the grouping key, never the message text. For a run
+        /// that exited 0 without a passing report and with no failed step, what is wrong with the
+        /// report: `report_missing`, `report_unreadable`, `report_empty` or `report_not_passed`.
         public var kind: String?
 
         public init(step: Int? = nil, name: String? = nil, tool: String? = nil, kind: String? = nil) {
@@ -39,10 +41,16 @@ public struct RunOutcome: Codable, Sendable, Equatable {
             self.tool = tool
             self.kind = kind
         }
+
+        /// What was wrong with the report of a run that exited 0, in words; nil for any other failure.
+        var reportProblem: String? {
+            step == nil ? kind.flatMap(ReportProblem.init(rawValue:))?.explanation : nil
+        }
     }
 
     public var run: Int
     public var runtime: String?
+    /// The run exited 0 and its `report.json` says it passed.
     public var passed: Bool
     public var exitStatus: Int32
     public var elapsedMs: Int?
@@ -142,6 +150,10 @@ public struct RepeatSummary: Codable, Sendable, Equatable {
         }
         for group in failures {
             let failure = group.failure
+            if let problem = failure.reportProblem {
+                lines.append("\(group.runs.count)× \(problem): runs \(Self.list(group.runs))")
+                continue
+            }
             let step = failure.step.map { "step \($0)" } ?? "before any step"
             let tool = failure.tool.map { " \($0)" } ?? ""
             let kind = failure.kind.map { " (\($0))" } ?? ""

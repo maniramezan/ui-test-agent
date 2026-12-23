@@ -191,8 +191,8 @@ struct Uita: AsyncParsableCommand {
                 Give --runs, or --failure-rate to have the count worked out: the runs needed to see, \
                 with 95% confidence, a flow that fails that often (0.2 → 14, 0.1 → 29), never fewer \
                 than 10. With several --runtime-id values the runs are spread over those amoo \
-                runtimes in parallel. Arguments after -- go to every `amoo flow` call. Exits 1 \
-                unless every run passed. With --expect-system-dialog it also exits 1 unless amoo \
+                runtimes in parallel. Arguments after -- go to every `amoo flow` call. A run passes \
+                when amoo exits 0 and its report.json says so. Exits 1 unless every run passed. With --expect-system-dialog it also exits 1 unless amoo \
                 answered a system dialog in at least one run. An invalid option exits 64.
                 """
         )
@@ -277,7 +277,8 @@ struct Uita: AsyncParsableCommand {
                 over those amoo runtimes in parallel. Arguments after -- go to every `amoo flow` \
                 call. A fault survives when every flow passed with it; a fault name the app doesn't \
                 know survives too, so check the spelling of a survivor. A fault is inconclusive \
-                when no step failed but a run stopped before any step. Exits 1 unless every flow \
+                when a run didn't pass but nothing in the app was seen to fail: a failed \
+                precondition or setup step, a device or server problem, a system dialog. Exits 1 unless every flow \
                 passed with no fault and every fault was caught; a usage mistake exits 64.
                 """
         )

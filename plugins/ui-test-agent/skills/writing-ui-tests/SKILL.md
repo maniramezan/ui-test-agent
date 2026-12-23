@@ -83,7 +83,8 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   Password sheet in a step.
 - If the app takes planted faults at launch, set `"app_fault": ""` in `vars` and add the app's fault
   key with `${app_fault}` to every launch's `environment` (one `K=V` per line), so `uita faults` can
-  measure which faults the flows catch.
+  measure which faults the flows catch. Only a failed check, element or request catches one; a failed
+  precondition or setup step, or a system dialog in front, leaves the fault `inconclusive`.
 - Real backend: declare `"extensions": ["auth"]` at the top and set `auth_config` (the per-app
   config's path) in `vars`, so the run gets its own data set on a backend that supports sessions.
   Mocked: set `moq_config` in `vars`, and `moq_port` on the command line (`--var moq_port=<port>`).
@@ -179,7 +180,10 @@ from the working directory. `env up` calls started together each get their own d
 Use either `--runs` or `--failure-rate`. With neither, repeat runs 10 times. The maximum is 10,000.
 `--failure-rate 0.2` runs 14 times. Use 0.1 (29 runs) for a flow that will gate merges. Give each
 `--runtime-id` once (`repeat` and `faults` refuse a duplicate); several run in parallel. A repeat takes minutes: raise the harness's command timeout or run it in the background. Save stdout
-under `output_dir` for the report. The summary groups failures by step, tool and failure kind.
+under `output_dir` for the report. A run passes only when amoo exits 0 and its `report.json` says it
+passed; a run with `exitStatus` 0 and `passed` false says why in `failure` (a `kind` such as
+`report_missing` or `report_unreadable` means amoo left no usable report: check the `--amoo` command and
+the run's `amoo.log`). The summary groups failures by step, tool and failure kind.
 Open one failing run's `report.json`
 for the failed step's message and result, fix the cause, and repeat the whole count. Do not add
 sleeps or retries to hide a failure.

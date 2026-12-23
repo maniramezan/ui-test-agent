@@ -268,6 +268,89 @@ struct RepeatRunnerTests {
         #expect(summary.noSystemDialogMessage?.contains("2 of 3 runs left no readable report.json") == true)
     }
 
+    /// Exits with one status and leaves one report, or none, whatever it is asked to run.
+    private struct FixedAmoo: CommandRunner {
+        var status: Int32 = 0
+        let report: String?
+
+        func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
+            if let report, let index = arguments.firstIndex(of: "--output-dir") {
+                try Data(report.utf8).write(to: URL(filePath: arguments[index + 1]).appending(path: "report.json"))
+            }
+            return CommandResult(status: status, output: Data())
+        }
+    }
+
+    private func runOnce(_ report: String?, status: Int32 = 0) async throws -> RepeatSummary {
+        let output = directory()
+        defer { try? FileManager.default.removeItem(at: output) }
+        return try await RepeatRunner(runner: FixedAmoo(status: status, report: report)).run(
+            flow: "flow.amoo.json", runs: 1, runtimes: [], outputDirectory: output)
+    }
+
+    private static let passedStep = #"{"number": 1, "tool": "device_launch_app", "status": "passed"}"#
+
+    @Test("A command that exits 0 and writes no report passes nothing", .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/true")))
+    func commandThatIsNotAmoo() async throws {
+        let output = directory()
+        defer { try? FileManager.default.removeItem(at: output) }
+        let summary = try await RepeatRunner(amoo: "/usr/bin/true").run(
+            flow: "flow.amoo.json", runs: 2, runtimes: [], outputDirectory: output)
+        #expect(summary.passed == 0)
+        #expect(summary.outcomes.map(\.exitStatus) == [0, 0])
+        #expect(summary.failures == [FailureGroup(failure: .init(kind: "report_missing"), runs: [1, 2])])
+        #expect(summary.text.contains("2× exit 0, but amoo left no report.json: runs 1, 2"))
+    }
+
+    @Test(
+        "Exit 0 without a passing report is not a pass, and the outcome says why",
+        arguments: [
+            (nil, "report_missing"),
+            ("", "report_unreadable"),
+            (#"{"elapsed_ms": 900, "steps": [{"number": 1, "tool": "tap_el"#, "report_unreadable"),
+            ("{}", "report_empty"),
+            (#"{"steps": []}"#, "report_empty"),
+            (#"{"verdict": "pass", "steps": []}"#, "report_empty"),
+            (#"{"verdict": "fail", "steps": [\#(passedStep)]}"#, "report_not_passed"),
+            (#"{"verdict": "passed", "steps": [\#(passedStep)]}"#, "report_not_passed"),
+            (#"{"stopped": true, "steps": [\#(passedStep)]}"#, "report_not_passed"),
+            (#"{"steps": [{"number": 1, "tool": "tap_element"}]}"#, "report_not_passed"),
+        ] as [(String?, String)])
+    func zeroExitWithoutAPassingReport(report: String?, kind: String) async throws {
+        let summary = try await runOnce(report)
+        #expect(summary.passed == 0)
+        #expect(summary.outcomes[0].exitStatus == 0)
+        #expect(summary.outcomes[0].failure == .init(kind: kind))
+        #expect(summary.text.contains("1× exit 0, but "))
+    }
+
+    @Test("Exit 0 with a failed or unknown step is not a pass and names the step", arguments: ["failed", "unknown"])
+    func zeroExitWithAStepThatDidNotPass(status: String) async throws {
+        let summary = try await runOnce(#"{"steps": [\#(Self.passedStep), {"number": 2, "tool": "assert_visible", "status": "\#(status)"}]}"#)
+        #expect(summary.passed == 0)
+        #expect(summary.outcomes[0].failure == .init(step: 2, tool: "assert_visible"))
+    }
+
+    @Test("A nonzero exit is not a pass whatever the report says")
+    func nonzeroExitWithAPassingReport() async throws {
+        for report in [#"{"verdict": "pass", "steps": [\#(Self.passedStep)]}"#, #"{"steps": [\#(Self.passedStep)]}"#] {
+            let summary = try await runOnce(report, status: 1)
+            #expect(summary.passed == 0)
+            #expect(summary.outcomes[0].exitStatus == 1)
+        }
+    }
+
+    @Test("An optional failure passes, with a verdict and without one, and so does a result that isn't an object")
+    func optionalFailurePasses() async throws {
+        let optional = #"{"number": 2, "tool": "tap_element", "status": "optional_failed", "result": {"failure_kind": "selector_miss"}}"#
+        let odd = #"{"number": 3, "tool": "other.step", "status": "passed", "result": "text"}"#
+        for verdict in ["", #""verdict": "pass", "#] {
+            let summary = try await runOnce(#"{\#(verdict)"steps": [\#(Self.passedStep), \#(optional), \#(odd)]}"#)
+            #expect(summary.passed == 1)
+            #expect(summary.outcomes[0].failure == nil)
+        }
+    }
+
     @Test("A dialog field of another shape is not counted and keeps the rest of the report")
     func otherShape() async throws {
         let amoo = StubAmoo(extraSteps: [1: DialogStep.otherShape], exitsNonZero: [1])

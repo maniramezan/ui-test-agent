@@ -148,7 +148,12 @@ Explicit and calculated counts above 10,000 are refused before allocating jobs.
 Both `repeat` and `faults` reject duplicate runtime IDs before scheduling any run. `amoo flow`
 takes `--runtime-id` only as proof of ownership, so uita looks each id up in `amoo env list --json` and passes
 its `--device` and `--port` too; an id that isn't listed as running fails before any run. `--failure-rate`
-works the count out: n ≥ ln(0.05) / ln(1 − p), at least 10 (0.2 → 14, 0.1 → 29). The summary gives the pass
+works the count out: n ≥ ln(0.05) / ln(1 − p), at least 10 (0.2 → 14, 0.1 → 29). A run passes only when amoo exits 0 and the
+run's `report.json` is readable, lists a step and says the run passed: its `verdict` is `pass`, or, from an
+amoo that writes no `verdict` (before `690cb20`), every step passed or was an optional failure and the run
+wasn't stopped. A run that exits 0 without that isn't a pass: `exitStatus` stays 0, and `failure` names the
+step, or, with no failed step, has only a `kind`: `report_missing`, `report_unreadable` (truncated or not
+JSON), `report_empty` (no steps) or `report_not_passed`. The summary gives the pass
 rate, flow times, the failure rate the passes rule out, and failures grouped by step, tool and amoo's
 `failure_kind`, never by message text. It also lists runs whose `moq-session.json` shows unmatched or refused
 requests, and, from each run's `report.json`, the runs where amoo answered a system dialog (a step's result has
@@ -174,9 +179,18 @@ each flow sets it to `""` in `vars` and puts it in every launch environment (inc
 `start_session`) under the app's own key. Before any run uita refuses a flow
 that omits the variable from any launch
 (every fault would survive it), flows of more than one platform, and fault names other than letters,
-digits, `.`, `_` and `-`, and a runtime of another platform. A fault is `inconclusive` when no step
-failed but a run stopped without a verdict (a runtime or server went away, or amoo couldn't decide
-and exited 4), since that run proves nothing. A misspelt fault name survives, because the app ignores names it doesn't know. One
+digits, `.`, `_` and `-`, and a runtime of another platform. A run passes by the
+same rule as in `repeat`. A run catches a fault only when its first failed step failed for a reason about
+the app: `failure_kind` `assertion_mismatch`, `selector_miss`, `expectation_not_met`, `start_covered` or
+`checked_reports_selection`; with no kind, `code` `element_not_found`, `element_not_actionable`,
+`ambiguous_selector`, `index_out_of_range`, `parent_not_found`, `not_reached` or `target_covered`; a
+`moq.assert_*` check moqserver answered with no; or an audit that ran and whose `verdict` is `fail`.
+Anything else is no catch, a reason uita doesn't know included: `failure_class` `precondition`, a system
+dialog in front (`blocking_dialog`), a `failure_scope`, any other kind or code, a `moq.*` or `auth.*` step
+that couldn't run, a failed launch, exit 4 (amoo couldn't decide), or no failed step at all. amoo gives no
+kind or code when `tap_element` refuses a disabled or covered target, so that isn't a catch either; check
+the state with an assertion first. A fault that no run caught is `inconclusive` when some run didn't pass,
+since that run proves nothing, and the text summary says why for each. A misspelt fault name survives, because the app ignores names it doesn't know. One
 run per pair, so a flaky flow can catch a fault by chance: the summary
 names the failed step of every catch, and `repeat` on that flow tells a flake from a catch. Exits 1
 unless every flow passed its baseline and every fault was caught; a usage mistake exits 64.

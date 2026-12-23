@@ -56,7 +56,8 @@ where it doesn't apply.
 - `lint`: the error and warning counts from the final flow's last `uita lint --json`: the
   `--for-generation` run, or the plain one when the run stopped before generation; `null` if lint
   never ran.
-- `repeat`: `runs` and `passed` from `uita repeat`'s summary; `null` if it never ran.
+- `repeat`: `runs` and `passed` from `uita repeat`'s summary; `null` if it never ran. Take `passed` as
+  printed, never from exit statuses: a run that exits 0 without a passing `report.json` didn't pass.
 - `generated_test`: `null` when no test was generated. `file` is its path, `framework` is
   `xcuitest`, `compose` or `espresso`, `run` is how many devices ran it and on how many it passed
   (`null` if it never ran), and `hand_edits` is below. Once the file exists it is reviewed, even
@@ -69,7 +70,8 @@ run from `app_repo`, checks the JSON against the schema and the status rules bel
 the lint and repeat counts with the saved `uita lint --for-generation --json` and
 `uita repeat --json` output for the same flow. Use `--require-summaries` for caller runs.
 It requires the corresponding file for each non-null summary and checks repeat numbering,
-exit statuses and pass totals. A command that stops without JSON leaves its field null and
+exit statuses and pass totals. A passing run needs exit status 0 and no `failure`; a run that exited 0
+without passing needs a `failure` saying why. A command that stops without JSON leaves its field null and
 needs an explanation in findings. Use `--require-native` and the device arguments in step 6.
 The validator checks the generated class and compares native outcomes with the reported counts.
 Use a fresh result directory. Android serials come from the caller's command mapping and cannot

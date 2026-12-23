@@ -11,9 +11,19 @@ actor FaultStubAmoo: CommandRunner {
     private let unreachable: Set<String>
     /// Faults whose runs end with amoo's unknown verdict at step 4.
     private let undecided: Set<String>
+    /// The step a failing run stops at.
+    private let failedStep: String
+    private let failedStatus: Int32
     private(set) var calls: [[String]] = []
 
-    init(catches: [String: Set<String>], unreachable: Set<String> = [], undecided: Set<String> = []) {
+    static let assertion = #"{"number": 4, "name": "Count", "tool": "assert_visible", "status": "failed", "result": {"failure_kind": "assertion_mismatch"}}"#
+
+    init(
+        catches: [String: Set<String>], unreachable: Set<String> = [], undecided: Set<String> = [],
+        failedStep: String = assertion, failedStatus: Int32 = 1
+    ) {
+        self.failedStep = failedStep
+        self.failedStatus = failedStatus
         self.catches = catches
         self.unreachable = unreachable
         self.undecided = undecided
@@ -38,13 +48,13 @@ actor FaultStubAmoo: CommandRunner {
             return CommandResult(status: 4, output: Data())
         }
         let fails = catches[flow, default: []].contains(fault)
-        let failed = fails ? #", {"number": 4, "name": "Count", "tool": "assert_visible", "status": "failed", "result": {"failure_kind": "assertion_mismatch"}}"# : ""
+        let failed = fails ? ", " + failedStep : ""
         let report = #"{"elapsed_ms": 1200, "steps": [{"number": 1, "tool": "device_launch_app", "status": "passed"}\#(failed)]}"#
         try Data(report.utf8).write(to: URL(filePath: arguments[index + 1]).appending(path: "report.json"))
         // A run takes a moment, as a real one does, so every worker gets a share: an instant answer
         // lets one worker take every run before the others start.
         try await Task.sleep(for: .milliseconds(20))
-        return CommandResult(status: fails ? 1 : 0, output: Data())
+        return CommandResult(status: fails ? failedStatus : 0, output: Data())
     }
 }
 
@@ -154,7 +164,73 @@ struct FaultRunnerTests {
         #expect(summary.results[0].caughtBy.isEmpty)
         #expect(summary.caught == 0)
         #expect(!summary.allCaught)
-        #expect(summary.text.contains("inconclusive gone: no step failed, but 1 run(s) stopped without a verdict"))
+        #expect(summary.text.contains("inconclusive gone: 1 run(s) didn't pass, for reasons that say nothing about the app"))
+        #expect(summary.text.contains("\(flow): failed before any step, exit 1, see "))
+    }
+
+    private func verdict(ofStep tool: String, result: String?, status: Int32 = 1) async throws -> FaultSummary {
+        let folder = directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let flow = try write("ios/flow.amoo.json", in: folder)
+        let fields = result.map { #", "result": \#($0)"# } ?? ""
+        let step = #"{"number": 4, "tool": "\#(tool)", "status": "failed"\#(fields)}"#
+        return try await FaultRunner(
+            runner: FaultStubAmoo(catches: [flow: ["a"]], failedStep: step, failedStatus: status)
+        ).run(flows: [flow], faults: ["a"], runtimes: [], outputDirectory: folder.appending(path: "out"))
+    }
+
+    @Test(
+        "A failed check, element or request catches the fault",
+        arguments: [
+            ("assert_visible", #"{"failure_kind": "assertion_mismatch", "passed": false}"#),
+            ("tap_element", #"{"code": "element_not_found", "failure_kind": "selector_miss"}"#),
+            ("tap_element", #"{"failure_kind": "expectation_not_met"}"#),
+            ("tap_element", #"{"failure_kind": "selector_miss", "blocking_dialog": {"title": "Delete all tasks?", "system": false}}"#),
+            ("set_text", #"{"code": "element_not_actionable"}"#),
+            ("scroll_to_element", #"{"code": "not_reached"}"#),
+            ("audit_accessibility_native", #"{"verdict": "fail", "executionStatus": "succeeded"}"#),
+            ("moq.assert_request", #"{"ok": false, "count": 0}"#),
+            ("moq.assert_no_rejected_requests", #"{"ok": false, "count": 1}"#),
+        ])
+    func appFailuresCatch(tool: String, result: String) async throws {
+        let summary = try await verdict(ofStep: tool, result: result)
+        #expect(summary.results.map(\.verdict) == [.caught])
+        #expect(summary.allCaught)
+    }
+
+    @Test(
+        "A step that failed for a reason outside the app is inconclusive",
+        arguments: [
+            ("assert_visible", #"{"failure_kind": "assertion_mismatch", "failure_class": "precondition"}"#),
+            ("set_posture", #"{"code": "posture_not_controllable", "failure_kind": "device_hub_busy", "failure_class": "precondition"}"#),
+            ("tap_element", #"{"failure_kind": "selector_miss", "blocking_dialog": {"title": "Save Password?", "system": true}}"#),
+            ("swipe_in_direction", #"{"code": "system_dialog_after_gesture", "failure_kind": "system_dialog_after_gesture"}"#),
+            ("assert_visible", #"{"failure_kind": "observation_failed"}"#),
+            ("assert_visible", #"{"failure_kind": "assertion_mismatch", "failure_scope": "companion_channel"}"#),
+            ("start_session", #"{"code": "startup_failed"}"#),
+            ("tap_element", #"{"code": "deadline_exceeded"}"#),
+            ("fill_field", #"{"code": "invalid_argument"}"#),
+            ("audit_accessibility_native", #"{"verdict": "fail", "executionStatus": "failed"}"#),
+            ("device_launch_app", #"{"verified": false}"#),
+            ("moq.select_variant", nil),
+            ("moq.assert_request", nil),
+            ("auth.disable_user", nil),
+        ] as [(String, String?)])
+    func setupFailuresAreInconclusive(tool: String, result: String?) async throws {
+        let summary = try await verdict(ofStep: tool, result: result)
+        #expect(summary.results.map(\.verdict) == [.inconclusive])
+        #expect(summary.results[0].caughtBy.isEmpty)
+        #expect(summary.results[0].checks[0].failure?.step == 4)
+        #expect(!summary.allCaught)
+        #expect(summary.text.contains("step 4 \(tool)"))
+        let json = String(decoding: try JSONEncoder().encode(summary), as: UTF8.self)
+        #expect(!json.contains("notAboutApp"))
+    }
+
+    @Test("A failed step under exit 0 or 4 catches nothing", arguments: [0, 4] as [Int32])
+    func contradictoryExit(status: Int32) async throws {
+        let summary = try await verdict(ofStep: "assert_visible", result: #"{"failure_kind": "assertion_mismatch"}"#, status: status)
+        #expect(summary.results.map(\.verdict) == [.inconclusive])
     }
 
     @Test("An unknown verdict catches nothing and keeps the step it stopped at")

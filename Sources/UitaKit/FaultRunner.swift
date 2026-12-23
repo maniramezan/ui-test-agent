@@ -13,23 +13,35 @@ public struct FaultCheck: Codable, Sendable, Equatable {
     public var elapsedMs: Int?
     public var failure: RunOutcome.Failure?
     public var outputDirectory: String
+    /// Why the failed step says nothing about the app; for the text summary, not in the JSON.
+    var notAboutApp: String?
+
+    enum CodingKeys: String, CodingKey {
+        case flow, fault, runtime, passed, exitStatus, elapsedMs, failure, outputDirectory
+    }
+
+    /// Whether the run shows the app misbehaving. Exit 4 is amoo's "unknown" verdict, and exit 0
+    /// contradicts a failure, so neither proves anything.
+    var catchesFault: Bool {
+        !passed && failure != nil && ![0, 4].contains(exitStatus) && notAboutApp == nil
+    }
 }
 
 /// Whether any flow noticed one fault.
 public struct FaultResult: Codable, Sendable, Equatable {
     public enum Verdict: String, Codable, Sendable {
-        /// A step of some flow failed with the fault in the app.
+        /// A check, an element or a request of some flow failed with the fault in the app.
         case caught
         /// Every flow passed with the fault in the app.
         case survived
-        /// No step failed, but some run stopped before reaching one (a runtime or server went
-        /// away), so the fault may have been missed.
+        /// Nothing in the app was seen to fail, but some run didn't pass (setup failed, a runtime or
+        /// server went away, a system dialog was in front), so the fault may have been missed.
         case inconclusive
     }
 
     public var fault: String
     public var verdict: Verdict
-    /// The runs in which a step failed: the flows that caught the fault.
+    /// The runs in which a step failed because of the app: the flows that caught the fault.
     public var caughtBy: [FaultCheck]
     /// Every run with this fault, passed or not.
     public var checks: [FaultCheck]
@@ -37,8 +49,7 @@ public struct FaultResult: Codable, Sendable, Equatable {
     init(fault: String, checks: [FaultCheck]) {
         self.fault = fault
         self.checks = checks
-        // Exit 4 is amoo's "unknown" verdict, which proves nothing about the fault.
-        caughtBy = checks.filter { !$0.passed && $0.failure != nil && $0.exitStatus != 4 }
+        caughtBy = checks.filter(\.catchesFault)
         if !caughtBy.isEmpty {
             verdict = .caught
         } else if checks.contains(where: { !$0.passed }) {
@@ -96,9 +107,11 @@ public struct FaultSummary: Codable, Sendable, Equatable {
             case .inconclusive:
                 let stopped = result.checks.filter { !$0.passed }
                 lines.append(
-                    "  inconclusive \(result.fault): no step failed, but \(stopped.count) run(s) stopped without a verdict:")
+                    "  inconclusive \(result.fault): \(stopped.count) run(s) didn't pass, for reasons that say nothing about the app:")
                 for check in stopped {
-                    lines.append("    \(check.flow): exit \(check.exitStatus), see \(check.outputDirectory)")
+                    let why = check.notAboutApp.map { ", \($0)" } ?? ""
+                    lines.append(
+                        "    \(check.flow): \(Self.describe(check.failure))\(why), exit \(check.exitStatus), see \(check.outputDirectory)")
                 }
             case .caught:
                 lines.append("  caught \(result.fault) by \(result.caughtBy.count) of \(usable) flows:")
@@ -113,6 +126,9 @@ public struct FaultSummary: Codable, Sendable, Equatable {
     private static func describe(_ failure: RunOutcome.Failure?) -> String {
         guard let failure else {
             return "failed before any step"
+        }
+        if let problem = failure.reportProblem {
+            return problem
         }
         let step = failure.step.map { "step \($0)" } ?? "a step"
         let tool = failure.tool.map { " \($0)" } ?? ""
@@ -222,11 +238,11 @@ public struct FaultRunner: Sendable {
             let result = await invocation.run(
                 flow: job.flow, runtime: runtime, directory: job.directory,
                 extraArguments: extraArguments + ["--var", "\(variable)=\(job.fault ?? "")"])
-            Self.logger.infoPublic("Flow run finished fault=\(job.fault ?? "none") passed=\(result.passed)")
+            Self.logger.infoPublic("Flow run finished fault=\(job.fault ?? "none") passed=\(result.passed) aboutApp=\(result.notAboutApp == nil)")
             return FaultCheck(
                 flow: job.flow, fault: job.fault, runtime: runtime?.id, passed: result.passed,
                 exitStatus: result.status, elapsedMs: result.elapsedMs, failure: result.failure,
-                outputDirectory: job.directory.path)
+                outputDirectory: job.directory.path, notAboutApp: result.notAboutApp)
         }
     }
 

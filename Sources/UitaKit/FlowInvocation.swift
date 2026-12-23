@@ -12,9 +12,31 @@ struct FlowRunResult: Sendable, Equatable {
     var rejected: Int?
     var dismissedDialog: Int?
     var blockingDialog: Int?
+    /// Whether `report.json` itself says the run passed. An exit status alone proves nothing: a
+    /// command that isn't amoo, or a report that never got written, can exit 0 too.
+    var reportPassed = false
+    /// Why the failed step says nothing about the app, or nil when it does (or no step failed).
+    var notAboutApp: String?
 
     var passed: Bool {
-        status == 0
+        status == 0 && reportPassed
+    }
+}
+
+/// Why a run that exited 0 did not pass when no step explains it; the outcome's `failure.kind`.
+enum ReportProblem: String {
+    case missing = "report_missing"
+    case unreadable = "report_unreadable"
+    case empty = "report_empty"
+    case notPassed = "report_not_passed"
+
+    var explanation: String {
+        switch self {
+        case .missing: "exit 0, but amoo left no report.json"
+        case .unreadable: "exit 0, but report.json can't be read"
+        case .empty: "exit 0, but report.json lists no step"
+        case .notPassed: "exit 0, but report.json doesn't say the run passed"
+        }
     }
 }
 
@@ -47,7 +69,10 @@ struct FlowInvocation: Sendable {
         } catch {
             Self.logger.error("A flow run could not start", error: error, context: "directory=\(directory.lastPathComponent)")
         }
-        if let report = Self.read(Report.self, at: directory.appending(path: "report.json")) {
+        let reportURL = directory.appending(path: "report.json")
+        let report = Self.read(Report.self, at: reportURL)
+        if let report {
+            result.reportPassed = report.passed
             result.elapsedMs = report.elapsedMs
             result.dismissedDialog = report.steps.map { $0.count { $0.result?.dismissedDialog?.isSystem == true } }
             result.blockingDialog = report.steps.map { steps in
@@ -62,7 +87,20 @@ struct FlowInvocation: Sendable {
             {
                 result.failure = .init(
                     step: failed.number, name: failed.name, tool: failed.tool, kind: failed.result?.failureKind)
+                result.notAboutApp = failed.notAboutApp
             }
+        }
+        if result.status == 0, !result.passed {
+            if result.failure == nil {
+                let problem: ReportProblem =
+                    if let report {
+                        report.steps?.isEmpty == false ? .notPassed : .empty
+                    } else {
+                        FileManager.default.fileExists(atPath: reportURL.path) ? .unreadable : .missing
+                    }
+                result.failure = .init(kind: problem.rawValue)
+            }
+            Self.logger.infoPublic("A run exited 0 without a passing report kind=\(result.failure?.kind ?? "none")")
         }
         if let session = Self.read(SessionRecord.self, at: directory.appending(path: "moq-session.json")) {
             result.requests = session.requests
@@ -94,20 +132,40 @@ struct FlowInvocation: Sendable {
                 }
 
                 let failureKind: String?
+                let failureClass: String?
+                let failureScope: String?
+                let code: String?
+                /// An audit's or accessibility check's own judgement, and whether it could run.
+                let verdict: String?
+                let executionStatus: String?
+                /// moqserver's answer to a request check.
+                let ok: Bool?
                 let dismissedDialog: Dialog?
                 let blockingDialog: Dialog?
 
                 enum CodingKeys: String, CodingKey {
                     case failureKind = "failure_kind"
+                    case failureClass = "failure_class"
+                    case failureScope = "failure_scope"
+                    case code
+                    case verdict
+                    case executionStatus
+                    case ok
                     case dismissedDialog = "dismissed_dialog"
                     case blockingDialog = "blocking_dialog"
                 }
 
-                /// A dialog field of another shape counts as none instead of making the whole
-                /// report unreadable.
+                /// A field of another shape counts as none instead of making the whole report
+                /// unreadable: an extension's result can hold anything.
                 init(from decoder: any Decoder) throws {
                     let container = try decoder.container(keyedBy: CodingKeys.self)
-                    failureKind = try container.decodeIfPresent(String.self, forKey: .failureKind)
+                    failureKind = try? container.decodeIfPresent(String.self, forKey: .failureKind)
+                    failureClass = try? container.decodeIfPresent(String.self, forKey: .failureClass)
+                    failureScope = try? container.decodeIfPresent(String.self, forKey: .failureScope)
+                    code = try? container.decodeIfPresent(String.self, forKey: .code)
+                    verdict = try? container.decodeIfPresent(String.self, forKey: .verdict)
+                    executionStatus = try? container.decodeIfPresent(String.self, forKey: .executionStatus)
+                    ok = try? container.decodeIfPresent(Bool.self, forKey: .ok)
                     dismissedDialog = try? container.decodeIfPresent(Dialog.self, forKey: .dismissedDialog)
                     blockingDialog = try? container.decodeIfPresent(Dialog.self, forKey: .blockingDialog)
                 }
@@ -118,14 +176,85 @@ struct FlowInvocation: Sendable {
             let tool: String?
             let status: String?
             let result: Result?
+
+            enum CodingKeys: String, CodingKey {
+                case number, name, tool, status, result
+            }
+
+            /// A result that isn't an object counts as none.
+            init(from decoder: any Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                number = try container.decodeIfPresent(Int.self, forKey: .number)
+                name = try container.decodeIfPresent(String.self, forKey: .name)
+                tool = try container.decodeIfPresent(String.self, forKey: .tool)
+                status = try container.decodeIfPresent(String.self, forKey: .status)
+                result = try? container.decodeIfPresent(Result.self, forKey: .result)
+            }
+
+            /// amoo's `failure_kind`s for a check, an element or a tap outcome the app got wrong. The
+            /// others say amoo couldn't look, the device was in another state, or a dialog intervened.
+            private static let appKinds: Set = [
+                "assertion_mismatch", "selector_miss", "expectation_not_met", "start_covered",
+                "checked_reports_selection",
+            ]
+            /// The same for amoo's error `code`s, on results without a `failure_kind`.
+            private static let appCodes: Set = [
+                "element_not_found", "element_not_actionable", "ambiguous_selector", "index_out_of_range",
+                "parent_not_found", "not_reached", "target_covered",
+            ]
+
+            /// Why this failed step says nothing about the app, or nil when it does. A reason this
+            /// build doesn't know counts as saying nothing.
+            var notAboutApp: String? {
+                if result?.failureClass == "precondition" {
+                    return "a failed precondition"
+                }
+                if result?.blockingDialog?.isSystem == true {
+                    return "a system dialog was in front"
+                }
+                if let scope = result?.failureScope {
+                    return "a device or companion failure (\(scope))"
+                }
+                if let kind = result?.failureKind {
+                    return Self.appKinds.contains(kind) ? nil : "amoo could not judge the app"
+                }
+                if let code = result?.code {
+                    return Self.appCodes.contains(code) ? nil : "a setup or tool error (\(code))"
+                }
+                // A request check moqserver answered carries that answer; one that couldn't run has no result.
+                if tool?.hasPrefix("moq.assert_") == true, result?.ok == false {
+                    return nil
+                }
+                if result?.verdict == "fail", [nil, "succeeded"].contains(result?.executionStatus) {
+                    return nil
+                }
+                return "amoo gave no reason that points at the app"
+            }
         }
 
         let elapsedMs: Int?
         let steps: [Step]?
+        /// `pass`, `fail` or `unknown`, from amoo `690cb20` on.
+        let verdict: String?
+        let stopped: Bool?
 
         enum CodingKeys: String, CodingKey {
             case elapsedMs = "elapsed_ms"
             case steps
+            case verdict
+            case stopped
+        }
+
+        /// amoo's verdict decides; a report without one passes when every step passed or was an
+        /// optional failure and the run wasn't cut short. A report with no step proves nothing.
+        var passed: Bool {
+            guard let steps, !steps.isEmpty else {
+                return false
+            }
+            if let verdict {
+                return verdict == "pass"
+            }
+            return stopped != true && steps.allSatisfy { ["passed", "optional_failed"].contains($0.status) }
         }
     }
 

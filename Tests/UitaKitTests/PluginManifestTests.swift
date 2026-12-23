@@ -251,6 +251,9 @@ struct PluginManifestTests {
             summary["outcomes"] = outcomes
             #expect(try await status() == 1)
         }
+        outcomes[0] = ["run": 1, "passed": true, "exitStatus": 0, "failure": ["kind": "report_missing"]]
+        summary["outcomes"] = outcomes
+        #expect(try await status() == 1, "a passing run has no failure")
     }
 
     @Test("The report example in references/report.md is valid against assets/report.schema.json")

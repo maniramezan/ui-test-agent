@@ -113,9 +113,15 @@ def check_outcomes(summary):
     for number, outcome in enumerate(outcomes, 1):
         require(type(outcome["run"]) is int and outcome["run"] == number,
                 "Repeat outcomes must be numbered consecutively from 1")
-        require(type(outcome["exitStatus"]) is int and type(outcome["passed"]) is bool
-                and outcome["passed"] == (outcome["exitStatus"] == 0),
-                f"Run {number} disagrees with its exit status")
+        require(type(outcome["exitStatus"]) is int and type(outcome["passed"]) is bool,
+                f"Run {number} lacks its exit status or result")
+        failure = outcome.get("failure")
+        if outcome["passed"]:
+            require(outcome["exitStatus"] == 0, f"Run {number} passed with a nonzero exit status")
+            require(failure is None, f"Run {number} passed with a failure")
+        elif outcome["exitStatus"] == 0:
+            # A zero exit isn't a pass on its own: uita says what the run's report.json lacked.
+            require(isinstance(failure, dict) and failure, f"Run {number} exited 0 and failed without a reason")
         passed += outcome["passed"]
     require(passed == summary["passed"], "Repeat pass count disagrees with outcomes")
 
