@@ -218,7 +218,7 @@
             "type" : "object"
           },
           "requireSession" : {
-            "description" : "Whether this platform's runs serve with --require-session.",
+            "description" : "Advisory: whether this platform's moqserver should serve with --require-session. The bridge can't set the flag.",
             "type" : "boolean"
           }
         },

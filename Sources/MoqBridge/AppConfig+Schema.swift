@@ -115,7 +115,7 @@ extension AppConfig.PlatformConfig: ConfigSchemaDescribed {
                         required: true)
                 case .requireSession:
                     ConfigSchema.Property(
-                        key.rawValue, .boolean("Whether this platform's runs serve with --require-session."),
+                        key.rawValue, .boolean("Advisory: whether this platform's moqserver should serve with --require-session. The bridge can't set the flag."),
                         required: true)
                 case .launchEnvironment:
                     ConfigSchema.Property(
