@@ -230,23 +230,45 @@ public struct AdminClient: Sendable {
         return url.appending(queryItems: [URLQueryItem(name: "operation", value: operation)])
     }
 
-    /// The admin-API behaviours this server supports (`GET /_admin/version`). A server without the
-    /// route predates all of them, so a 404 answers an empty list.
+    /// What `GET /_admin/version` reports. A build from source has no version or commit.
+    public struct ServerVersion: Codable, Sendable, Equatable {
+        public var version: String?
+        public var commit: String?
+        public var capabilities: [String]
+    }
+
+    /// The admin-API behaviours this server supports (`GET /_admin/version`).
     public func capabilities() async throws -> [String] {
-        struct Version: Decodable {
-            let capabilities: [String]
-        }
+        try await version().capabilities
+    }
+
+    /// The server's version and capabilities (`GET /_admin/version`). A server without the route
+    /// predates every capability, so a 404 answers an empty list.
+    public func version() async throws -> ServerVersion {
         let url = baseURL.appending(path: "_admin/version")
         let (data, response) = try await send("GET", url: url)
         if response.statusCode == 404 {
             Self.logger.infoPublic("No version route at \(url.absoluteString); assuming no capabilities")
-            return []
+            return ServerVersion(capabilities: [])
         }
         try Self.check(response, data: data, method: "GET", url: url)
-        guard let version = try? JSONDecoder().decode(Version.self, from: data) else {
+        guard let version = try? JSONDecoder().decode(ServerVersion.self, from: data) else {
             throw BridgeError.malformedResponse(url: url.absoluteString)
         }
-        return version.capabilities
+        return version
+    }
+
+    /// The options the server was started with (`GET /_admin/settings`), under moqserver's own
+    /// names. Only a server with the `server-settings` capability has the route.
+    public func settings() async throws -> [String: JSONValue] {
+        let url = baseURL.appending(path: "_admin/settings")
+        Self.logger.debugPublic("Reading moqserver settings at \(url.absoluteString)")
+        let (data, response) = try await send("GET", url: url)
+        try Self.check(response, data: data, method: "GET", url: url)
+        guard let settings = try? JSONDecoder().decode([String: JSONValue].self, from: data) else {
+            throw BridgeError.malformedResponse(url: url.absoluteString)
+        }
+        return settings
     }
 
     @discardableResult

@@ -3,8 +3,8 @@
 `uita` (`Sources/Uita`, over the `Sources/UitaKit` library) is what the agent, or a person, runs around amoo
 with no model cost. It works on any flow, mocked or not.
 
-Restated in: the `writing-ui-tests` skill (steps 2, 3, 4 and 5), the `mocking-with-moqserver` skill ("In a
-flow", `uita coverage`) and the `onboarding-an-app` skill ("The per-app config", "Done when"). Change them in
+Restated in: the `writing-ui-tests` skill ("Running a case for a caller", steps 2, 3, 4 and 5), the
+`mocking-with-moqserver` skill ("Serving it", "In a flow", `uita coverage`) and the `onboarding-an-app` skill ("The per-app config", "Done when"). Change them in
 the same commit.
 
 `uita config schema` prints the per-app config's JSON Schema ([per-app config](app-config.md)), and `uita
@@ -229,6 +229,48 @@ time, and `activate_scenario` steps, whose pairs aren't counted (`moq-author` ca
 scenario's variants yet). GraphQL operations of one endpoint count as one endpoint. The bundle is
 read with `moq-author endpoint list` and sequential `endpoint get` calls because concurrent readers can return `E_PROJECT_BUSY`; `${name}`s are filled from `vars`. Exits 0
 whatever the coverage.
+
+## doctor
+
+`uita doctor [--config <path>] [--port <n>] [--amoo <command>] [--moq-author <command>] [--json]` checks that
+the tools and servers a run needs are there and new enough. It needs no device; devices are `amoo doctor`'s
+job. It changes nothing: it starts tools only to ask what they are, sends servers only GETs and opens no
+moqserver session. It never prints a credential, a header or the text of a server's refusal.
+
+`--config` names the file for both extensions, as a flow's `moq_config` does. Without it each extension's own
+environment variable does (`AMOO_EXT_MOQ_CONFIG`, `AMOO_EXT_AUTH_CONFIG`), and with none of them no server is
+checked. moqserver's port is `--port`, then `MOQ_PORT`, then the config's.
+
+A check is `pass`, `warn` or `fail`, and a `warn` or `fail` has a `reason` from "Failure reasons" above. What
+doctor couldn't find out, because something before it failed or the server can't say, is a `warn` with
+`missing_evidence`.
+
+| `id` | Passes when | Otherwise |
+| --- | --- | --- |
+| `amoo` | amoo answers `amoo capabilities`. | fail, `setup` |
+| `amoo-codegen` | amoo has `codegen.pre_launch_steps` and `codegen.member_dedupe`. | fail, `unsupported_capability` |
+| `moq-author` | An executable file of that name is found; it isn't started. | warn, `setup` |
+| `extension-moq`, `extension-auth` | The extension is where amoo looks (`AMOO_EXTENSION_PATH`, then `PATH`), has uita's version, and answers `describe` with protocol 1 and exactly the steps `StepCatalog` lists. | `setup`, or `unsupported_capability` for the protocol or the steps; fail when the config has that extension's section, else warn |
+| `config` | The file can be read, has no problem `uita lint` would report as `config-invalid`, and has a section for an extension; a file an environment variable names must have that extension's section. | fail, `setup` |
+| `moqserver` | The port and admin credentials can be used, one GET of `server.readinessPath` answers 2xx (no waiting for `readinessTimeoutSeconds`), and `GET /_admin/version` answers. | fail, `setup` |
+| `moqserver-capabilities` | moqserver has every capability a `moq.*` step can need ([moq extension](moq-extension.md), "The server"). | `unsupported_capability`: fail without `request-query`, else warn |
+| `moqserver-settings` | `GET /_admin/settings` says the three capture flags are on, and `requireSession` is what some platform in the config asks for. | warn, `missing_evidence` for a capture flag that is off (also when `requireSession` differs too), `setup` for `requireSession` alone |
+| `auth-backend` | The auth emulator answers 2xx at its root, or the backend at `auth.baseURL` gives any HTTP answer. | fail, `setup` |
+
+The `moqserver*` checks run when the config has the moq sections, `auth-backend` when it has `auth`. A
+moqserver without the capability `server-settings` (before `b924944`) isn't asked for its settings:
+`moqserver-settings` is then a `warn` with `missing_evidence`. When platforms ask for different
+`requireSession` values, either one passes, since doctor doesn't know which platform the server is for.
+
+`--json` prints `schema` (1), `ok` (no check failed) and `checks` (`id`, `status`, `reason`, `message`), and
+the facts it read: `amoo` (`path`, `version`), `extensions` (`name`, `path`, `version`, `protocol`) and
+`moqserver` (`version`, `commit`, `capabilities`, and `settings` under moqserver's own keys). A fact it doesn't
+have is left out, as a source build's `version` and `commit` are. Exits 1 when a check failed, 0 otherwise,
+and 64 for a usage mistake. A config can name more than one case needs: a mocked case without `auth.*` steps
+doesn't need `auth-backend`, so read the checks, not only the exit status.
+
+Not checked: which commit of moqserver's test client the app's test target pins, amoo's test context, and
+whether amoo is new enough for the skills (only the two capabilities above).
 
 ## Not built: triage
 

@@ -73,6 +73,7 @@ let package = Package(
         .executableTarget(
             name: "Uita",
             dependencies: [
+                "ExtensionKit",
                 "UitaKit",
                 "TelemetryKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),

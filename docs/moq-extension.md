@@ -45,7 +45,8 @@ change or go away in any commit or release, so pin an exact one or call `amoo-ex
   `request-query-increasing` (moqserver `9e93779`) for those lists. A step whose capability is missing fails with
   the name and the first moqserver commit that has it, without calling the server, so an old server can't pass a
   check by matching nothing. Check capabilities, never the version: source builds report `version` and `commit`
-  as null. moqserver's `docs/NON_GOALS.md` lists what it won't do; read it before asking for a server feature.
+  as null. `uita doctor` checks the same list before a run ([uita](uita.md), "doctor"). moqserver's
+  `docs/NON_GOALS.md` lists what it won't do; read it before asking for a server feature.
 - `endpoint` is a moqserver endpoint key as `GET /_admin/endpoints` lists it. From moqserver `543bd37` a
   trailing-slash difference resolves, and an unknown key answers 400 with the closest key, which fails the
   step, so a `times: 0` check can't pass on a typo. Older servers silently match nothing.
@@ -54,7 +55,8 @@ change or go away in any commit or release, so pin an exact one or call `amoo-ex
   server and can't set its flags, and `session start` only echoes the key. To reject mock requests that have no
   `X-Mock-Session` (428), the app's serve script starts it strict: `moqserver serve --project <bundle>
   --port <port> --require-session --capture-request-headers --capture-request-query
-  --capture-request-bodies 65536`.
+  --capture-request-bodies 65536`. A moqserver with the capability `server-settings` (`b924944`) reports how it
+  was started at `GET /_admin/settings`; `uita doctor` reads it, the bridge doesn't.
 
 ## Step arguments
 

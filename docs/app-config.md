@@ -1,7 +1,7 @@
 # The per-app config
 
-A JSON file kept in the app's repo (`examples/moq.json` shows the format), read by both extensions and by
-`uita lint`. Code: `Sources/MoqBridge/AppConfig.swift`, `Sources/AuthBridge/AuthConfig.swift`, their
+A JSON file kept in the app's repo (`examples/moq.json` shows the format), read by both extensions, `uita lint`
+and `uita doctor`. Code: `Sources/MoqBridge/AppConfig.swift`, `Sources/AuthBridge/AuthConfig.swift`, their
 `+Schema.swift` files, `Sources/UitaKit/LintConfig.swift`, and `ConfigSchema` in `Sources/ExtensionKit`.
 
 Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in the same commit.

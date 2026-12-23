@@ -15,7 +15,7 @@ public struct ExtensionHandler: Sendable {
     /// The first moqserver commit that reports its capabilities.
     public static let minimumServerCommit = "748fae4"
     /// The first moqserver commit with each capability a step can need.
-    static let capabilityCommits = [
+    public static let capabilityCommits = [
         "request-query": "748fae4",
         "limited-overrides": "748fae4",
         "request-query-parameters": "d9ba477",
@@ -24,7 +24,7 @@ public struct ExtensionHandler: Sendable {
         "request-query-increasing": "9e93779",
     ]
 
-    static func firstServerCommit(with capability: String) -> String {
+    public static func firstServerCommit(with capability: String) -> String {
         capabilityCommits[capability] ?? minimumServerCommit
     }
 

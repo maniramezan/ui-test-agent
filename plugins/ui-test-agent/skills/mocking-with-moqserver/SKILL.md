@@ -67,6 +67,12 @@ your own only for a bundle the run changed (`writing-ui-tests`, "Running a case 
 Without a capture flag, the checks that need it answer 409: headers, query, body (and `body:` keys).
 A body larger than the byte limit can't be checked; the failure names the size to raise it to.
 
+`uita doctor --config <per-app config> --port <port>` checks a running server without opening a
+session: that it answers, has the capabilities the `moq.*` steps use, and, when it can say
+(capability `server-settings`), that the capture flags are on and `requireSession` fits the config.
+From an older server `moqserver-settings` is a `warn` with reason `missing_evidence`: check the serve
+command instead.
+
 ## In a flow
 
 The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config through `moq_config`.

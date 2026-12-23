@@ -68,7 +68,7 @@ about one, read its spec in full.
    from: [docs/mock-data.md](docs/mock-data.md).
 5. **Eval**: the agent run headless on each case of the example, measured by pass rate, cost, turns and
    wall time. Method: [docs/plugin-and-skills.md](docs/plugin-and-skills.md), "The eval".
-6. **`uita`**: `lint`, `repeat`, `faults` and `coverage`, around amoo with no model cost, plus `config schema`
+6. **`uita`**: `lint`, `repeat`, `faults`, `coverage` and `doctor`, around amoo with no model cost, plus `config schema`
    (piece 3) and `telemetry` (piece 7); `triage` and the request renderer aren't built. Spec:
    [docs/uita.md](docs/uita.md). Code: `Sources/Uita`, `Sources/UitaKit`. Tests: `Tests/UitaKitTests`.
 7. **Telemetry and feedback**: anonymous, opt-in, closed in code, with a feedback link for our own
@@ -115,6 +115,8 @@ bash scripts/package-release.sh <version> <new-directory>
   --fault omit-cookie --fault ignore-filter \
   --fault skip-delete-confirmation --fault drop-authorization-on-refresh \
   --runtime-id <id-1> --runtime-id <id-2> --output-dir <dir> -- --var moq_port=<port>)
+(cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita doctor --config moq.json \
+  --port <port> --amoo <amoo build> --moq-author <path>)
 .build/debug/uita telemetry status
 .build/debug/amoo-ext-moq session start --config <app-repo>/moq.json --platform android --port <port>
 .build/debug/amoo-ext-moq session end --config <app-repo>/moq.json --session <sessionId> --port <port>
