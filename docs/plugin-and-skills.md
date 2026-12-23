@@ -3,7 +3,8 @@
 The agent and lean skills, packaged as a plugin in `plugins/ui-test-agent/`. Discovery once; anything
 repeatable becomes an amoo flow that runs on the CLI at no model cost.
 
-Restated in: README.md ("Install the tools and the skills"). Change it in the same commit.
+Restated in: README.md ("Install the tools and the skills") and the plugin's own README. Change them in the same
+commit.
 
 ## Packaging
 
@@ -15,6 +16,8 @@ Restated in: README.md ("Install the tools and the skills"). Change it in the sa
   plugin and lists the skills as `ui-test-agent:<skill>`. There is no Codex agent file: a `codex exec` prompt
   asks for the skill by name. No case has been run through Codex yet. Other harnesses copy or link the skill
   folders.
+- `plugins/ui-test-agent/README.md` is for someone who installs the plugin without this repo: what it adds, and
+  that the tools it runs are installed separately. It links here by absolute URL only.
 - `PluginManifestTests` keeps the manifests' name, description and version (`ToolInfo.version`) equal and both
   marketplaces pointing at the plugin, and each skill's frontmatter in the spec's form (one key per line,
   `description` and `compatibility` in double quotes with no escapes, so a strict YAML parser loads them)
