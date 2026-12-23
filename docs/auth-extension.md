@@ -15,7 +15,7 @@ not for") and README.md ("What you need"). Change them in the same commit.
 - The flow finds the config through the var `auth_config`, then `moq_config`, then `AMOO_EXT_AUTH_CONFIG`.
 - A step changes only an account no other run uses: a per-run account on the emulator, or a backend session
   with `test-routes`. `uita lint` refuses any other (`shared-account-changed`); the tool keeps no lock or
-  hold of its own.
+  hold of its own, and a run doesn't refuse a step on a shared account: only lint protects it.
 
 ## The `firebase-emulator` provider
 
@@ -81,6 +81,8 @@ shows the section):
   and returns `launchEnvironment` (`{{sessionId}}`, `{{baseURL}}`) for amoo to merge into app launches. A
   backend that keeps one data set per id then lets real-backend runs go in parallel, as moqserver sessions
   do for mocked ones. `flow_end` calls the `release` route; a 404 there means nothing reached the session.
+  The route is optional: without it `flow_end` passes, generated tests call nothing in teardown, and the
+  run's data set, its accounts as the steps left them, stays until the backend drops it.
   For Android, both flows and generated tests substitute `10.0.2.2` for the loopback host in
   `{{baseURL}}`, which assumes an emulator (a device behind `adb reverse` would need the loopback
   host). The bridge still calls the backend on the Mac at the configured address.

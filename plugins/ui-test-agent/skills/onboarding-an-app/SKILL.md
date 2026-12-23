@@ -88,13 +88,15 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
 - `server`: moqserver's port, admin host, readiness path, admin auth by environment variable name.
 - `platforms.ios|android`: `appHost` (the machine as the device reaches it: `127.0.0.1` on a
   simulator, `10.0.2.2` on an Android emulator) and `launchEnvironment` with `{{baseURL}}` and
-  `{{sessionId}}`.
+  `{{sessionId}}`. `requireSession` is advisory: for a strict server, the app's serve script passes
+  `moqserver serve --require-session` (`mocking-with-moqserver`, "Serving it").
 - `auth`: for account steps and backend sessions. `test-routes` calls the backend's own test routes
   on this machine; with `sessionHeader` each run gets its own data set. `firebase-emulator` acts on a
   running Firebase Auth emulator; its `accounts` (`email`, `password`, `claims`) are created at
   `flow_start` when missing, for signing in. An account a flow changes or deletes goes in
   `runAccounts` (`name`, `password`, `claims`): each run creates its own and the flow gets
   `${<name>_email}` and `${<name>_password}`. Nothing deletes them; restart the emulator to clear them.
+  A run doesn't refuse an `auth.*` step on a shared account; only `uita lint` does.
 - Optional, when generated tests go into a test target with its own base class: `generatedTests`
   (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session;
   `timeouts`, a recorded `timeout_ms` to the harness's timeout constant, seconds in Swift and
@@ -104,6 +106,8 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
 
 The auth launch template `{{baseURL}}` reaches the Mac through `10.0.2.2` on an Android emulator
 in both flows and generated tests. Leave the auth config's own URL on loopback.
+This mapping works for emulators only: a physical device can't reach the Mac at that address, and no
+setting changes it.
 Lint uses the same lookup as execution and generation. For moq, set `moq_config` or fall back to
 `AMOO_EXT_MOQ_CONFIG`. For auth the order is `auth_config`, `moq_config`, then `AMOO_EXT_AUTH_CONFIG`.
 
@@ -127,7 +131,8 @@ Check it with `amoo config validate --path amoo.config.json`.
 Runs in parallel need separate data. Give the local backend a header that selects a data set seeded
 on first use, a route that drops one, and test routes for what a case must arrange (disable an
 account). Keep those routes out of the API spec so they never reach a mock bundle, and never expose
-them beyond this machine.
+them beyond this machine. The drop route (`release`) is optional: without it each run's data set stays
+on the backend until the backend drops it.
 
 ## The UI test target
 

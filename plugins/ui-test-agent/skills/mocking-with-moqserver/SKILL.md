@@ -57,6 +57,10 @@ moqserver serve --project <bundle> --port <port> --capture-request-headers --cap
   --capture-request-bodies 65536
 ```
 
+The per-app config's `requireSession` is advisory: `amoo-ext-moq` attaches to a running server and
+can't set its flags. To have the server reject requests without a session (428), add
+`--require-session` to this command.
+
 In a run for a caller, use the moqserver already answering on the per-app config's port, and serve
 your own only for a bundle the run changed (`writing-ui-tests`, "Running a case for a caller").
 

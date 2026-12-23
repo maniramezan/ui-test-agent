@@ -46,6 +46,12 @@ per-app config", "The UI test target"). Change them in the same commit.
   trailing-slash difference resolves, and an unknown key answers 400 with the closest key, which fails the
   step, so a `times: 0` check can't pass on a typo. Older servers silently match nothing.
 
+- A platform's `requireSession` in the per-app config is advisory: the bridge attaches to an already running
+  server and can't set its flags, and `session start` only echoes the key. To reject mock requests that have no
+  `X-Mock-Session` (428), the app's serve script starts it strict: `moqserver serve --project <bundle>
+  --port <port> --require-session --capture-request-headers --capture-request-query
+  --capture-request-bodies 65536`.
+
 ## Step arguments
 
 Snake_case; numbers and booleans may be strings after `${…}` substitution; unknown arguments fail the step.
