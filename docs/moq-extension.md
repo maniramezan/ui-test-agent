@@ -235,6 +235,8 @@ refused. The harness then owns the rest: the launch keys, `MOQ_PORT` and admin a
   setup uses the `ios` platform.
 - Every phase repeats the setup's check for a missing iOS entry, for the same `--allow-incomplete` reason.
 - Not compiled against a real harness yet.
+- This covers the moqserver session only. A harness that also owns the auth tenant or session says so in
+  `auth.generatedTests` ([amoo-ext-auth](auth-extension.md)).
 
 ### Variables as code (protocol 2)
 

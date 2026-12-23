@@ -19,7 +19,8 @@ struct AmooExtAuth: AsyncParsableCommand {
             <name>_password; nothing deletes them), in a tenant of the run's own with auth.tenantPerRun, or the app backend's own test \
             routes (test-routes), which can also give each run a session of its own on the backend. \
             emit writes XCUITest, Espresso and Compose code for test-routes, and a step's call to the \
-            app's own helper wherever auth.generatedTests has a template for it. Anonymous \
+            app's own helper wherever auth.generatedTests has a template for it; there a test \
+            harness can also own the test's tenant or session. Anonymous \
             telemetry is off unless turned on with `uita telemetry on`.
             """,
         version: ToolInfo.version

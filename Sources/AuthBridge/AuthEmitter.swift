@@ -13,6 +13,10 @@ public typealias AuthEmitRequest = EmitRequest
 /// It writes Swift for XCUITest and Kotlin for Espresso and Compose. The `firebase-emulator`
 /// provider writes setup only with `tenantPerRun`, a tenant id per test and the launch keys that
 /// carry it, and answers `ok: false` for an untemplated step.
+///
+/// With `"session": "harness"` in the platform's `auth.generatedTests`, the app's harness owns the
+/// tenant or session: setup only declares `authSession` from the harness's id (and, for
+/// `test-routes`, the helpers that send it), and teardown writes nothing.
 public struct AuthEmitter: Sendable {
     public static let supportedFrameworks: Set<String> = ["xcuitest", "espresso", "compose"]
 
@@ -51,12 +55,15 @@ public struct AuthEmitter: Sendable {
         var expressions = EmitExpressions.none
         do {
             let config = try config(vars: request.vars ?? [:])
-            // Checked in every phase: amoo's `--allow-incomplete` drops a refused setup without a trace.
-            if !kotlin, request.harnessLaunchesApp, config.launchEnvironment?.isEmpty == false {
-                Self.logger.infoPublic("Refused \(context): the harness launches the app")
-                return .unsupported(Self.harnessLaunchMessage)
-            }
             let platform = kotlin ? "android" : "ios"
+            let harnessSession = config.harnessSessionId(platform: platform)
+            // Checked in every phase: amoo's `--allow-incomplete` drops a refused setup without a trace.
+            if let refusal = Self.launchRefusal(
+                config, harnessLaunches: request.harnessLaunchesApp, kotlin: kotlin, harnessSession: harnessSession)
+            {
+                Self.logger.infoPublic("Refused \(context): launch owner, session=\(harnessSession == nil ? "test" : "harness")")
+                return .unsupported(refusal)
+            }
             var request = request
             if let sent = request.step {
                 (request.step, expressions) = try EmitExpressions.preparing(sent)
@@ -78,10 +85,13 @@ public struct AuthEmitter: Sendable {
                 // The emulator makes a tenant when the app first names it, so a test of its own
                 // tenant only needs an id. Without one the provider opens nothing per run.
                 if request.phase == "setup", config.hasRunPool {
-                    Self.logger.infoPublic("Handled \(context) with a tenant per test")
+                    Self.logger.infoPublic("Handled \(context) with a tenant per test, session=\(harnessSession == nil ? "test" : "harness")")
+                    if let harnessSession {
+                        return harnessSetup(config, id: harnessSession, kotlin: kotlin)
+                    }
                     return kotlin ? kotlinSetup(config, callback: !request.placesKotlinLaunchEnvironment) : setup(config)
                 }
-                if request.phase == "teardown", config.hasRunPool, kotlin {
+                if request.phase == "teardown", config.hasRunPool, kotlin, harnessSession == nil {
                     return kotlinTeardown(config, callback: !request.placesKotlinLaunchEnvironment)
                 }
                 if request.phase == "setup" || request.phase == "teardown" {
@@ -97,6 +107,10 @@ public struct AuthEmitter: Sendable {
             }
             let reply: EmitReply
             switch request.phase {
+            case "setup" where harnessSession != nil:
+                reply = harnessSetup(config, id: harnessSession ?? "", kotlin: kotlin)
+            case "teardown" where harnessSession != nil:
+                reply = EmitReply()
             case "setup":
                 reply = kotlin ? kotlinSetup(config, callback: !request.placesKotlinLaunchEnvironment) : setup(config)
             case "teardown":
@@ -109,7 +123,8 @@ public struct AuthEmitter: Sendable {
             default:
                 reply = .unsupported("Unknown emit phase \(request.phase)")
             }
-            Self.logger.infoPublic("Handled \(context) ok=\(reply.ok ?? true)")
+            Self.logger.infoPublic(
+                "Handled \(context) ok=\(reply.ok ?? true) session=\(harnessSession == nil ? "test" : "harness")")
             return reply
         } catch {
             Self.logger.error("Emit failed", error: error, context: context)
@@ -117,8 +132,39 @@ public struct AuthEmitter: Sendable {
         }
     }
 
-    static let harnessLaunchMessage =
-        "the test context has harnessLaunchesApp: true, so the harness launches the app before this setup can set the auth.launchEnvironment keys, and the app would never get them. Generate this test with a context without harnessLaunchesApp, so the generated test launches the app itself"
+    /// Why nobody would give the app its launch keys, or nil. A harness that owns the tenant or
+    /// session must launch the app, since setup then sets no key; and an XCUITest harness that
+    /// launches the app does so before setup could set one, so it must own it.
+    private static func launchRefusal(
+        _ config: AuthConfig, harnessLaunches: Bool, kotlin: Bool, harnessSession: String?
+    ) -> String? {
+        let owner = "auth.generatedTests.\(kotlin ? "android" : "ios").\(AuthConfig.sessionOwnerKey)"
+        if harnessSession != nil {
+            return harnessLaunches
+                ? nil
+                : "\(owner) \"\(AuthConfig.harnessOwner)\" leaves the auth.launchEnvironment keys to the app's harness, so it needs \(kotlin ? "a test context with a launchWrapper" : "a test context with harnessLaunchesApp: true")"
+        }
+        guard !kotlin, harnessLaunches, config.launchEnvironment?.isEmpty == false else {
+            return nil
+        }
+        return "the test context has harnessLaunchesApp: true, so the harness launches the app before this setup can set the auth.launchEnvironment keys, and the app would never get them. "
+            + (config.hasRunPool
+                ? "Set \(owner) to \"\(AuthConfig.harnessOwner)\" and \(AuthConfig.sessionIdKey) beside it, so the harness passes those keys to its own launch"
+                : "A harness can pass them itself only with \(config.runPoolKey), which gives \(owner) \"\(AuthConfig.harnessOwner)\" an id to own")
+            + "; or generate this test with a context without harnessLaunchesApp, so the generated test launches the app itself"
+    }
+
+    /// Setup when the harness owns the tenant or session: no launch key and no id of its own, only
+    /// what the steps call. `authSession` is read each time, since the harness may set its id after
+    /// the test class is created.
+    private func harnessSetup(_ config: AuthConfig, id: String, kotlin: Bool) -> EmitReply {
+        guard kotlin else {
+            return EmitReply(members: members(config, harnessSession: id))
+        }
+        return EmitReply(
+            imports: config.provider == .testRoutes ? Self.kotlinRouteImports : nil,
+            members: kotlinMembers(config, launchKeys: false, callback: false, harnessSession: id))
+    }
 
     /// The per-app config, found as `flow_start` finds it: the flow variables, then the environment.
     private func config(vars: [String: String]) throws -> AuthConfig {
@@ -228,7 +274,7 @@ public struct AuthEmitter: Sendable {
             let value = AuthConfig.render(Self.kotlinEscaped(template), open: "{{", close: "}}", values: values)
             return "authLaunchExtras[\(Self.kotlinLiteral(key))] = \"\(value)\""
         }
-        var imports = config.provider == .testRoutes ? ["java.net.HttpURLConnection", "java.net.URL"] : []
+        var imports = config.provider == .testRoutes ? Self.kotlinRouteImports : []
         var lines: [String] = []
         if !extras.isEmpty, !callback {
             lines = extras
@@ -266,16 +312,28 @@ public struct AuthEmitter: Sendable {
         return EmitReply(lines: lines)
     }
 
+    /// What `authCall` needs.
+    private static let kotlinRouteImports = ["java.net.HttpURLConnection", "java.net.URL"]
+
     /// `route`'s path as a Kotlin string literal, with `{session}` read from the test's member.
     static func kotlinPath(of route: AuthConfig.Route, selector: AccountSelector?) -> String {
         "\"\(pathParts(of: route, selector: selector).map(kotlinEscaped).joined(separator: "${authSession}"))\""
     }
 
-    private func kotlinMembers(_ config: AuthConfig, launchKeys: Bool, callback: Bool) -> [String] {
+    private func kotlinMembers(
+        _ config: AuthConfig, launchKeys: Bool, callback: Bool, harnessSession: String? = nil
+    ) -> [String] {
         let base = Self.kotlinEscaped(config.launchBaseURL(platform: "android"))
         var members: [String] = []
         var header = ""
-        if config.hasRunPool {
+        if let harnessSession {
+            members.append(
+                """
+                /** This test's own \(Self.pool(config)), which the test harness makes and gives the app. */
+                private val authSession: String
+                    get() = \(harnessSession)
+                """)
+        } else if config.hasRunPool {
             members.append(
                 """
                 /** This test's own \(Self.pool(config)), so tests running at the same time don't see each other's changes. */
@@ -339,12 +397,18 @@ public struct AuthEmitter: Sendable {
     }
 
     /// The test's session id and the two helpers that call the backend.
-    private func members(_ config: AuthConfig) -> [String] {
+    private func members(_ config: AuthConfig, harnessSession: String? = nil) -> [String] {
         let baseURL = config.baseURL ?? ""
         let base = Self.escaped(baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL)
         var members: [String] = []
         var header = ""
-        if config.hasRunPool {
+        if let harnessSession {
+            members.append(
+                """
+                /// This test's own \(Self.pool(config)), which the test harness makes and gives the app.
+                private var authSession: String { \(harnessSession) }
+                """)
+        } else if config.hasRunPool {
             members.append(
                 """
                 /// This test's own \(Self.pool(config)), so tests running at the same time

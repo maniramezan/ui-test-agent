@@ -14,7 +14,8 @@ Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in 
 - `platforms.<platform>`: `appHost`, `requireSession` and `launchEnvironment`, whose values may use
   `{{baseURL}}` (built from `appHost`, e.g. `10.0.2.2` on an Android emulator) and `{{sessionId}}`.
 - `generatedTests`: who owns the session in generated tests ([amoo-ext-moq](moq-extension.md)).
-- `auth`: the provider and its accounts or routes ([amoo-ext-auth](auth-extension.md)).
+- `auth`: the provider, its accounts or routes, and its own `generatedTests`: step templates, and who owns the
+  tenant or session in generated tests ([amoo-ext-auth](auth-extension.md)).
 - `lint`: `warningsAsErrors`, which makes `uita lint` report every warning about the flows that use
   this file as an error ([uita](uita.md), "lint").
 

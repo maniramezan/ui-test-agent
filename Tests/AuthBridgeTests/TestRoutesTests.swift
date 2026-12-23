@@ -337,12 +337,23 @@ struct AuthEmitterTests {
                 if refused {
                     #expect(reply.lines == nil && reply.members == nil)
                     #expect(reply.message?.contains("harnessLaunchesApp: true") == true)
+                    #expect(reply.message?.contains("Set auth.generatedTests.ios.session to \"harness\" and sessionId") == true)
                 }
             }
         }
         // Compose and Espresso don't read this key; amoo passes a wrapper its launch keys.
         #expect(emitter.handle(EmitRequest(
             framework: "compose", phase: "setup", testContext: .object(["harnessLaunchesApp": .bool(true)]))).ok != false)
+    }
+
+    @Test("Launch keys without a session of the run's own can't move to the harness, and the refusal says what is missing")
+    func harnessLaunchWithoutPool() throws {
+        let emitter = try emitter(
+            #""auth":{"provider":"test-routes","baseURL":"http://127.0.0.1:8081","launchEnvironment":{"A":"{{baseURL}}"},"routes":{"disable_user":{"method":"PUT","path":"/a/{email}"}}}"#)
+        let reply = emitter.handle(EmitRequest(
+            framework: "xcuitest", phase: "setup", testContext: .object(["harnessLaunchesApp": .bool(true)])))
+        #expect(reply.ok == false)
+        #expect(reply.message?.contains("only with auth.sessionHeader") == true, "\(reply.message ?? "")")
     }
 
     @Test("A harness that launches the app is fine when there is no launch key to give it")

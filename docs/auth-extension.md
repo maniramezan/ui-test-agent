@@ -147,9 +147,10 @@ shows the section):
   emulator makes the tenant at the app's first sign-in, so `accounts` don't exist in it: harness code that
   creates an account, and a step template's helper, act in the tenant `authSession` names.
 - An XCUITest whose test context has `harnessLaunchesApp: true` is refused, in every phase, when the config
-  has a `launchEnvironment`: the harness launches the app before setup can set the keys, so the app would
-  never join the test's tenant or session. Unlike the moq extension's `"session": "test"`, no config key keeps
-  the setup anyway. A config without launch keys isn't affected.
+  has a `launchEnvironment` and no `"session": "harness"` for iOS (below): the harness launches the app before
+  setup can set the keys, so the app would never join the test's tenant or session. Unlike the moq extension's
+  `"session": "test"`, no value keeps the setup anyway. A config without launch keys isn't affected; one whose
+  keys carry no session id (`test-routes` without `sessionHeader`) stays refused.
 - A step by `uid` or `kind` is written like one by `email`, from the template or route under its own key. With
   neither, `emit` answers `ok: false` naming the missing key; no generated test calls the emulator's admin
   routes itself. A `kind` without a pool of the run's own is refused here too, before any template is read.
@@ -168,3 +169,36 @@ shows the section):
   other than `ios` and `android`, unknown steps and placeholders, and multi-line templates are refused when
   the config loads, so a bad template fails `flow_start` too. A binding of extension steps in amoo itself
   is requested, not built.
+
+### A harness that owns the tenant or session
+
+An app whose own test harness launches the app states, beside a platform's templates, that the harness owns
+the test's tenant (`tenantPerRun`) or `test-routes` session, and the expression that reads its id:
+`"generatedTests": {"ios": {"session": "harness", "sessionId": "harness.authTenant"}, "android": {…}}`.
+
+- The harness makes one id per test, of letters, digits and `-` (it goes into route paths as it is), passes
+  every `launchEnvironment` key to its own launch with `{{sessionId}}` and `{{baseURL}}` filled in, and ends
+  the session: with `test-routes` it calls the `release` route after stopping the app. Nothing here checks
+  that the keys were passed.
+- Setup then adds no launch key and teardown writes nothing. Setup declares only `authSession`, a computed
+  property that returns the expression, so templates and routes use it as before. It is read at each use, so
+  the harness can set the id in its own setup, but must keep it for the whole test. With `test-routes`, setup
+  also keeps `authCall` and `authExpect`: a route step calls the config's `baseURL` itself and sends the
+  harness's id in `sessionHeader` and as `{session}`.
+- It needs the harness to launch the app: a test context with `harnessLaunchesApp` (XCUITest) or a
+  `launchWrapper` (Espresso or Compose). Every phase refuses it otherwise, as for the
+  [moq session](moq-extension.md). A `launchWrapper` without this setting keeps the test's own setup.
+- `session` takes only `"harness"`; without it the generated test owns its tenant or session. `session` and
+  `sessionId` go together, and need `tenantPerRun` or `sessionHeader`. The expression is a non-optional
+  `String` on one line. One that starts with `try` or `await`, or ends with `?`, is refused, and one that isn't
+  a plain name, member or call chain is put in parentheses. It can't read `authSession`, which it defines, and
+  a harness base class can't declare a visible member of that name.
+- A step before the launch follows the rules in [Generated tests](moq-extension.md) of the moq extension: on iOS
+  the context must name the harness's `preLaunchHook`, and the harness must have made the id before it calls
+  the hook; on Android the id must exist before the `launchWrapper` call, in the harness's `@Before`, say. On
+  the emulator the tenant has no account until something signs in, so such a step needs one that harness code
+  created there.
+- This entry covers `auth.*` only. A config that also mocks states the moq session's owner in its own
+  top-level `generatedTests`.
+- Tests amoo generated in this mode, with and without a hook, type-check in Swift 6 against a stub harness,
+  and the Kotlin code compiles against one. No test has run with a real harness.

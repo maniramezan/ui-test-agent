@@ -37,8 +37,8 @@ extension AuthConfig: ConfigSchemaDescribed {
                     ConfigSchema.Property(
                         key.rawValue,
                         .map(
-                            .map(.string("A one-line call to the app's helper; uses the step's argument: {{email}}, {{uid}} or {{kind}}. A _by_kind one also uses authSession, the test's own tenant or session id."), "A template per step name; <step>_by_uid and <step>_by_kind for a step by uid or kind."),
-                            "Per platform (ios, android): the app's own helper per auth step in tests amoo generates."))
+                            generatedTestsSchema,
+                            "Per platform (ios, android): the app's own helper per auth step in tests amoo generates, and who owns the test's tenant or session."))
                 case .accounts:
                     ConfigSchema.Property(
                         key.rawValue,
@@ -58,6 +58,29 @@ extension AuthConfig: ConfigSchemaDescribed {
                 }
             },
             "Where the flow's account steps act (amoo-ext-auth).")
+    }
+
+    private static var generatedTestsSchema: ConfigSchema {
+        let steps = AccountSelector.Argument.configKeys.sorted(by: { $0.key < $1.key }).map { key, selector in
+            ConfigSchema.Property(
+                key,
+                .string(
+                    "A one-line call to the app's helper; uses {{\(selector.rawValue)}}"
+                        + (selector == .kind ? " and authSession, the test's own tenant or session id." : ".")))
+        }
+        return .object(
+            [
+                ConfigSchema.Property(
+                    sessionOwnerKey,
+                    .string(
+                        "harness: the app's test harness makes the test's tenant or session, launches the app with launchEnvironment's values and ends it; needs sessionId. Absent: the generated test does.",
+                        oneOf: [harnessOwner])),
+                ConfigSchema.Property(
+                    sessionIdKey,
+                    .string(
+                        "With session harness: a Swift or Kotlin expression for the harness's tenant or session id, a String; authSession returns it.")),
+            ] + steps,
+            "One platform's templates, by step name; <step>_by_uid and <step>_by_kind for a step by uid or kind.")
     }
 
     /// Unknown keys in the `auth` section and unknown top-level keys, as messages. The other

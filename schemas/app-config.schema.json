@@ -51,14 +51,72 @@
         },
         "generatedTests" : {
           "additionalProperties" : {
-            "additionalProperties" : {
-              "description" : "A one-line call to the app's helper; uses the step's argument: {{email}}, {{uid}} or {{kind}}. A _by_kind one also uses authSession, the test's own tenant or session id.",
-              "type" : "string"
+            "additionalProperties" : false,
+            "description" : "One platform's templates, by step name; <step>_by_uid and <step>_by_kind for a step by uid or kind.",
+            "properties" : {
+              "delete_user" : {
+                "description" : "A one-line call to the app's helper; uses {{email}}.",
+                "type" : "string"
+              },
+              "delete_user_by_kind" : {
+                "description" : "A one-line call to the app's helper; uses {{kind}} and authSession, the test's own tenant or session id.",
+                "type" : "string"
+              },
+              "delete_user_by_uid" : {
+                "description" : "A one-line call to the app's helper; uses {{uid}}.",
+                "type" : "string"
+              },
+              "disable_user" : {
+                "description" : "A one-line call to the app's helper; uses {{email}}.",
+                "type" : "string"
+              },
+              "disable_user_by_kind" : {
+                "description" : "A one-line call to the app's helper; uses {{kind}} and authSession, the test's own tenant or session id.",
+                "type" : "string"
+              },
+              "disable_user_by_uid" : {
+                "description" : "A one-line call to the app's helper; uses {{uid}}.",
+                "type" : "string"
+              },
+              "enable_user" : {
+                "description" : "A one-line call to the app's helper; uses {{email}}.",
+                "type" : "string"
+              },
+              "enable_user_by_kind" : {
+                "description" : "A one-line call to the app's helper; uses {{kind}} and authSession, the test's own tenant or session id.",
+                "type" : "string"
+              },
+              "enable_user_by_uid" : {
+                "description" : "A one-line call to the app's helper; uses {{uid}}.",
+                "type" : "string"
+              },
+              "revoke_tokens" : {
+                "description" : "A one-line call to the app's helper; uses {{email}}.",
+                "type" : "string"
+              },
+              "revoke_tokens_by_kind" : {
+                "description" : "A one-line call to the app's helper; uses {{kind}} and authSession, the test's own tenant or session id.",
+                "type" : "string"
+              },
+              "revoke_tokens_by_uid" : {
+                "description" : "A one-line call to the app's helper; uses {{uid}}.",
+                "type" : "string"
+              },
+              "session" : {
+                "description" : "harness: the app's test harness makes the test's tenant or session, launches the app with launchEnvironment's values and ends it; needs sessionId. Absent: the generated test does.",
+                "enum" : [
+                  "harness"
+                ],
+                "type" : "string"
+              },
+              "sessionId" : {
+                "description" : "With session harness: a Swift or Kotlin expression for the harness's tenant or session id, a String; authSession returns it.",
+                "type" : "string"
+              }
             },
-            "description" : "A template per step name; <step>_by_uid and <step>_by_kind for a step by uid or kind.",
             "type" : "object"
           },
-          "description" : "Per platform (ios, android): the app's own helper per auth step in tests amoo generates.",
+          "description" : "Per platform (ios, android): the app's own helper per auth step in tests amoo generates, and who owns the test's tenant or session.",
           "type" : "object"
         },
         "host" : {

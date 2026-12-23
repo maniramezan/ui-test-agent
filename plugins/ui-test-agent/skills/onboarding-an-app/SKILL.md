@@ -113,8 +113,14 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
   (`"try deleteTestAccounts(kind: {{kind}}, tenant: authSession)"`). Write that helper to act only in
   `authSession` and to fail the test when it changes no account. With `tenantPerRun`, the declared
   `accounts` don't exist in a generated test's tenant: harness code creates what the test signs in with, there.
-  With a `launchEnvironment` in `auth`, an iOS test context can't have `harnessLaunchesApp: true`: generation
-  is refused, since the harness would launch the app without those keys.
+  With a `launchEnvironment` in `auth`, an iOS test context with `harnessLaunchesApp: true` is refused, since
+  the app would start without those keys, unless the harness owns the tenant or session: add `"session":
+  "harness"` and `"sessionId": "<expression>"` (`"harness.authTenant"`, a plain `String`) to
+  `auth.generatedTests.ios`. The harness then makes one id per test (letters, digits and `-`), passes every
+  `auth.launchEnvironment` key to its own launch with that id, and calls the `release` route at the end, if
+  there is one. `authSession` returns the harness's id. The same works on Android with a `launchWrapper`,
+  under `android`. A step before the launch needs the id made before the harness calls its `preLaunchHook`
+  or, on Android, before the wrapper runs. Don't name a member of the harness's base class `authSession`.
 - Optional, when the team wants no lint warning left standing: `"lint": {"warningsAsErrors": true}`.
   `uita lint` then reports every warning about the flows that use this file as an error.
 

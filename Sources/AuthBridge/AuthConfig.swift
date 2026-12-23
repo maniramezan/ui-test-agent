@@ -117,7 +117,9 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     /// same keys as `routes`: the app's own helper, with the step's argument as `{{email}}`,
     /// `{{uid}}` or `{{kind}}`. A step with a
     /// template becomes that call; setup and teardown are unchanged. A `_by_kind` template must also
-    /// use `authSession`, the test's own tenant or session id.
+    /// use `authSession`, the test's own tenant or session id. A platform whose test harness makes
+    /// that id and launches the app with it adds `"session": "harness"` and `sessionId`, the Swift or
+    /// Kotlin expression that reads it; `authSession` then returns it.
     public var generatedTests: [String: [String: String]]?
     /// `firebase-emulator`: accounts flow_start creates when they are missing.
     public var accounts: [DeclaredAccount]?
@@ -260,6 +262,61 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     }
 
     static let platforms: Set<String> = ["ios", "android"]
+    /// The keys of a platform's `generatedTests` that aren't steps: who owns the test's tenant or
+    /// session, and the expression that reads its id from that owner.
+    static let sessionOwnerKey = "session"
+    static let sessionIdKey = "sessionId"
+    /// The one owner to state; without the key the generated test owns its tenant or session.
+    static let harnessOwner = "harness"
+
+    /// The code that reads the test's tenant or session id from the harness that owns it on
+    /// `platform`; nil when the generated test makes its own.
+    func harnessSessionId(platform: String) -> String? {
+        guard let entry = generatedTests?[platform], entry[Self.sessionOwnerKey] == Self.harnessOwner else {
+            return nil
+        }
+        return entry[Self.sessionIdKey].map(HarnessExpression.grouped)
+    }
+
+    private func sessionOwnerProblem(_ entry: [String: String], prefix: String) -> String? {
+        let owner = entry[Self.sessionOwnerKey]
+        guard owner != nil || entry[Self.sessionIdKey] != nil else {
+            return nil
+        }
+        let ownerKey = "\(prefix).\(Self.sessionOwnerKey)"
+        let idKey = "\(prefix).\(Self.sessionIdKey)"
+        guard let owner else {
+            return "\(idKey) needs \(ownerKey) \"\(Self.harnessOwner)\""
+        }
+        guard owner == Self.harnessOwner else {
+            return "\(ownerKey) must be \"\(Self.harnessOwner)\"; leave it out when the generated test makes its own tenant or session"
+        }
+        guard hasRunPool else {
+            return "\(ownerKey) needs \(runPoolKey): without it a test has no \(poolName) for the harness to own"
+        }
+        guard let id = entry[Self.sessionIdKey]?.trimmingCharacters(in: .whitespaces), !id.isEmpty else {
+            return "\(idKey) is required with \(Self.sessionOwnerKey) \"\(Self.harnessOwner)\": the expression that reads the harness's \(poolName) id"
+        }
+        guard !id.contains(where: \.isNewline) else {
+            return "\(idKey) must be one line"
+        }
+        if let effect = HarnessExpression.leadingEffect(of: id) {
+            return "\(idKey) must not start with \(effect): authSession reads it as a plain String, from code that can't throw or wait"
+        }
+        guard !id.hasSuffix("?") else {
+            return "\(idKey) must not end with ?: it must be a String, not an optional one"
+        }
+        // The generated test declares `authSession` from this expression, so it would call itself.
+        let own = /(?:(?:^|[^\w.])(?:self|this|super)\.|^|[^\w."'])authSession(?!\w|:|\s*=(?!=))/
+        guard !id.contains(own) else {
+            return "\(idKey) reads authSession, which the generated test declares from this expression; give the harness's own member another name"
+        }
+        return nil
+    }
+
+    /// What `hasRunPool` needs, and what it gives a run.
+    var runPoolKey: String { provider == .firebaseEmulator ? "auth.tenantPerRun" : "auth.sessionHeader" }
+    private var poolName: String { provider == .firebaseEmulator ? "tenant" : "session" }
 
     private var generatedTestsProblem: String? {
         for (platform, templates) in (generatedTests ?? [:]).sorted(by: { $0.key < $1.key }) {
@@ -267,9 +324,13 @@ public struct AuthConfig: Codable, Sendable, Equatable {
             guard Self.platforms.contains(platform) else {
                 return "\(prefix) is not one of \(Self.platforms.sorted().joined(separator: ", "))"
             }
-            for (step, template) in templates.sorted(by: { $0.key < $1.key }) {
+            if let problem = sessionOwnerProblem(templates, prefix: prefix) {
+                return problem
+            }
+            for (step, template) in templates.sorted(by: { $0.key < $1.key })
+            where step != Self.sessionOwnerKey && step != Self.sessionIdKey {
                 guard let selector = AccountSelector.Argument.configKeys[step] else {
-                    return "\(prefix).\(step) is not a step; use \(AuthHandler.steps.joined(separator: ", ")), or one of them with _by_uid or _by_kind"
+                    return "\(prefix).\(step) is not a step; use \(AuthHandler.steps.joined(separator: ", ")), or one of them with _by_uid or _by_kind (or \(Self.sessionOwnerKey) and \(Self.sessionIdKey))"
                 }
                 if let problem = kindProblem(selector, key: "\(prefix).\(step)") {
                     return problem
@@ -289,7 +350,7 @@ public struct AuthConfig: Codable, Sendable, Equatable {
                 }
                 // Without it the helper can't know which tenant or data set is this test's.
                 guard selector != .kind || Self.usesSession(template) else {
-                    return "\(prefix).\(step) must pass authSession, the test's own \(provider == .firebaseEmulator ? "tenant" : "session") id, to the helper: a kind selects every such account, so the helper may act only there"
+                    return "\(prefix).\(step) must pass authSession, the test's own \(poolName) id, to the helper: a kind selects every such account, so the helper may act only there"
                 }
                 for name in used {
                     for quote in ["\"", "'"] where template.contains("\(quote){{\(name)}}") || template.contains("{{\(name)}}\(quote)") {
@@ -312,7 +373,7 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         guard selector == .kind, !hasRunPool else {
             return nil
         }
-        return "\(key) needs \(provider == .firebaseEmulator ? "auth.tenantPerRun" : "auth.sessionHeader"): a kind selects every such account, other runs' too without a user pool per run"
+        return "\(key) needs \(runPoolKey): a kind selects every such account, other runs' too without a user pool per run"
     }
 
     private var accountsProblem: String? {

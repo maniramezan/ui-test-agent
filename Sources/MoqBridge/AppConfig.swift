@@ -157,11 +157,7 @@ public struct AppConfig: Codable, Sendable, Equatable {
         /// The client expression as it can precede `.method(…)`: kept as written when it is a
         /// plain name, member or call chain, else in parentheses so the call binds to all of it.
         public var clientReceiver: String? {
-            guard let client = client?.trimmingCharacters(in: .whitespaces) else {
-                return nil
-            }
-            let chain = /[A-Za-z_][A-Za-z0-9_]*(\(\))?(\.[A-Za-z_][A-Za-z0-9_]*(\(\))?)*/
-            return client.wholeMatch(of: chain) != nil ? client : "(\(client))"
+            client.map(HarnessExpression.grouped)
         }
 
         func problems(platform: String) -> [String] {
@@ -196,8 +192,7 @@ public struct AppConfig: Codable, Sendable, Equatable {
                 if client.contains(where: \.isNewline) {
                     return ["\(prefix).client must be one line"]
                 }
-                let first = client.split(whereSeparator: { $0.isWhitespace || $0 == "!" || $0 == "?" }).first ?? ""
-                if first == "try" || first == "await" {
+                if let first = HarnessExpression.leadingEffect(of: client) {
                     return [
                         "\(prefix).client must not start with \(first): it names the harness's blocking MoqClient, and the generated steps add any try they need"
                     ]
