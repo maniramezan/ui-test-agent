@@ -244,7 +244,7 @@ struct FlowInvocation: Sendable {
                 if let code = result?.code {
                     return Self.appCodes.contains(code) ? .assertion : nil
                 }
-                // A request check moqserver answered carries that answer; one that couldn't run has no result.
+                // From an extension that sends no kind: only a check moqserver answered carries an `ok`.
                 if tool?.hasPrefix("moq.assert_") == true, result?.ok == false {
                     return .assertion
                 }

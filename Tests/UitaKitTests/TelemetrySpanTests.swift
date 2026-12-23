@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import TelemetryKit
 import Testing
@@ -14,14 +15,16 @@ struct TelemetrySpanTests {
         String(decoding: try OTLPEncoding.encode(span), as: UTF8.self)
     }
 
-    private func outcome(_ run: Int, passed: Bool, tool: String? = "tap_element", kind: String? = "timed_out") -> RunOutcome {
+    private func outcome(_ run: Int, passed: Bool, tool: String? = "tap_element", kind: String? = "timed_out", reason: FailureReason? = nil)
+        -> RunOutcome
+    {
         var outcome = RunOutcome(
             run: run, runtime: Self.marker, passed: passed, exitStatus: passed ? 0 : 1,
             outputDirectory: "/\(Self.marker)/run-\(run)")
         outcome.dismissedDialog = 1
         outcome.blockingDialog = 1
         if !passed {
-            outcome.failure = .init(step: 3, name: Self.marker, tool: tool, kind: kind)
+            outcome.failure = .init(step: 3, name: Self.marker, tool: tool, kind: kind, reason: reason)
         }
         return outcome
     }
@@ -46,6 +49,29 @@ struct TelemetrySpanTests {
         #expect(span.events[0].attributes[.flowFailureKind] == .token(.other))
         #expect(span.events[1].attributes[.flowStepTool] == .token(.other))
         #expect(!(try record(span)).contains(Self.marker))
+    }
+
+    @Test("repeat: failures that differ only in their reason are events of their own, without one when there is none")
+    func failureReasons() throws {
+        let kind = "request_check_failed"
+        let summary = RepeatSummary(
+            flow: "flow",
+            outcomes: [
+                outcome(1, passed: false, tool: "moq.assert_request", kind: kind, reason: .assertion),
+                outcome(2, passed: false, tool: "moq.assert_request", kind: kind, reason: .assertion),
+                outcome(3, passed: false, tool: "moq.assert_request", kind: kind, reason: .missingEvidence),
+                outcome(4, passed: false, tool: "moq.assert_request", kind: kind),
+            ],
+            wallSeconds: 1)
+        var span = Span(service: .uita, command: Name("repeat"), start: Date())
+        UitaSpans.repeated(summary, runtimes: 1, into: &span)
+        #expect(span.events.map { $0.attributes[.count] } == [.int(2), .int(1), .int(1)])
+        #expect(
+            span.events.map { $0.attributes[.flowFailureReason] } == [
+                .token(.failureReason(.assertion)), .token(.failureReason(.missingEvidence)), nil,
+            ])
+        #expect(span.events.allSatisfy { $0.attributes[.flowFailureKind] == .token(.failureKind(kind)) })
+        #expect(try record(span).contains("uita.flow.failure_reason"))
     }
 
     @Test("faults: counts only, never a fault's or flow's name")

@@ -70,6 +70,10 @@ A body larger than the byte limit can't be checked; the failure names the size t
 ## In a flow
 
 The `moq.*` steps come from `amoo-ext-moq`; the flow finds the per-app config through `moq_config`.
+A failed step's `result` in `report.json` has a `failure_kind`. Only `request_check_failed` means the app's
+requests didn't match: `capture_off` and `request_check_undecided` mean the server couldn't tell,
+`missing_capability` that it is too old, and `usage_error`, `environment_error` or `tool_error` that the
+step couldn't run.
 
 | Step | Use |
 | --- | --- |

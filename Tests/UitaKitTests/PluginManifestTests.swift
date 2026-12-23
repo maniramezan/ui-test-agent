@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import TelemetryKit
 import Testing
@@ -164,13 +165,63 @@ struct PluginManifestTests {
         return try await ProcessRunner().run("python3", arguments, output: nil).status
     }
 
+    private static func repeated(_ runs: Int, passed: Int, _ reasons: [[String: Any]] = []) -> [String: Any] {
+        ["runs": runs, "passed": passed, "failure_reasons": reasons]
+    }
+
+    @Test("A failed repeat's reasons cover every failed run and match uita's outcomes")
+    func failureReasons() async throws {
+        var report = try reportExample()
+        let flow = try #require(report["flow"] as? String)
+        report["status"] = "failed"
+        func status(_ reasons: [[String: Any]], outcomes: [[String: Any]]? = nil) async throws -> Int32 {
+            report["repeat"] = Self.repeated(4, passed: 1, reasons)
+            guard let outcomes else {
+                return try await validateReport(report)
+            }
+            let runs = [["run": 1, "passed": true, "exitStatus": 0]] + outcomes
+            return try await validateReport(
+                report, repeatSummary: ["flow": flow, "runs": 4, "passed": 1, "outcomes": runs])
+        }
+        let assertion: [String: Any] = ["reason": "assertion", "runs": 2]
+        let unexplained: [String: Any] = ["reason": NSNull(), "runs": 1]
+        #expect(try await status([assertion, unexplained]) == 0)
+        for wrong: [[String: Any]] in [
+            [], [assertion], [assertion, assertion], [assertion, ["reason": "other", "runs": 1]],
+            [assertion, unexplained, ["reason": "setup", "runs": 0]],
+        ] {
+            #expect(try await status(wrong) == 1)
+        }
+        let outcomes: [[String: Any]] = [
+            ["run": 2, "passed": false, "exitStatus": 1, "failure": ["step": 2, "reason": "assertion"]],
+            ["run": 3, "passed": false, "exitStatus": 1, "failure": ["step": 2, "reason": "assertion"]],
+            ["run": 4, "passed": false, "exitStatus": 1],
+        ]
+        #expect(try await status([assertion, unexplained], outcomes: outcomes) == 0)
+        #expect(try await status([assertion, ["reason": "setup", "runs": 1]], outcomes: outcomes) == 1)
+    }
+
+    @Test("The validator's and the schema's failure reasons are the list uita reports")
+    func failureReasonLists() throws {
+        let reasons = FailureReason.allCases.map(\.rawValue)
+        let definitions = try #require(try reportSchema()["$defs"] as? [String: Any])
+        let item = try #require(definitions["failure_reason"] as? [String: Any])
+        let properties = try #require(item["properties"] as? [String: Any])
+        let reason = try #require(properties["reason"] as? [String: Any])
+        #expect((reason["enum"] as? [Any])?.compactMap { $0 as? String } == reasons)
+        let script = try String(
+            contentsOf: Self.writingSkill.appending(path: "scripts/validate_report.py"), encoding: .utf8)
+        #expect(script.contains("REASONS = (" + reasons.map { "\"\($0)\"" }.joined(separator: ", ") + ")"))
+    }
+
     @Test("The installed validator rejects false passes and inconsistent report fields")
     func reportVerdicts() async throws {
         let example = try reportExample()
         #expect(try await validateReport(example) == 0)
         for (key, value): (String, Any) in [
-            ("lint", NSNull()), ("lint", ["errors": 1, "warnings": 0]), ("repeat", ["runs": 1, "passed": 1]),
-            ("repeat", ["runs": 14, "passed": 13]), ("repeat", ["runs": 2, "passed": 3]),
+            ("lint", NSNull()), ("lint", ["errors": 1, "warnings": 0]), ("repeat", Self.repeated(1, passed: 1)),
+            ("repeat", Self.repeated(14, passed: 13, [["reason": "assertion", "runs": 1]])),
+            ("repeat", Self.repeated(2, passed: 3)), ("repeat", ["runs": 14, "passed": 14]), ("schema", 2),
             ("generated_test", NSNull()), ("platform", "android"), ("status", "blocked"),
             ("status", "failed"), ("schema", true), ("extra", "unexpected"),
         ] {
@@ -283,7 +334,7 @@ struct PluginManifestTests {
         let schema = try reportSchema()
         let check = SchemaSubsetCheck(defs: schema["$defs"] as? [String: Any] ?? [:])
         let blocked: [String: Any] = [
-            "schema": 2, "status": "blocked", "case": "filter", "platform": "android", "backend": "real",
+            "schema": 3, "status": "blocked", "case": "filter", "platform": "android", "backend": "real",
             "versions": ["amoo": NSNull(), "ui_test_agent": "0.1.0", "moqserver": NSNull()],
             "flow": NSNull(), "bundle_changes": [Any](), "lint": NSNull(), "repeat": NSNull(),
             "generated_test": NSNull(), "findings": [Any](), "blocked_by": "the app has no per-app config",

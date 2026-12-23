@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import TelemetryKit
 
@@ -17,6 +18,8 @@ public enum BridgeError: Error, Equatable, LocalizedError {
     case unsupportedProtocol(Int)
     case noSession
     case missingCapability(String, step: String)
+    /// moqserver's 409 to a request query: it was started without the capture flag the check needs.
+    case captureOff(url: String, reason: String?)
 
     public var errorDescription: String? {
         switch self {
@@ -50,6 +53,8 @@ public enum BridgeError: Error, Equatable, LocalizedError {
             "No moqserver session for this run; flow_start did not succeed"
         case .missingCapability(let capability, let step):
             "moq.\(step) needs moqserver capability '\(capability)', which this server doesn't report (GET /_admin/version); use moqserver \(ExtensionHandler.firstServerCommit(with: capability)) or later"
+        case .captureOff(let url, let reason):
+            "POST \(url) answered 409" + (reason.map { ": \($0)" } ?? "")
         }
     }
 }
@@ -72,6 +77,7 @@ extension BridgeError: TelemetryClassified {
         case .unsupportedProtocol: Name("BridgeError.unsupportedProtocol")
         case .noSession: Name("BridgeError.noSession")
         case .missingCapability: Name("BridgeError.missingCapability")
+        case .captureOff: Name("BridgeError.captureOff")
         }
     }
 
@@ -81,10 +87,24 @@ extension BridgeError: TelemetryClassified {
             .unknownPlaceholder, .invalidArgument:
             .usage
         case .missingAdminCredential, .serverNotReady, .adminUnauthorized, .unexpectedStatus, .unsupportedProtocol,
-            .noSession, .missingCapability:
+            .noSession, .missingCapability, .captureOff:
             .environment
         case .malformedResponse:
             .tool
+        }
+    }
+
+    /// The `failure_kind` a step that threw this error replies with.
+    var failureKind: ExtensionFailureKind {
+        switch self {
+        case .missingCapability:
+            .missingCapability
+        case .captureOff:
+            .captureOff
+        case .configUnreadable, .configInvalid, .configNotGiven, .platformNotConfigured, .unknownPlatform,
+            .unknownPlaceholder, .missingAdminCredential, .serverNotReady, .adminUnauthorized, .unexpectedStatus,
+            .malformedResponse, .invalidArgument, .unsupportedProtocol, .noSession:
+            ExtensionFailureKind(failureClass)
         }
     }
 

@@ -188,9 +188,15 @@ passed. A failed run says where and why in `failure`; start from its `reason`:
 - `setup`: the run never got to judge the app: a failed precondition, a system dialog in front, a device
   failure, or no step ran (`kind` `flow_refused`, `flow_error` or `extension_not_started`; `report_missing`
   here means amoo didn't start, so check the `--amoo` command). `flow_refused` is a mistake in the flow or
-  the command line; `amoo.log` names it.
+  the command line; `amoo.log` names it. On a `moq.*` or `auth.*` step, `usage_error` is a mistake in the
+  flow or the config, `environment_error` a server that didn't answer or refused, and `tool_error` a
+  defect in the extension or another server on the port.
 - `missing_evidence`: nothing says whether the app is right: amoo couldn't decide, or left no usable
-  report (`kind` `report_missing` or `report_unreadable`; read the run's `amoo.log`).
+  report (`kind` `report_missing` or `report_unreadable`; read the run's `amoo.log`). On a `moq.assert_*`
+  step, moqserver runs without the capture flag the check needs (`capture_off`) or couldn't check every
+  request (`request_check_undecided`, such as a body cut at the capture limit): the message says which.
+- `unsupported_capability`: the moqserver is too old for the step, or the config's `auth.routes` lacks the
+  step's route (`kind` `missing_capability`). The message names what is missing.
 - none: uita doesn't know the cause; read the step's message.
 
 The summary groups failures by step, tool, kind and reason. Open one failing run's `report.json`
@@ -366,7 +372,7 @@ only the validated JSON, with no code fence or prose around it. If Python 3 is u
 report that preflight blocker.
 
 The report (in an interactive session, your answer) gives what was written, the lint result, the
-repeat counts, the generated test's result per device, the hand edits, and each finding with its
+repeat counts and failure reasons, the generated test's result per device, the hand edits, and each finding with its
 evidence path; `references/report.md` has the fields, the status rules and the evidence levels. A
 flow that passed once is not done; neither is a generated test that compiled but did not run. Read
 tool versions from the tools, never from memory. `references/reporting-a-tool-gap.md` has the full

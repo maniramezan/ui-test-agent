@@ -144,6 +144,7 @@ struct ExtensionHandlerTests {
             .handle(request(#"{"protocol":1,"verb":"flow_start","run":{"platform":"ios"},"state":null,"vars":{}}"#))
         #expect(reply.ok == false)
         #expect(reply.message?.contains("moq_config") == true)
+        #expect(reply.result == nil, "amoo reads a failure kind from steps only")
     }
 
     @Test("flow_start rejects an unknown platform")
@@ -211,6 +212,7 @@ struct ExtensionHandlerTests {
             request(#"{"protocol":1,"verb":"step","state":null,"step":{"tool":"activate_scenario","number":1,"arguments":{"name":"x"}}}"#))
         #expect(reply.ok == false)
         #expect(reply.message == BridgeError.noSession.errorDescription)
+        #expect(reply.result == ExtensionFailureKind.environmentError.result)
     }
 
     @Test("flow_end warns when amoo reports the app wasn't ended")

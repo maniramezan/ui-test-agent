@@ -13,7 +13,7 @@ skill can't be loaded, output this object without the fence, with the case, plat
 you were given, and stop:
 
 ```json
-{"schema": 2, "status": "blocked", "case": null, "platform": null, "backend": null,
+{"schema": 3, "status": "blocked", "case": null, "platform": null, "backend": null,
  "versions": {"amoo": null, "ui_test_agent": null, "moqserver": null}, "flow": null,
  "bundle_changes": [], "lint": null, "repeat": null, "generated_test": null, "findings": [],
  "blocked_by": "the writing-ui-tests skill could not be loaded"}

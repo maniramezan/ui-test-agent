@@ -183,12 +183,12 @@ left out only when steps ran, none failed and amoo still exited with a status ot
 | `missing_evidence` | It left no readable report; exited 0 without passing; exited 4 (amoo couldn't decide); or stopped at an `unknown` step. |
 | `setup` | amoo ended it before step 1, for one of the three `verdict_reason`s above. |
 | `setup` | The step failed as a precondition (`failure_class` `precondition`), with a system dialog in front (`blocking_dialog`) or with a `failure_scope`. |
-| by kind | A `moq.*` or `auth.*` step has a `failure_kind` of its extension's (`ExtensionFailureKind`): `missing_capability` is `unsupported_capability`; `capture_off` and `request_check_undecided` are `missing_evidence`; `usage_error`, `environment_error` and `tool_error` are `setup`; `request_check_failed` is `assertion`. The extensions don't send these yet. |
-| `assertion` | The step's `failure_kind` is `assertion_mismatch`, `selector_miss`, `expectation_not_met`, `start_covered` or `checked_reports_selection`; with no kind, its `code` is `element_not_found`, `element_not_actionable`, `ambiguous_selector`, `index_out_of_range`, `parent_not_found`, `not_reached` or `target_covered`; moqserver answered a `moq.assert_*` check with no; or an audit ran and its `verdict` is `fail`. |
+| by kind | A `moq.*` or `auth.*` step has a `failure_kind` of its extension's (`ExtensionFailureKind`): `missing_capability` is `unsupported_capability`; `capture_off` and `request_check_undecided` are `missing_evidence`; `usage_error`, `environment_error` and `tool_error` are `setup`; `request_check_failed` is `assertion`. |
+| `assertion` | The step's `failure_kind` is `assertion_mismatch`, `selector_miss`, `expectation_not_met`, `start_covered` or `checked_reports_selection`; with no kind, its `code` is `element_not_found`, `element_not_actionable`, `ambiguous_selector`, `index_out_of_range`, `parent_not_found`, `not_reached` or `target_covered`; moqserver answered a `moq.assert_*` check with no and the extension gave no kind; or an audit ran and its `verdict` is `fail`. |
 
 Any other failure has no `reason`: a kind or code uita doesn't know, a failed launch, a `moq.*` or `auth.*`
-step that couldn't run. The list also has `timeout` and `cleanup`, which uita doesn't report yet. The text
-summaries print the reason in brackets after the step.
+step whose extension never replied. The list also has `timeout` and `cleanup`, which uita doesn't report
+yet. The text summaries print the reason in brackets after the step.
 
 ## faults
 
@@ -245,8 +245,8 @@ another run" read as flow timing (every fault catch has a passing baseline). Wha
 - Rename `flow-timing` to something like `intermittent` ("failed k of n at this step"), since the real
   cases were amoo's swipe pacing. The class names need the user's yes.
 - Requests for a tool's owner: closed `Token` lists for every field (a regex checks shape, not
-  membership), plus `code`, `failure_scope` and `amoo_commit`. Drop extension steps until the
-  bridge puts a closed error class in a failed reply's `result`.
+  membership), plus `code`, `failure_scope` and `amoo_commit`. A failed extension
+  step's `failure_kind` is closed too (`ExtensionFailureKind`).
 - Exit 0 when triage ran, like `coverage`.
 
 The request renderer isn't built either.

@@ -83,10 +83,17 @@ class NativeResultsTests(unittest.TestCase):
 
         missing = {"kind": "report_missing"}
         for valid in [summary(passed=True), summary(failure=missing), summary(exitStatus=1),
-                      summary(exitStatus=1, failure={"step": 3, "kind": "selector_miss"})]:
+                      summary(exitStatus=1, failure={"step": 3, "kind": "selector_miss"}),
+                      summary(exitStatus=1, failure={"step": 3, "reason": "assertion"}),
+                      summary(exitStatus=124, failure={"reason": "timeout"})]:
             validate_report.check_outcomes(valid)
+        self.assertEqual(validate_report.check_outcomes(summary(exitStatus=1, failure={"reason": "setup"})), {"setup": 1})
+        self.assertEqual(validate_report.check_outcomes(summary(exitStatus=1)), {None: 1})
+        self.assertEqual(validate_report.check_outcomes(summary(passed=True)), {})
         for invalid in [summary(), summary(failure={}), summary(failure="missing"),
-                        summary(passed=True, exitStatus=1), summary(passed=True, failure=missing)]:
+                        summary(passed=True, exitStatus=1), summary(passed=True, failure=missing),
+                        summary(exitStatus=1, failure={"reason": "other"}), summary(exitStatus=1, failure={"reason": None}),
+                        summary(exitStatus=1, failure={"reason": "timeout"}), summary(exitStatus=1, failure="setup")]:
             with self.assertRaises(ValueError):
                 validate_report.check_outcomes(invalid)
 

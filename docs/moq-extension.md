@@ -4,7 +4,7 @@ The moq extension (`Sources/AmooExtMoq`, `Sources/MoqBridge`, shared types in `S
 calls it for `moq.*` flow steps and for their generated test code.
 
 Restated in: the `mocking-with-moqserver` skill ("Serving it", "In a flow"), the `writing-ui-tests` skill
-("Running a case for a caller", steps 2 and 5) and the `onboarding-an-app` skill ("Platform facts", "The
+("Running a case for a caller", steps 2, 4 and 5) and the `onboarding-an-app` skill ("Platform facts", "The
 per-app config", "The UI test target"); the library note in README.md ("Status"). Change them in the same
 commit.
 
@@ -101,6 +101,25 @@ Snake_case; numbers and booleans may be strings after `${…}` substitution; unk
   sends the same unfiltered query (`{}`) as `MoqClient.assertRequest()` with no endpoint.
 - `since` is a mark name or Unix seconds on the server clock. A run looks a number-like text up as a
   mark first, a generated test reads it as seconds, so a mark meant for generation needs a letter.
+
+## A failed step
+
+A step that fails replies `ok: false` with a `failure_kind` in its `result`, from the closed list
+`ExtensionFailureKind` in `ExtensionKit`; amoo keeps it in `report.json` and [`uita`](uita.md) turns it into the
+run's failure reason. Nothing classifies on message text.
+
+| `failure_kind` | The step |
+| --- | --- |
+| `request_check_failed` | moqserver answered the check with no. |
+| `request_check_undecided` | It answered no with a non-empty `undecided` list: it couldn't check some request's body. |
+| `capture_off` | It answered the check 409: it runs without the capture flag the check needs. |
+| `missing_capability` | The server lacks a capability the step needs. |
+| `usage_error` | An argument or the config is wrong. |
+| `environment_error` | The server didn't answer, or refused the call (an unknown variant or endpoint included). |
+| `tool_error` | The server's answer made no sense: our defect, or another server on the port. |
+
+For the first two, `result` is moqserver's whole answer with the kind added; for the others it holds only the
+kind. A `flow_start` or `flow_end` that fails has none: amoo reads it from steps only.
 
 ## Flow end
 

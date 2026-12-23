@@ -48,8 +48,9 @@ way. A skill is installed without this repo, so it restates what a run needs and
   Select the emitted class by its declared package, if any. Keep per-device evidence in the output directory.
   Generate into a fresh directory and replace only the matching generated test on success.
   A caller run never commits or pushes. Interactive sessions commit only on explicit request.
-  - `references/report.md` is that report (schema 2): `versions` (amoo's commit from `amoo doctor --json`), the
-    flow, bundle changes, lint and repeat counts, one `generated_test` with its device result and `hand_edits`
+  - `references/report.md` is that report (schema 3): `versions` (amoo's commit from `amoo doctor --json`), the
+    flow, bundle changes, lint and repeat counts, the reasons of failed
+    repeat runs, one `generated_test` with its device result and `hand_edits`
     (counts by category and one item per edit: flow step, the code as amoo wrote it, what a reviewer would
     write, and whether it is fixed in amoo, the test context or the per-app config), findings, and the passed,
     failed and blocked rules. `assets/report.schema.json` is the same contract as a JSON Schema in the subset
@@ -58,7 +59,8 @@ way. A skill is installed without this repo, so it restates what a run needs and
     verdict, counts, hand edits and evidence levels with Python 3's standard library. Give it
     `--require-summaries` and supply `--lint` and `--repeat` with the respective JSON outputs when available.
     It compares the summaries for the reported flow and checks each numbered repeat outcome against its
-    exit status and the total. A pass requires an answered dialog when the summary requests one.
+    exit status and the total, and the failure reasons against the outcomes. A pass
+    requires an answered dialog when the summary requests one.
     Without `--require-summaries`, missing summaries are allowed for standalone
     consistency checks. Use `--require-native` for caller runs. The validator's
     `scripts/native_results.py` checks one generated class against the requested devices using

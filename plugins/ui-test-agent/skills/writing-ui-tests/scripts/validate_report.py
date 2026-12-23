@@ -1,12 +1,15 @@
-"""Check a schema 2 report and its claims against the run summaries."""
+"""Check a schema 3 report and its claims against the run summaries."""
 
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 import native_results
+
+REASONS = ("setup", "missing_evidence", "unsupported_capability", "assertion", "timeout", "cleanup")
 
 
 def require(condition, message):
@@ -68,6 +71,16 @@ def check_test(test, platform):
     return test["run"]
 
 
+def reason_counts(repeat):
+    items = repeat["failure_reasons"]
+    counts = {item["reason"]: item["runs"] for item in items}
+    require(len(counts) == len(items), "List each failure reason once")
+    require(all(counts.values()), "A failure reason needs at least one run")
+    require(sum(counts.values()) == repeat["runs"] - repeat["passed"],
+            "Failure reasons must account for every failed run")
+    return counts
+
+
 def check_result(report):
     status = report["status"]
     require((status == "blocked") == (report["blocked_by"] is not None),
@@ -87,6 +100,8 @@ def check_result(report):
         if counts:
             require(0 < counts[total] and counts["passed"] <= counts[total],
                     f"Invalid {total} or passed count")
+    if repeat:
+        reason_counts(repeat)
     repeat_failed = repeat and repeat["passed"] < repeat["runs"]
     test_failed = run and run["passed"] < run["devices"]
     if status == "blocked":
@@ -106,10 +121,12 @@ def same_file(first, second):
 
 
 def check_outcomes(summary):
+    """Checks each run's outcome and returns how many failed for each reason, None for no reason."""
     outcomes = summary.get("outcomes")
     require(isinstance(outcomes, list) and len(outcomes) == summary["runs"],
             "Repeat needs one outcome per run")
     passed = 0
+    reasons = Counter()
     for number, outcome in enumerate(outcomes, 1):
         require(type(outcome["run"]) is int and outcome["run"] == number,
                 "Repeat outcomes must be numbered consecutively from 1")
@@ -121,9 +138,18 @@ def check_outcomes(summary):
             require(failure is None, f"Run {number} passed with a failure")
         elif outcome["exitStatus"] == 0:
             # A zero exit isn't a pass on its own: uita says what the run's report.json lacked.
-            require(isinstance(failure, dict) and failure, f"Run {number} exited 0 and failed without a reason")
+            require(isinstance(failure, dict) and failure, f"Run {number} exited 0 and failed without a failure")
+        if not outcome["passed"]:
+            require(failure is None or isinstance(failure, dict), f"Run {number} has an invalid failure")
+            reason = failure.get("reason") if failure else None
+            if failure and "reason" in failure:
+                require(reason in REASONS, f"Run {number} has an unknown failure reason")
+                require(reason != "timeout" or outcome["exitStatus"] == 124,
+                        f"Run {number} timed out without exit status 124")
+            reasons[reason] += 1
         passed += outcome["passed"]
     require(passed == summary["passed"], "Repeat pass count disagrees with outcomes")
+    return reasons
 
 
 def check_summaries(report, lint_path, repeat_path, require_summaries):
@@ -143,10 +169,11 @@ def check_summaries(report, lint_path, repeat_path, require_summaries):
         summary = read(repeat_path)
         require(same_file(summary["flow"], report["flow"]), "Repeat output is for another flow")
         counts = {key: summary[key] for key in ("runs", "passed")}
-        require(all(type(value) is int for value in counts.values()) and report["repeat"] == counts,
+        repeat = report["repeat"]
+        require(repeat and all(type(value) is int and repeat[key] == value for key, value in counts.items()),
                 "Repeat counts disagree with uita")
         if require_summaries or "outcomes" in summary:
-            check_outcomes(summary)
+            require(reason_counts(repeat) == check_outcomes(summary), "Failure reasons disagree with uita")
         require(type(summary.get("expectSystemDialog", False)) is bool, "Invalid dialog expectation")
         if summary.get("expectSystemDialog") and report["status"] == "passed":
             require(any(type(item.get("dismissedDialog")) is int and item["dismissedDialog"] > 0

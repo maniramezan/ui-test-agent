@@ -76,12 +76,17 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
         return amooTools.contains(raw) ? Token(exactly: raw) : .other
     }
 
-    /// amoo's `failure_kind` for a failed step.
+    /// The `failure_kind` of a failed step, amoo's or an extension's.
     public static func failureKind(_ raw: String?) -> Token {
         guard let raw, failureKinds.contains(raw) else {
             return .other
         }
         return Token(exactly: raw)
+    }
+
+    /// Why a run failed, from the closed list every tool reports.
+    public static func failureReason(_ reason: FailureReason) -> Token {
+        Token(exactly: reason.rawValue)
     }
 
     /// amoo's tools, from its tool catalog and flow runner.
@@ -106,11 +111,13 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
         "type_text", "wait_for", "webview_dom", "webview_eval",
     ]
 
-    /// The failure kinds amoo's steps report.
+    /// The failure kinds amoo's own steps and this repo's extensions report.
     static let failureKinds: Set<String> = [
         "assertion_mismatch", "checked_reports_selection", "expectation_not_met", "expectation_unverified",
         "observation_failed", "posture_mismatch", "posture_not_controllable", "posture_unknown",
         "posture_unsupported", "selector_miss", "start_covered", "system_dialog_after_gesture", "unsupported_property",
+        "missing_capability", "capture_off", "usage_error", "environment_error", "tool_error",
+        "request_check_failed", "request_check_undecided",
     ]
 
     private static func shaped(_ raw: String) -> Bool {
@@ -149,6 +156,7 @@ public enum AttributeKey: String, Sendable, CaseIterable {
     case capabilityMissing = "uita.capability.missing"
     case flowStepTool = "uita.flow.step.tool"
     case flowFailureKind = "uita.flow.failure_kind"
+    case flowFailureReason = "uita.flow.failure_reason"
     case count = "uita.count"
     case runsCount = "uita.runs.count"
     case runsPassed = "uita.runs.passed"
@@ -222,6 +230,19 @@ public struct Span: Sendable, Equatable {
 public protocol TelemetryClassified: Error {
     var telemetryName: Name { get }
     var failureClass: FailureClass { get }
+}
+
+extension ExtensionFailureKind {
+    /// The kind of a failed step whose error has none of its own. A step reports a verdict in its
+    /// reply and never throws one, so a thrown verdict is our defect.
+    public init(_ failureClass: FailureClass) {
+        self =
+            switch failureClass {
+            case .usage: .usageError
+            case .environment: .environmentError
+            case .tool, .verdict: .toolError
+            }
+    }
 }
 
 public enum ErrorClassification {

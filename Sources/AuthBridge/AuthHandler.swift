@@ -2,6 +2,7 @@ import ExtensionKit
 import Foundation
 import OSLog
 import SwiftCommons
+import TelemetryKit
 
 /// What the auth extension keeps between calls in one amoo run.
 public struct AuthState: Codable, Sendable, Equatable {
@@ -99,7 +100,13 @@ public struct AuthHandler: Sendable {
             return (reply, nil)
         } catch {
             Self.logger.error("Extension call failed", error: error, context: context)
-            return (AuthReply(ok: false, message: error.localizedDescription, state: request.state), error)
+            let kind = (error as? AuthError)?.failureKind ?? ExtensionFailureKind(ErrorClassification.of(error).failureClass)
+            return (
+                AuthReply(
+                    ok: false, message: error.localizedDescription, result: request.verb == "step" ? kind.result : nil,
+                    state: request.state),
+                error
+            )
         }
     }
 

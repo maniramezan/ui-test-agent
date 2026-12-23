@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import OSLog
 import SwiftCommons
@@ -77,6 +78,25 @@ public struct QueryVerdict: Sendable, Equatable {
             return false
         }
         return !failed.isEmpty
+    }
+
+    /// The `failure_kind` of a check that didn't pass. With an entry in `undecided`, the server could
+    /// not check some of the requests, so its no doesn't show the app is wrong.
+    var failureKind: ExtensionFailureKind {
+        guard case .object(let fields) = body, case .array(let undecided) = fields["undecided"], !undecided.isEmpty
+        else {
+            return .requestCheckFailed
+        }
+        return .requestCheckUndecided
+    }
+
+    /// The step's `result`: the server's answer, with the failure kind added when it is no.
+    var result: JSONValue {
+        guard !ok, case .object(var fields) = body else {
+            return body
+        }
+        fields[ExtensionFailureKind.resultKey] = .string(failureKind.rawValue)
+        return .object(fields)
     }
 }
 
@@ -175,7 +195,12 @@ public struct AdminClient: Sendable {
     /// verdict as sent.
     public func query(_ query: JSONValue, session: String) async throws -> QueryVerdict {
         let url = baseURL.appending(path: "_admin/requests/query")
-        let data = try await call("POST", url: url, session: session, json: query)
+        let data: Data
+        do {
+            data = try await call("POST", url: url, session: session, json: query)
+        } catch BridgeError.unexpectedStatus(_, let url, 409, let reason) {
+            throw BridgeError.captureOff(url: url, reason: reason)
+        }
         guard let body = try? JSONDecoder().decode(JSONValue.self, from: data),
             case .object(let fields) = body,
             case .bool(let ok) = fields["ok"]

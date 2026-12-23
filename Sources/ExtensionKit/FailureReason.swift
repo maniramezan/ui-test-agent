@@ -41,4 +41,12 @@ public enum ExtensionFailureKind: String, Sendable, Equatable, CaseIterable {
         case .requestCheckFailed: .assertion
         }
     }
+
+    /// The key amoo and uita read the kind from in a step's `result`.
+    public static let resultKey = "failure_kind"
+
+    /// The `result` of a step that failed before it had one of its own.
+    public var result: JSONValue {
+        .object([Self.resultKey: .string(rawValue)])
+    }
 }

@@ -2,6 +2,7 @@ import ExtensionKit
 import Foundation
 import OSLog
 import SwiftCommons
+import TelemetryKit
 
 /// Answers amoo's flow-extension verbs: opens a moqserver session at flow start, runs `moq.*`
 /// steps inside it, and releases it at flow end.
@@ -80,7 +81,7 @@ public struct ExtensionHandler: Sendable {
                 try await flowStart(request)
             }
         case "step":
-            return await failing(context, state: request.state) {
+            return await failing(context, state: request.state, isStep: true) {
                 try await step(request)
             }
         case "flow_end":
@@ -95,6 +96,7 @@ public struct ExtensionHandler: Sendable {
     private func failing(
         _ context: String,
         state: BridgeState?,
+        isStep: Bool = false,
         _ body: () async throws -> ExtensionReply
     ) async -> (reply: ExtensionReply, error: (any Error)?) {
         do {
@@ -103,7 +105,12 @@ public struct ExtensionHandler: Sendable {
             return (reply, nil)
         } catch {
             Self.logger.error("Extension call failed", error: error, context: context)
-            return (ExtensionReply(ok: false, message: error.localizedDescription, state: state), error)
+            let kind = (error as? BridgeError)?.failureKind ?? ExtensionFailureKind(ErrorClassification.of(error).failureClass)
+            return (
+                ExtensionReply(
+                    ok: false, message: error.localizedDescription, result: isStep ? kind.result : nil, state: state),
+                error
+            )
         }
     }
 

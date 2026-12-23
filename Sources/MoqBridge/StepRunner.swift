@@ -212,7 +212,7 @@ struct StepRunner {
                 return ExtensionReply(
                     ok: verdict.ok,
                     message: verdict.message ?? (verdict.ok ? "Request check passed" : "Request check failed"),
-                    result: verdict.body
+                    result: verdict.result
                 )
             }
             try await Task.sleep(for: min(Self.pollInterval, remaining))

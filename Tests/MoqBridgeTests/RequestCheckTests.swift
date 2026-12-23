@@ -147,7 +147,51 @@ struct RequestCheckTests {
             replies: ["POST /_admin/requests/query": [.status(200, body: Self.failing)]])
         #expect(reply.ok == false)
         #expect(reply.message == "Expected 1 request to GET /v1/me, got 0")
-        #expect(reply.result == (try object(Self.failing)))
+        guard case .object(var fields) = reply.result else {
+            Issue.record("The result isn't an object")
+            return
+        }
+        #expect(fields.removeValue(forKey: "failure_kind") == .string("request_check_failed"))
+        #expect(.object(fields) == (try object(Self.failing)))
+    }
+
+    @Test("A no with undecided requests, a capture flag that is off and a missing capability each have their kind")
+    func failureKinds() async throws {
+        func kind(
+            _ answer: StubTransport.Reply, capabilities: [String]? = nil, arguments: String = #"{"endpoint":"GET /v1/me"}"#
+        ) async throws -> JSONValue? {
+            let (reply, _) = try await run(
+                "assert_request", arguments: arguments, state: Self.state(capabilities: capabilities),
+                replies: ["POST /_admin/requests/query": [answer]])
+            #expect(reply.ok == false)
+            guard case .object(let fields) = reply.result else {
+                return nil
+            }
+            return fields["failure_kind"]
+        }
+        #expect(
+            try await kind(.status(200, body: #"{"ok":false,"undecided":[{"reason":"body truncated"}]}"#))
+                == .string("request_check_undecided"))
+        #expect(try await kind(.status(200, body: #"{"ok":false,"undecided":[]}"#)) == .string("request_check_failed"))
+        #expect(try await kind(.status(409)) == .string("capture_off"))
+        #expect(try await kind(.status(400)) == .string("environment_error"))
+        #expect(try await kind(.failure) == .string("environment_error"))
+        #expect(try await kind(.status(200, body: "not JSON")) == .string("tool_error"))
+        #expect(try await kind(.status(200), capabilities: []) == .string("missing_capability"))
+        #expect(try await kind(.status(200), arguments: #"{"endpiont":"GET /v1/me"}"#) == .string("usage_error"))
+        #expect(
+            try await kind(.status(200), arguments: #"{"endpoint":"GET /v1/me","since":"never-set"}"#)
+                == .string("usage_error"))
+    }
+
+    @Test("A check that passes has no failure kind, even with undecided requests")
+    func passingHasNoKind() async throws {
+        let body = #"{"ok":true,"count":1,"undecided":[{"reason":"body truncated"}]}"#
+        let (reply, _) = try await run(
+            "assert_request", arguments: #"{"endpoint":"GET /v1/me"}"#,
+            replies: ["POST /_admin/requests/query": [.status(200, body: body)]])
+        #expect(reply.ok == true)
+        #expect(reply.result == (try object(body)))
     }
 
     @Test("timeout_ms re-polls until the check passes")

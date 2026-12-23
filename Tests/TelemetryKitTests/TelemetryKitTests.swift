@@ -1,4 +1,5 @@
 import ExtensionKit
+import ExtensionKit
 import Foundation
 import Testing
 
@@ -33,7 +34,7 @@ struct VocabularyTests {
     func keys() {
         #expect(AttributeKey.allCases.map(\.rawValue) == [
             "process.exit.code", "error.type", "uita.failure.class", "uita.step.tool", "uita.capability.missing",
-            "uita.flow.step.tool", "uita.flow.failure_kind", "uita.count", "uita.runs.count", "uita.runs.passed",
+            "uita.flow.step.tool", "uita.flow.failure_kind", "uita.flow.failure_reason", "uita.count", "uita.runs.count", "uita.runs.passed",
             "uita.runtimes.count", "uita.flows.count", "uita.findings.errors", "uita.findings.warnings",
             "uita.faults.count", "uita.faults.caught",
         ])
@@ -47,6 +48,12 @@ struct VocabularyTests {
         #expect(Token.amooTool("auth.zzleakmarkerzz").value == "auth.step")
         #expect(Token.failureKind("assertion_mismatch").value == "assertion_mismatch")
         #expect(Token.failureKind("start_covered").value == "start_covered")
+        for kind in ExtensionFailureKind.allCases {
+            #expect(Token.failureKind(kind.rawValue).value == kind.rawValue)
+        }
+        for reason in FailureReason.allCases {
+            #expect(Token.failureReason(reason).value == reason.rawValue)
+        }
         #expect(Token.step("moq", "mark", known: ["mark"]).value == "moq.mark")
         #expect(Token.step("moq", "zzleakmarkerzz", known: ["mark"]) == .other)
         for dropped in [nil, "", "zzleakmarkerzz", "Tap Element", "/Users/someone/flow.json", "acme.do_thing", "tap_element\n"] {

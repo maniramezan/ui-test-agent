@@ -1,21 +1,42 @@
 import Foundation
 import TelemetryKit
 
-/// What each uita command adds to its telemetry record: counts, and amoo's own tool and failure
-/// names for failed runs. Never a path, a flow's or step's name, a fault's name or a message.
+/// What each uita command adds to its telemetry record: counts, and the tool, failure
+/// kind and reason of failed runs, from closed lists. Never a path, a flow's or step's name, a fault's name or a message.
 public enum UitaSpans {
-    /// One event per distinct amoo tool and failure kind among the failures, with how many runs.
-    static func failureEvents(_ failures: [RunOutcome.Failure]) -> [SpanEvent] {
-        var counts: [[Token]: Int] = [:]
-        for failure in failures {
-            counts[[Token.amooTool(failure.tool), Token.failureKind(failure.kind)], default: 0] += 1
+    private struct FailureKey: Hashable {
+        let tool: Token
+        let kind: Token
+        let reason: Token?
+
+        init(_ failure: RunOutcome.Failure) {
+            tool = .amooTool(failure.tool)
+            kind = .failureKind(failure.kind)
+            reason = failure.reason.map(Token.failureReason)
         }
-        return counts.sorted { ($0.value, $0.key[0].value, $0.key[1].value) > ($1.value, $1.key[0].value, $1.key[1].value) }
-            .map { key, count in
-                SpanEvent(
-                    name: SpanEvent.runFailure,
-                    attributes: [.flowStepTool: .token(key[0]), .flowFailureKind: .token(key[1]), .count: .int(count)])
-            }
+
+        var sortKey: String {
+            [tool.value, kind.value, reason?.value ?? ""].joined(separator: " ")
+        }
+
+        func attributes(count: Int) -> [AttributeKey: AttributeValue] {
+            var attributes: [AttributeKey: AttributeValue] = [
+                .flowStepTool: .token(tool), .flowFailureKind: .token(kind), .count: .int(count),
+            ]
+            attributes[.flowFailureReason] = reason.map(AttributeValue.token)
+            return attributes
+        }
+    }
+
+    /// One event per distinct tool, failure kind and reason among the failures, with how many runs. A
+    /// failure without a reason has no reason attribute.
+    static func failureEvents(_ failures: [RunOutcome.Failure]) -> [SpanEvent] {
+        var counts: [FailureKey: Int] = [:]
+        for failure in failures {
+            counts[FailureKey(failure), default: 0] += 1
+        }
+        return counts.sorted { ($0.value, $0.key.sortKey) > ($1.value, $1.key.sortKey) }
+            .map { SpanEvent(name: SpanEvent.runFailure, attributes: $0.key.attributes(count: $0.value)) }
     }
 
     public static func lint(flows: Int, findings: [Finding], into span: inout Span) {

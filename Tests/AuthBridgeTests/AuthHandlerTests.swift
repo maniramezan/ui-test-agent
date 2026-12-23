@@ -210,15 +210,20 @@ struct AuthHandlerTests {
     func stepFailures() async throws {
         let missing = try await handler(StubTransport([Self.lookup: [(200, Self.none)]])).handle(stepRequest("disable_user"))
         #expect(missing.message == AuthError.noAccount(email: "user@example.com").errorDescription)
+        #expect(missing.result == ExtensionFailureKind.usageError.result)
         let extra = try await handler(StubTransport([:])).handle(
             stepRequest("disable_user", arguments: #"{"email":"user@example.com","uid":"u-1"}"#))
         #expect(extra.message == ArgumentError(name: "uid", reason: "not an argument of this step").errorDescription)
+        #expect(extra.result == ExtensionFailureKind.usageError.result)
+        let malformed = try await handler(StubTransport([Self.lookup: [(200, "[]")]])).handle(stepRequest("disable_user"))
+        #expect(malformed.result == ExtensionFailureKind.toolError.result)
     }
 
     @Test("A step before flow_start fails")
     func stepWithoutState() async throws {
         let reply = try await handler(StubTransport([:])).handle(stepRequest("disable_user", state: nil))
         #expect(reply.message == AuthError.noRunState.errorDescription)
+        #expect(reply.result == ExtensionFailureKind.environmentError.result)
     }
 
     @Test("flow_end re-enables a disabled account and recreates a deleted one with its password")

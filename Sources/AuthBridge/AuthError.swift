@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import TelemetryKit
 
@@ -89,6 +90,18 @@ extension AuthError: TelemetryClassified {
             .environment
         case .malformedResponse:
             .tool
+        }
+    }
+
+    /// The `failure_kind` a step that threw this error replies with.
+    var failureKind: ExtensionFailureKind {
+        switch self {
+        case .noRoute:
+            .missingCapability
+        case .configNotGiven, .configUnreadable, .configInvalid, .hostNotGiven, .notAnEmulator, .emulatorNotReachable,
+            .emulatorRefused, .malformedResponse, .noAccount, .noRunState, .backendNotReachable, .backendRefused,
+            .accountMismatch, .accountNotCreated:
+            ExtensionFailureKind(failureClass)
         }
     }
 }

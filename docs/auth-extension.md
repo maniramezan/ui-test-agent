@@ -4,7 +4,7 @@ The auth extension (`Sources/AmooExtAuth`, `Sources/AuthBridge`): account fixtur
 providers sit behind the same steps: the Firebase Auth emulator (`firebase-emulator`), and the app backend's own
 test routes (`test-routes`). Shared protocol types live in `Sources/ExtensionKit`, which `MoqBridge` re-exports.
 
-Restated in: the `writing-ui-tests` skill ("Running a case for a caller", step 2, `auth.*` steps), the `onboarding-an-app` skill ("The
+Restated in: the `writing-ui-tests` skill ("Running a case for a caller", steps 2 and 4, `auth.*` steps), the `onboarding-an-app` skill ("The
 per-app config", "A real backend that tests can share"), the `mocking-with-moqserver` skill ("What mocks are
 not for") and README.md ("What you need"). Change them in the same commit.
 
@@ -12,6 +12,10 @@ not for") and README.md ("What you need"). Change them in the same commit.
 
 - Steps, each `{email}`: `auth.disable_user`, `auth.enable_user`, `auth.delete_user`, `auth.revoke_tokens`.
   An unknown email fails the step.
+- A step that fails has a `failure_kind` in its `result`, from the list the moq extension uses
+  ([a failed step](moq-extension.md)): `missing_capability` for a step with no route in `auth.routes`,
+  `usage_error` for a wrong argument, config or email, `environment_error` for an emulator or backend that
+  didn't answer or refused, `tool_error` for an answer that made no sense.
 - The flow finds the config through the var `auth_config`, then `moq_config`, then `AMOO_EXT_AUTH_CONFIG`.
 - A step changes only an account no other run uses: a per-run account on the emulator, or a backend session
   with `test-routes`. `uita lint` refuses any other (`shared-account-changed`); the tool keeps no lock or

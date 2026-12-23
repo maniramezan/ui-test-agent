@@ -7,7 +7,7 @@ where it doesn't apply.
 
 ```json
 {
-  "schema": 2,
+  "schema": 3,
   "status": "passed",
   "case": "swipe-delete",
   "platform": "ios",
@@ -17,7 +17,7 @@ where it doesn't apply.
   "flow": "flows/ios/swipe-delete.moq.amoo.json",
   "bundle_changes": ["mocks/example.moqproj/<file>"],
   "lint": { "errors": 0, "warnings": 0 },
-  "repeat": { "runs": 14, "passed": 14 },
+  "repeat": { "runs": 14, "passed": 14, "failure_reasons": [] },
   "generated_test": {
     "file": "apps/ios/UITests/SwipeDeleteMockedTest.swift",
     "framework": "xcuitest",
@@ -58,6 +58,12 @@ where it doesn't apply.
   never ran.
 - `repeat`: `runs` and `passed` from `uita repeat`'s summary; `null` if it never ran. Take `passed` as
   printed, never from exit statuses: a run that exits 0 without a passing `report.json` didn't pass.
+  `failure_reasons` says why the other runs failed: one `{"reason", "runs"}` for each `failure.reason`
+  among the failed `outcomes`, with how many runs had it, and `"reason": null` for runs whose `failure`
+  has none or is absent. It is `[]` when every run passed. The reasons are `setup`, `missing_evidence`,
+  `unsupported_capability`, `assertion`, `timeout` and `cleanup` (`SKILL.md`, step 4); only `assertion`
+  says the app, or what the flow expects of it, is wrong. Two runs that failed a check and one that met a
+  system dialog give `[{"reason": "assertion", "runs": 2}, {"reason": "setup", "runs": 1}]`.
 - `generated_test`: `null` when no test was generated. `file` is its path, `framework` is
   `xcuitest`, `compose` or `espresso`, `run` is how many devices ran it and on how many it passed
   (`null` if it never ran), and `hand_edits` is below. Once the file exists it is reviewed, even
@@ -67,12 +73,12 @@ where it doesn't apply.
 
 Never report a count you didn't read from a tool's output. The skill's `scripts/validate_report.py`,
 run from `app_repo`, checks the JSON against the schema and the status rules below, and compares
-the lint and repeat counts with the saved `uita lint --for-generation --json` and
-`uita repeat --json` output for the same flow. Use `--require-summaries` for caller runs.
+the lint and repeat counts, failure reasons included, with the saved `uita lint --for-generation
+--json` and `uita repeat --json` output for the same flow. Use `--require-summaries` for caller runs.
 It requires the corresponding file for each non-null summary and checks repeat numbering,
-exit statuses and pass totals. A passing run needs exit status 0 and no `failure`; a run that exited 0
-without passing needs a `failure` saying why. A command that stops without JSON leaves its field null and
-needs an explanation in findings. Use `--require-native` and the device arguments in step 6.
+exit statuses, pass totals and failure reasons. A passing run needs exit status 0 and no `failure`; a run
+that exited 0 without passing needs a `failure` saying why, and a `timeout` needs exit status 124. A
+command that stops without JSON leaves its field null and needs an explanation in findings. Use `--require-native` and the device arguments in step 6.
 The validator checks the generated class and compares native outcomes with the reported counts.
 Use a fresh result directory. Android serials come from the caller's command mapping and cannot
 be independently recovered from instrumentation stdout.
@@ -108,8 +114,9 @@ be independently recovered from instrumentation stdout.
     new process, which a generated Android test can't start;
   - a generated iOS test that selects no test because the app's tracked Xcode project doesn't list
     its file: `blocked_by` names the file the project must add.
-- `failed` otherwise: `uita repeat` or the generated test failed. The repeat's grouped failures
-  and the test's failures are findings.
+- `failed` otherwise: `uita repeat` or the generated test failed, whatever the reason: a repeat that
+  failed only for `setup` is still `failed`, and `failure_reasons` tells the caller so. The repeat's
+  grouped failures and the test's failures are findings.
 
 Hand edits never change the status: a test that passes and needs a reviewer's edits still passed.
 

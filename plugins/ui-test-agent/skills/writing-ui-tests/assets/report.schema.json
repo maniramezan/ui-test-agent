@@ -18,7 +18,7 @@
     "blocked_by"
   ],
   "properties": {
-    "schema": { "type": "integer", "enum": [2] },
+    "schema": { "type": "integer", "enum": [3] },
     "status": { "type": "string", "enum": ["passed", "failed", "blocked"] },
     "case": { "type": ["string", "null"] },
     "platform": { "type": ["string", "null"], "enum": ["ios", "android", null] },
@@ -55,10 +55,23 @@
     "counts_run": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["runs", "passed"],
+      "required": ["runs", "passed", "failure_reasons"],
       "properties": {
         "runs": { "type": "integer" },
-        "passed": { "type": "integer" }
+        "passed": { "type": "integer" },
+        "failure_reasons": { "type": "array", "items": { "$ref": "#/$defs/failure_reason" } }
+      }
+    },
+    "failure_reason": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason", "runs"],
+      "properties": {
+        "reason": {
+          "type": ["string", "null"],
+          "enum": ["setup", "missing_evidence", "unsupported_capability", "assertion", "timeout", "cleanup", null]
+        },
+        "runs": { "type": "integer" }
       }
     },
     "device_run": {

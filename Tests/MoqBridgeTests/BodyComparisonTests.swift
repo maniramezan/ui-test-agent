@@ -193,7 +193,12 @@ struct BodyComparisonTests {
         #expect(reply.ok == false)
         #expect(sent.count == 1)
         #expect(reply.message?.contains("header:authorization is not distinct") == true)
-        #expect(reply.result == (try json(Self.notDistinct)))
+        guard case .object(var fields) = reply.result else {
+            Issue.record("The result isn't an object")
+            return
+        }
+        #expect(fields.removeValue(forKey: "failure_kind") == .string("request_check_failed"))
+        #expect(.object(fields) == (try json(Self.notDistinct)))
     }
 
     @Test("A check with no failed comparison still waits for the requests")
