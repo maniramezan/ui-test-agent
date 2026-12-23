@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import OSLog
 import SwiftCommons
@@ -15,15 +16,14 @@ struct FlowRunResult: Sendable, Equatable {
     /// Whether `report.json` itself says the run passed. An exit status alone proves nothing: a
     /// command that isn't amoo, or a report that never got written, can exit 0 too.
     var reportPassed = false
-    /// Why the failed step says nothing about the app, or nil when it does (or no step failed).
-    var notAboutApp: String?
 
     var passed: Bool {
         status == 0 && reportPassed
     }
 }
 
-/// Why a run that exited 0 did not pass when no step explains it; the outcome's `failure.kind`.
+/// What is wrong with the report of a run that did not pass, when no step and no `verdict_reason`
+/// explains it; the outcome's `failure.kind`.
 enum ReportProblem: String {
     case missing = "report_missing"
     case unreadable = "report_unreadable"
@@ -32,9 +32,9 @@ enum ReportProblem: String {
 
     var explanation: String {
         switch self {
-        case .missing: "exit 0, but amoo left no report.json"
-        case .unreadable: "exit 0, but report.json can't be read"
-        case .empty: "exit 0, but report.json lists no step"
+        case .missing: "amoo left no report.json"
+        case .unreadable: "report.json can't be read"
+        case .empty: "report.json lists no step"
         case .notPassed: "exit 0, but report.json doesn't say the run passed"
         }
     }
@@ -68,6 +68,9 @@ struct FlowInvocation: Sendable {
             ).status
         } catch {
             Self.logger.error("A flow run could not start", error: error, context: "directory=\(directory.lastPathComponent)")
+            // Whatever an earlier run left in the directory says nothing about this one.
+            result.failure = .init(kind: ReportProblem.missing.rawValue, reason: .setup)
+            return result
         }
         let reportURL = directory.appending(path: "report.json")
         let report = Self.read(Report.self, at: reportURL)
@@ -80,27 +83,18 @@ struct FlowInvocation: Sendable {
                     ["failed", "optional_failed"].contains(step.status) && step.result?.blockingDialog?.isSystem == true
                 }
             }
-            // A run amoo can't decide (exit 4) marks its step "unknown" and has no failed one.
-            if !result.passed,
-                let failed = report.steps?.first(where: { $0.status == "failed" })
-                    ?? report.steps?.first(where: { $0.status == "unknown" })
-            {
-                result.failure = .init(
-                    step: failed.number, name: failed.name, tool: failed.tool, kind: failed.result?.failureKind)
-                result.notAboutApp = failed.notAboutApp
-            }
         }
-        if result.status == 0, !result.passed {
-            if result.failure == nil {
+        if !result.passed {
+            if let report {
+                result.failure = Self.failure(in: report, status: result.status)
+            } else {
+                let notStarted = UitaError.notFound(amoo, status: result.status, option: "--amoo") != nil
                 let problem: ReportProblem =
-                    if let report {
-                        report.steps?.isEmpty == false ? .notPassed : .empty
-                    } else {
-                        FileManager.default.fileExists(atPath: reportURL.path) ? .unreadable : .missing
-                    }
-                result.failure = .init(kind: problem.rawValue)
+                    FileManager.default.fileExists(atPath: reportURL.path) ? .unreadable : .missing
+                result.failure = .init(kind: problem.rawValue, reason: notStarted ? .setup : .missingEvidence)
             }
-            Self.logger.infoPublic("A run exited 0 without a passing report kind=\(result.failure?.kind ?? "none")")
+            Self.logger.infoPublic(
+                "A run did not pass status=\(result.status) reason=\(result.failure?.reason?.rawValue ?? "none")")
         }
         if let session = Self.read(SessionRecord.self, at: directory.appending(path: "moq-session.json")) {
             result.requests = session.requests
@@ -108,6 +102,33 @@ struct FlowInvocation: Sendable {
             result.rejected = session.rejected
         }
         return result
+    }
+
+    /// The `verdict_reason`s amoo gives a run it ended before step 1.
+    private static let refusals: Set = ["flow_refused", "flow_error", "extension_not_started"]
+
+    /// Where and why a run that did not pass stopped, or nil when its report names no failed step and
+    /// neither the report nor the exit status says more.
+    private static func failure(in report: Report, status: Int32) -> RunOutcome.Failure? {
+        // Exit 4 is amoo's "unknown" verdict, and exit 0 contradicts a failure: neither proves anything.
+        let undecided = [0, 4].contains(status)
+        let steps = report.steps ?? []
+        // A run amoo can't decide marks its step "unknown" and has no failed one.
+        if let failed = steps.first(where: { $0.status == "failed" }) ?? steps.first(where: { $0.status == "unknown" }) {
+            return .init(
+                step: failed.number, name: failed.name, tool: failed.tool, kind: failed.result?.failureKind,
+                reason: undecided || failed.status == "unknown" ? .missingEvidence : failed.failureReason)
+        }
+        if steps.isEmpty {
+            if !undecided, let refusal = report.verdictReason, refusals.contains(refusal) {
+                return .init(kind: refusal, reason: .setup)
+            }
+            return .init(kind: ReportProblem.empty.rawValue, reason: undecided ? .missingEvidence : nil)
+        }
+        guard undecided else {
+            return nil
+        }
+        return .init(kind: status == 0 ? ReportProblem.notPassed.rawValue : nil, reason: .missingEvidence)
     }
 
     private static func read<T: Decodable>(_ type: T.Type, at url: URL) -> T? {
@@ -203,32 +224,34 @@ struct FlowInvocation: Sendable {
                 "parent_not_found", "not_reached", "target_covered",
             ]
 
-            /// Why this failed step says nothing about the app, or nil when it does. A reason this
-            /// build doesn't know counts as saying nothing.
-            var notAboutApp: String? {
-                if result?.failureClass == "precondition" {
-                    return "a failed precondition"
-                }
-                if result?.blockingDialog?.isSystem == true {
-                    return "a system dialog was in front"
-                }
-                if let scope = result?.failureScope {
-                    return "a device or companion failure (\(scope))"
+            private var isOurExtensionStep: Bool {
+                ["moq.", "auth."].contains { tool?.hasPrefix($0) == true }
+            }
+
+            /// Why this failed step failed, or nil when nothing uita knows says so.
+            var failureReason: FailureReason? {
+                if result?.failureClass == "precondition" || result?.blockingDialog?.isSystem == true
+                    || result?.failureScope != nil
+                {
+                    return .setup
                 }
                 if let kind = result?.failureKind {
-                    return Self.appKinds.contains(kind) ? nil : "amoo could not judge the app"
+                    if isOurExtensionStep, let known = ExtensionFailureKind(rawValue: kind) {
+                        return known.reason
+                    }
+                    return Self.appKinds.contains(kind) ? .assertion : nil
                 }
                 if let code = result?.code {
-                    return Self.appCodes.contains(code) ? nil : "a setup or tool error (\(code))"
+                    return Self.appCodes.contains(code) ? .assertion : nil
                 }
                 // A request check moqserver answered carries that answer; one that couldn't run has no result.
                 if tool?.hasPrefix("moq.assert_") == true, result?.ok == false {
-                    return nil
+                    return .assertion
                 }
                 if result?.verdict == "fail", [nil, "succeeded"].contains(result?.executionStatus) {
-                    return nil
+                    return .assertion
                 }
-                return "amoo gave no reason that points at the app"
+                return nil
             }
         }
 
@@ -236,12 +259,15 @@ struct FlowInvocation: Sendable {
         let steps: [Step]?
         /// `pass`, `fail` or `unknown`, from amoo `690cb20` on.
         let verdict: String?
+        /// For a run no step of which ran, why, from amoo `6e8e244` on.
+        let verdictReason: String?
         let stopped: Bool?
 
         enum CodingKeys: String, CodingKey {
             case elapsedMs = "elapsed_ms"
             case steps
             case verdict
+            case verdictReason = "verdict_reason"
             case stopped
         }
 

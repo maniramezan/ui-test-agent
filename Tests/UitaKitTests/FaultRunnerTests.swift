@@ -107,7 +107,7 @@ struct FaultRunnerTests {
         #expect(summary.text.contains("  survived drop-auth"))
         #expect(summary.results.map(\.verdict) == [.caught, .caught, .survived])
         #expect(summary.results[2].checks.count == 2)
-        #expect(summary.text.contains(#"\#(filter): step 4 assert_visible (assertion_mismatch) "Count""#))
+        #expect(summary.text.contains(#"\#(filter): step 4 assert_visible (assertion_mismatch) "Count" [assertion]"#))
 
         let calls = await amoo.calls
         #expect(calls.count == 2 + 3 * 2)
@@ -165,7 +165,7 @@ struct FaultRunnerTests {
         #expect(summary.caught == 0)
         #expect(!summary.allCaught)
         #expect(summary.text.contains("inconclusive gone: 1 run(s) didn't pass, for reasons that say nothing about the app"))
-        #expect(summary.text.contains("\(flow): failed before any step, exit 1, see "))
+        #expect(summary.text.contains("\(flow): amoo left no report.json [missing_evidence], exit 1, see "))
     }
 
     private func verdict(ofStep tool: String, result: String?, status: Int32 = 1) async throws -> FaultSummary {
@@ -223,8 +223,7 @@ struct FaultRunnerTests {
         #expect(summary.results[0].checks[0].failure?.step == 4)
         #expect(!summary.allCaught)
         #expect(summary.text.contains("step 4 \(tool)"))
-        let json = String(decoding: try JSONEncoder().encode(summary), as: UTF8.self)
-        #expect(!json.contains("notAboutApp"))
+        #expect(summary.results[0].checks[0].failure?.reason != .assertion)
     }
 
     @Test("A failed step under exit 0 or 4 catches nothing", arguments: [0, 4] as [Int32])

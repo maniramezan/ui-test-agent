@@ -54,7 +54,7 @@ struct TelemetrySpanTests {
             FaultCheck(
                 flow: "/\(Self.marker).amoo.json", fault: fault, runtime: Self.marker, passed: passed,
                 exitStatus: passed ? 0 : 1,
-                failure: passed ? nil : .init(step: 2, name: Self.marker, tool: "assert_visible", kind: "assertion_mismatch"),
+                failure: passed ? nil : .init(step: 2, name: Self.marker, tool: "assert_visible", kind: "assertion_mismatch", reason: .assertion),
                 outputDirectory: "/\(Self.marker)")
         }
         let summary = FaultSummary(

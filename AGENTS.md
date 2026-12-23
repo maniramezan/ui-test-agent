@@ -33,8 +33,8 @@ Rules that follow from this:
 ## Layout
 
 - `Sources/`: `AmooExtMoq` and `MoqBridge` (the moq extension), `AmooExtAuth` and `AuthBridge` (the auth
-  extension), `ExtensionKit` (protocol types, `StepCatalog`, `ConfigSchema`), `Uita` and `UitaKit` (`uita`),
-  `TelemetryKit`.
+  extension), `ExtensionKit` (protocol types, `StepCatalog`, `ConfigSchema`, `FailureReason`),
+  `Uita` and `UitaKit` (`uita`), `TelemetryKit`.
 - `Tests/`: Swift Testing suites for `MoqBridge`, `AuthBridge`, `TelemetryKit` and `UitaKit`; `ExtensionKit`
   is tested through the extensions.
 - `plugins/ui-test-agent/`: the plugin, its skills and the Claude Code subagent.

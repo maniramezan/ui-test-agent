@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import OSLog
 import SwiftCommons
@@ -30,21 +31,39 @@ public struct RunOutcome: Codable, Sendable, Equatable {
         public var step: Int?
         public var name: String?
         public var tool: String?
-        /// amoo's classification of the failure; the grouping key, never the message text. For a run
-        /// that exited 0 without a passing report and with no failed step, what is wrong with the
+        /// amoo's classification of the failure, never its message text. For a run amoo ended before
+        /// step 1, its `verdict_reason`; for one with no failed step otherwise, what is wrong with the
         /// report: `report_missing`, `report_unreadable`, `report_empty` or `report_not_passed`.
         public var kind: String?
+        /// Why the run failed; nil when nothing uita knows says so.
+        public var reason: FailureReason?
 
-        public init(step: Int? = nil, name: String? = nil, tool: String? = nil, kind: String? = nil) {
+        public init(
+            step: Int? = nil, name: String? = nil, tool: String? = nil, kind: String? = nil,
+            reason: FailureReason? = nil
+        ) {
             self.step = step
             self.name = name
             self.tool = tool
             self.kind = kind
+            self.reason = reason
         }
 
-        /// What was wrong with the report of a run that exited 0, in words; nil for any other failure.
-        var reportProblem: String? {
-            step == nil ? kind.flatMap(ReportProblem.init(rawValue:))?.explanation : nil
+        /// The failure as the text summaries print it.
+        var text: String {
+            place + (reason.map { " [\($0.rawValue)]" } ?? "")
+        }
+
+        private var place: String {
+            let kindText = kind.map { " (\($0))" } ?? ""
+            guard step != nil || tool != nil || name != nil else {
+                if let problem = kind.flatMap(ReportProblem.init(rawValue:)) {
+                    return problem == .missing && reason == .setup ? "amoo didn't start" : problem.explanation
+                }
+                return kind == nil ? "no failed step in the report" : "before any step\(kindText)"
+            }
+            let number = step.map { "step \($0)" } ?? "a step"
+            return number + (tool.map { " \($0)" } ?? "") + kindText + (name.map { " \"\($0)\"" } ?? "")
         }
     }
 
@@ -149,18 +168,7 @@ public struct RepeatSummary: Codable, Sendable, Equatable {
             )
         }
         for group in failures {
-            let failure = group.failure
-            if let problem = failure.reportProblem {
-                lines.append("\(group.runs.count)× \(problem): runs \(Self.list(group.runs))")
-                continue
-            }
-            let step = failure.step.map { "step \($0)" } ?? "before any step"
-            let tool = failure.tool.map { " \($0)" } ?? ""
-            let kind = failure.kind.map { " (\($0))" } ?? ""
-            let name = failure.name.map { " \"\($0)\"" } ?? ""
-            lines.append(
-                "\(group.runs.count)× \(step)\(tool)\(kind)\(name): runs \(Self.list(group.runs))"
-            )
+            lines.append("\(group.runs.count)× \(group.failure.text): runs \(Self.list(group.runs))")
         }
         if !runsWithUnmatched.isEmpty {
             lines.append(

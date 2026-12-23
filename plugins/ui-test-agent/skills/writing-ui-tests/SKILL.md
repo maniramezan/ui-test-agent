@@ -83,8 +83,8 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   Password sheet in a step.
 - If the app takes planted faults at launch, set `"app_fault": ""` in `vars` and add the app's fault
   key with `${app_fault}` to every launch's `environment` (one `K=V` per line), so `uita faults` can
-  measure which faults the flows catch. Only a failed check, element or request catches one; a failed
-  precondition or setup step, or a system dialog in front, leaves the fault `inconclusive`.
+  measure which faults the flows catch. Only a failure whose `reason` is `assertion` (a failed check,
+  element or request) catches one; any other failed run leaves the fault `inconclusive`.
 - Real backend: declare `"extensions": ["auth"]` at the top and set `auth_config` (the per-app
   config's path) in `vars`, so the run gets its own data set on a backend that supports sessions.
   Mocked: set `moq_config` in `vars`, and `moq_port` on the command line (`--var moq_port=<port>`).
@@ -181,10 +181,19 @@ Use either `--runs` or `--failure-rate`. With neither, repeat runs 10 times. The
 `--failure-rate 0.2` runs 14 times. Use 0.1 (29 runs) for a flow that will gate merges. Give each
 `--runtime-id` once (`repeat` and `faults` refuse a duplicate); several run in parallel. A repeat takes minutes: raise the harness's command timeout or run it in the background. Save stdout
 under `output_dir` for the report. A run passes only when amoo exits 0 and its `report.json` says it
-passed; a run with `exitStatus` 0 and `passed` false says why in `failure` (a `kind` such as
-`report_missing` or `report_unreadable` means amoo left no usable report: check the `--amoo` command and
-the run's `amoo.log`). The summary groups failures by step, tool and failure kind.
-Open one failing run's `report.json`
+passed. A failed run says where and why in `failure`; start from its `reason`:
+
+- `assertion`: a check, an element or a request didn't match. Either the app or the flow's selector or
+  expectation is wrong.
+- `setup`: the run never got to judge the app: a failed precondition, a system dialog in front, a device
+  failure, or no step ran (`kind` `flow_refused`, `flow_error` or `extension_not_started`; `report_missing`
+  here means amoo didn't start, so check the `--amoo` command). `flow_refused` is a mistake in the flow or
+  the command line; `amoo.log` names it.
+- `missing_evidence`: nothing says whether the app is right: amoo couldn't decide, or left no usable
+  report (`kind` `report_missing` or `report_unreadable`; read the run's `amoo.log`).
+- none: uita doesn't know the cause; read the step's message.
+
+The summary groups failures by step, tool, kind and reason. Open one failing run's `report.json`
 for the failed step's message and result, fix the cause, and repeat the whole count. Do not add
 sleeps or retries to hide a failure.
 

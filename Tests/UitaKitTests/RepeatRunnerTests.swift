@@ -157,11 +157,11 @@ struct RepeatRunnerTests {
         #expect(summary.passed == 2)
         #expect(summary.failures == [
             FailureGroup(
-                failure: .init(step: 3, name: "Count", tool: "assert_visible", kind: "assertion_mismatch"),
+                failure: .init(step: 3, name: "Count", tool: "assert_visible", kind: "assertion_mismatch", reason: .assertion),
                 runs: [1, 4]),
             FailureGroup(failure: .init(step: 3, name: "Count", tool: "assert_visible", kind: "timeout"), runs: [3]),
         ])
-        #expect(summary.text.contains(#"2× step 3 assert_visible (assertion_mismatch) "Count": runs 1, 4"#))
+        #expect(summary.text.contains(#"2× step 3 assert_visible (assertion_mismatch) "Count" [assertion]: runs 1, 4"#))
         #expect(await amoo.calls.allSatisfy { !$0.contains("--runtime-id") })
     }
 
@@ -298,8 +298,8 @@ struct RepeatRunnerTests {
             flow: "flow.amoo.json", runs: 2, runtimes: [], outputDirectory: output)
         #expect(summary.passed == 0)
         #expect(summary.outcomes.map(\.exitStatus) == [0, 0])
-        #expect(summary.failures == [FailureGroup(failure: .init(kind: "report_missing"), runs: [1, 2])])
-        #expect(summary.text.contains("2× exit 0, but amoo left no report.json: runs 1, 2"))
+        #expect(summary.failures == [FailureGroup(failure: .init(kind: "report_missing", reason: .missingEvidence), runs: [1, 2])])
+        #expect(summary.text.contains("2× amoo left no report.json [missing_evidence]: runs 1, 2"))
     }
 
     @Test(
@@ -320,15 +320,15 @@ struct RepeatRunnerTests {
         let summary = try await runOnce(report)
         #expect(summary.passed == 0)
         #expect(summary.outcomes[0].exitStatus == 0)
-        #expect(summary.outcomes[0].failure == .init(kind: kind))
-        #expect(summary.text.contains("1× exit 0, but "))
+        #expect(summary.outcomes[0].failure == .init(kind: kind, reason: .missingEvidence))
+        #expect(summary.text.contains(" [missing_evidence]: runs 1"))
     }
 
     @Test("Exit 0 with a failed or unknown step is not a pass and names the step", arguments: ["failed", "unknown"])
     func zeroExitWithAStepThatDidNotPass(status: String) async throws {
         let summary = try await runOnce(#"{"steps": [\#(Self.passedStep), {"number": 2, "tool": "assert_visible", "status": "\#(status)"}]}"#)
         #expect(summary.passed == 0)
-        #expect(summary.outcomes[0].failure == .init(step: 2, tool: "assert_visible"))
+        #expect(summary.outcomes[0].failure == .init(step: 2, tool: "assert_visible", reason: .missingEvidence))
     }
 
     @Test("A nonzero exit is not a pass whatever the report says")
@@ -359,7 +359,7 @@ struct RepeatRunnerTests {
         #expect(summary.outcomes[0].dismissedDialog == 0)
         #expect(summary.outcomes[0].elapsedMs == 1001)
         #expect(summary.failures == [
-            FailureGroup(failure: .init(step: 2, name: "Sign in", tool: "tap_element", kind: "selector_miss"), runs: [1])
+            FailureGroup(failure: .init(step: 2, name: "Sign in", tool: "tap_element", kind: "selector_miss", reason: .assertion), runs: [1])
         ])
     }
 

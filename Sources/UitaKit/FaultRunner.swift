@@ -13,17 +13,11 @@ public struct FaultCheck: Codable, Sendable, Equatable {
     public var elapsedMs: Int?
     public var failure: RunOutcome.Failure?
     public var outputDirectory: String
-    /// Why the failed step says nothing about the app; for the text summary, not in the JSON.
-    var notAboutApp: String?
 
-    enum CodingKeys: String, CodingKey {
-        case flow, fault, runtime, passed, exitStatus, elapsedMs, failure, outputDirectory
-    }
-
-    /// Whether the run shows the app misbehaving. Exit 4 is amoo's "unknown" verdict, and exit 0
-    /// contradicts a failure, so neither proves anything.
+    /// Whether the run shows the app misbehaving. A failure with any other reason, or none, proves
+    /// nothing about it.
     var catchesFault: Bool {
-        !passed && failure != nil && ![0, 4].contains(exitStatus) && notAboutApp == nil
+        !passed && failure?.reason == .assertion
     }
 }
 
@@ -91,7 +85,7 @@ public struct FaultSummary: Codable, Sendable, Equatable {
         let usable = baseline.filter(\.passed).count
         var lines = ["Baseline: \(usable) of \(baseline.count) flows passed with no fault"]
         for check in baseline where !check.passed {
-            lines.append("  left out \(check.flow): \(Self.describe(check.failure))")
+            lines.append("  left out \(check.flow): \(Self.describe(check))")
         }
         guard !results.isEmpty else {
             lines.append("No fault was run: every flow failed with no fault.")
@@ -109,32 +103,21 @@ public struct FaultSummary: Codable, Sendable, Equatable {
                 lines.append(
                     "  inconclusive \(result.fault): \(stopped.count) run(s) didn't pass, for reasons that say nothing about the app:")
                 for check in stopped {
-                    let why = check.notAboutApp.map { ", \($0)" } ?? ""
                     lines.append(
-                        "    \(check.flow): \(Self.describe(check.failure))\(why), exit \(check.exitStatus), see \(check.outputDirectory)")
+                        "    \(check.flow): \(Self.describe(check)), exit \(check.exitStatus), see \(check.outputDirectory)")
                 }
             case .caught:
                 lines.append("  caught \(result.fault) by \(result.caughtBy.count) of \(usable) flows:")
                 for check in result.caughtBy {
-                    lines.append("    \(check.flow): \(Self.describe(check.failure))")
+                    lines.append("    \(check.flow): \(Self.describe(check))")
                 }
             }
         }
         return lines.joined(separator: "\n")
     }
 
-    private static func describe(_ failure: RunOutcome.Failure?) -> String {
-        guard let failure else {
-            return "failed before any step"
-        }
-        if let problem = failure.reportProblem {
-            return problem
-        }
-        let step = failure.step.map { "step \($0)" } ?? "a step"
-        let tool = failure.tool.map { " \($0)" } ?? ""
-        let kind = failure.kind.map { " (\($0))" } ?? ""
-        let name = failure.name.map { " \"\($0)\"" } ?? ""
-        return "\(step)\(tool)\(kind)\(name)"
+    private static func describe(_ check: FaultCheck) -> String {
+        (check.failure ?? .init()).text
     }
 
     private static func percent(_ value: Double) -> String {
@@ -238,11 +221,11 @@ public struct FaultRunner: Sendable {
             let result = await invocation.run(
                 flow: job.flow, runtime: runtime, directory: job.directory,
                 extraArguments: extraArguments + ["--var", "\(variable)=\(job.fault ?? "")"])
-            Self.logger.infoPublic("Flow run finished fault=\(job.fault ?? "none") passed=\(result.passed) aboutApp=\(result.notAboutApp == nil)")
+            Self.logger.infoPublic("Flow run finished fault=\(job.fault ?? "none") passed=\(result.passed) reason=\(result.failure?.reason?.rawValue ?? "none")")
             return FaultCheck(
                 flow: job.flow, fault: job.fault, runtime: runtime?.id, passed: result.passed,
                 exitStatus: result.status, elapsedMs: result.elapsedMs, failure: result.failure,
-                outputDirectory: job.directory.path, notAboutApp: result.notAboutApp)
+                outputDirectory: job.directory.path)
         }
     }
 

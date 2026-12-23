@@ -151,11 +151,10 @@ its `--device` and `--port` too; an id that isn't listed as running fails before
 works the count out: n ≥ ln(0.05) / ln(1 − p), at least 10 (0.2 → 14, 0.1 → 29). A run passes only when amoo exits 0 and the
 run's `report.json` is readable, lists a step and says the run passed: its `verdict` is `pass`, or, from an
 amoo that writes no `verdict` (before `690cb20`), every step passed or was an optional failure and the run
-wasn't stopped. A run that exits 0 without that isn't a pass: `exitStatus` stays 0, and `failure` names the
-step, or, with no failed step, has only a `kind`: `report_missing`, `report_unreadable` (truncated or not
-JSON), `report_empty` (no steps) or `report_not_passed`. The summary gives the pass
-rate, flow times, the failure rate the passes rule out, and failures grouped by step, tool and amoo's
-`failure_kind`, never by message text. It also lists runs whose `moq-session.json` shows unmatched or refused
+wasn't stopped. A run that exits 0 without that isn't a pass: `exitStatus` stays 0, and `failure` says why
+("Failure reasons" below). The summary gives the pass
+rate, flow times, the failure rate the passes rule out, and failures grouped by step, name, tool, `kind` and
+`reason`, never by message text. It also lists runs whose `moq-session.json` shows unmatched or refused
 requests, and, from each run's `report.json`, the runs where amoo answered a system dialog (a step's result has
 `dismissed_dialog`) and the runs where a step failed with one in front (`blocking_dialog`, on a step that
 didn't pass). An optional step that fails doesn't look for a dialog, so only a required step carries
@@ -166,6 +165,30 @@ unless every run passed. With `--expect-system-dialog` it also exits 1 unless am
 at least one run, since passes that never met the dialog say nothing about it, and says so on stderr. With the
 flag, JSON includes `expectSystemDialog: true` even when all runs passed but none answered a dialog.
 With the flag, a flow that never sets `dismiss_system_dialogs` is refused before any run. An invalid option exits 64.
+
+### Failure reasons
+
+A failed run's `failure`, in the JSON of `repeat` and `faults`, names the failed step (`step`, `name`,
+`tool`) with amoo's `failure_kind` as `kind`. With no failed step, `kind` is amoo's `verdict_reason` for a
+run it ended before step 1 (`flow_refused`, `flow_error` or `extension_not_started`, from amoo `6e8e244`; an
+older amoo leaves no report), or what is wrong with the report: `report_missing`, `report_unreadable`
+(truncated or not JSON), `report_empty` (no steps) or, after exit 0 only, `report_not_passed`. `failure` is
+left out only when steps ran, none failed and amoo still exited with a status other than 0 or 4.
+
+`reason` is one of a closed list (`FailureReason` in `ExtensionKit`), the first of these that fits:
+
+| `reason` | The run |
+| --- | --- |
+| `setup` | amoo didn't start (`kind` is `report_missing`). |
+| `missing_evidence` | It left no readable report; exited 0 without passing; exited 4 (amoo couldn't decide); or stopped at an `unknown` step. |
+| `setup` | amoo ended it before step 1, for one of the three `verdict_reason`s above. |
+| `setup` | The step failed as a precondition (`failure_class` `precondition`), with a system dialog in front (`blocking_dialog`) or with a `failure_scope`. |
+| by kind | A `moq.*` or `auth.*` step has a `failure_kind` of its extension's (`ExtensionFailureKind`): `missing_capability` is `unsupported_capability`; `capture_off` and `request_check_undecided` are `missing_evidence`; `usage_error`, `environment_error` and `tool_error` are `setup`; `request_check_failed` is `assertion`. The extensions don't send these yet. |
+| `assertion` | The step's `failure_kind` is `assertion_mismatch`, `selector_miss`, `expectation_not_met`, `start_covered` or `checked_reports_selection`; with no kind, its `code` is `element_not_found`, `element_not_actionable`, `ambiguous_selector`, `index_out_of_range`, `parent_not_found`, `not_reached` or `target_covered`; moqserver answered a `moq.assert_*` check with no; or an audit ran and its `verdict` is `fail`. |
+
+Any other failure has no `reason`: a kind or code uita doesn't know, a failed launch, a `moq.*` or `auth.*`
+step that couldn't run. The list also has `timeout` and `cleanup`, which uita doesn't report yet. The text
+summaries print the reason in brackets after the step.
 
 ## faults
 
@@ -180,17 +203,11 @@ each flow sets it to `""` in `vars` and puts it in every launch environment (inc
 that omits the variable from any launch
 (every fault would survive it), flows of more than one platform, and fault names other than letters,
 digits, `.`, `_` and `-`, and a runtime of another platform. A run passes by the
-same rule as in `repeat`. A run catches a fault only when its first failed step failed for a reason about
-the app: `failure_kind` `assertion_mismatch`, `selector_miss`, `expectation_not_met`, `start_covered` or
-`checked_reports_selection`; with no kind, `code` `element_not_found`, `element_not_actionable`,
-`ambiguous_selector`, `index_out_of_range`, `parent_not_found`, `not_reached` or `target_covered`; a
-`moq.assert_*` check moqserver answered with no; or an audit that ran and whose `verdict` is `fail`.
-Anything else is no catch, a reason uita doesn't know included: `failure_class` `precondition`, a system
-dialog in front (`blocking_dialog`), a `failure_scope`, any other kind or code, a `moq.*` or `auth.*` step
-that couldn't run, a failed launch, exit 4 (amoo couldn't decide), or no failed step at all. amoo gives no
+same rule as in `repeat`. A run catches a fault only when its failure's `reason` is `assertion` ("Failure
+reasons" above); any other reason, or none, is no catch. amoo gives no
 kind or code when `tap_element` refuses a disabled or covered target, so that isn't a catch either; check
 the state with an assertion first. A fault that no run caught is `inconclusive` when some run didn't pass,
-since that run proves nothing, and the text summary says why for each. A misspelt fault name survives, because the app ignores names it doesn't know. One
+since that run proves nothing, and the text summary gives each such run's failure and exit status. A misspelt fault name survives, because the app ignores names it doesn't know. One
 run per pair, so a flaky flow can catch a fault by chance: the summary
 names the failed step of every catch, and `repeat` on that flow tells a flake from a catch. Exits 1
 unless every flow passed its baseline and every fault was caught; a usage mistake exits 64.
