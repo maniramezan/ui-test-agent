@@ -120,7 +120,9 @@ and check the per-device results separately.
   swipe, scroll, drag or pinch that finds a sheet only then fails with `system_dialog_after_gesture` and is never
   sent twice; running the step again reaches the app. A sheet that comes up after that second look hasn't been seen
   yet. The test generated from that flow looks for the sheet 2 s into a wait, before a wait for an element to be
-  hittable when Safari's view service runs, and before a gesture (`answerSystemPasswordPrompt`). It presses Not Now,
+  hittable when Safari's view service runs, and before a gesture (`answerSystemPasswordPrompt`). From amoo
+  `57c7946` on it looks at the same points for an Apple Account prompt that SpringBoard draws ("Apple Account
+  Verification"), and before a wait for hittability whether or not Safari's view service runs. It presses Not Now,
   once more if the sheet stays, and records each answer as an activity, `Answered "<title>" with <button>`, with a
   screenshot. Regenerate the plan and the test after setting the flag. Never tap the sheet in a step: it comes up
   only on some simulators, and a tap while it slides in can be dropped. Generated Android tests don't answer system
