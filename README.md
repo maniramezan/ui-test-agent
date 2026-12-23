@@ -18,10 +18,13 @@ Firebase needs no emulator.
 
 ## Check the tools without a device
 
-Use macOS 15 or later with Swift 6.2 or later and Python 3. For a clean source setup,
-run the following from this checkout with a new destination directory. The script clones
-amoo and moqserver at pinned commits, builds their CLIs and this checkout, and lints
-the example. Run the two exports printed at the end in the shell that starts the agent.
+Building this package alone needs macOS 15 or later and Swift 6.2 or later. The script below also
+builds the pinned moqserver, whose server package needs Swift 6.4.4 or later and targets macOS 27; the
+script checks the Swift version before it clones anything. The checks also use Python 3.
+
+For a clean source setup, run the following from this checkout with a new destination directory.
+The script clones amoo and moqserver at pinned commits, builds their CLIs and this checkout, and
+lints the example. Run the two exports printed at the end in the shell that starts the agent.
 Keep the source directories in place.
 
 ```bash
@@ -46,11 +49,19 @@ Expect amoo 0.6.1 or later, or a source build of main at least `0.6.0+87`, and n
 This checks flow inputs and extension discovery. For the live servers and device runs,
 follow [the example](docs/example.md).
 
-## Install the skills
+## Install the tools and the skills
+
+These are two separate steps: installing the plugin adds the skills, not the command-line tools they run.
+
+### 1. The tools
+
+Build them from source with `scripts/build-tools.sh`, or point at existing builds, as in
+[the section above](#check-the-tools-without-a-device), and start the agent from a shell with those exports.
+
+### 2. The skills
 
 Three [Agent Skills](https://agentskills.io) hold the agent's behaviour: `writing-ui-tests`, `mocking-with-moqserver` and
-`onboarding-an-app`, in `plugins/ui-test-agent/skills/`. Every harness reads the same folder. They drive the
-command-line tools this repo builds (`swift build`) and amoo.
+`onboarding-an-app`, in `plugins/ui-test-agent/skills/`. Every harness reads the same folder.
 
 Claude Code, which also gets the `ui-test-agent` subagent:
 

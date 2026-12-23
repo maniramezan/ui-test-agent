@@ -3,6 +3,20 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 destination=${1:?Pass a new directory for the source checkouts}
+
+# The pinned moqserver's server package declares this swift-tools-version. Move both together.
+required_swift=6.4.4
+swift_version=$(swift --version 2>&1 | sed -nE 's/.*Swift version ([0-9]+(\.[0-9]+)*).*/\1/p' | head -n 1)
+if [ -z "$swift_version" ]; then
+    echo "error: can't read a version from 'swift --version'; install Swift $required_swift or later" >&2
+    exit 1
+fi
+if ! printf '%s\n%s\n' "$required_swift" "$swift_version" | sort -V -C; then
+    echo "error: the pinned moqserver needs Swift $required_swift or later, but 'swift' is $swift_version;" \
+        "select a newer toolchain with xcode-select or DEVELOPER_DIR" >&2
+    exit 1
+fi
+
 mkdir "$destination"
 destination=$(cd "$destination" && pwd)
 

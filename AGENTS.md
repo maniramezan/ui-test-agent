@@ -108,9 +108,10 @@ for skill in plugins/ui-test-agent/skills/*/; do <venv>/bin/agentskills validate
 (cd examples && ../.build/debug/uita coverage flows/*/*.moq.amoo.json --bundle mocks/example.moqproj)
 (cd examples && ../.build/debug/uita repeat flows/ios/swipe-delete.moq.amoo.json --failure-rate 0.2 \
   --runtime-id <id-1> --runtime-id <id-2> --output-dir <dir> -- --var moq_port=<port>)
-(cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita faults flows/ios/*.real.amoo.json --fault omit-cookie --fault ignore-filter \
+(cd examples && AMOO_EXTENSION_PATH=$PWD/../.build/debug ../.build/debug/uita faults flows/ios/*.moq.amoo.json \
+  --fault omit-cookie --fault ignore-filter \
   --fault skip-delete-confirmation --fault drop-authorization-on-refresh \
-  --runtime-id <id-1> --runtime-id <id-2> --output-dir <dir>)
+  --runtime-id <id-1> --runtime-id <id-2> --output-dir <dir> -- --var moq_port=<port>)
 .build/debug/uita telemetry status
 .build/debug/amoo-ext-moq session start --config <app-repo>/moq.json --platform android --port <port>
 .build/debug/amoo-ext-moq session end --config <app-repo>/moq.json --session <sessionId> --port <port>

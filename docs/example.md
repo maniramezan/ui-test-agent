@@ -107,7 +107,8 @@ and check the per-device results separately.
 - Planted faults: the apps take `APP_FAULT=<name>` at launch (four faults, listed in each app's
   `LaunchSettings`), and every flow passes `${app_fault}`, so `uita faults` can measure which faults the flows
   catch: `omit-cookie`, `ignore-filter` and `skip-delete-confirmation` on both backends, and
-  `drop-authorization-on-refresh` only in `pull-to-refresh`.
+  `drop-authorization-on-refresh` only in `pull-to-refresh`, which is mocked only. To measure all four, pass
+  `uita faults` the `*.moq.amoo.json` flows.
 - **"Save Password?" on iOS simulators.** Once an XCUITest has typed into a password field on a simulator, iOS can
   offer to save the password after every sign-in there, for amoo flows too. Not every app gets the offer, so a run
   that never meets the sheet proves nothing either way. An iOS flow that signs in sets `"dismiss_system_dialogs":

@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 
-# A pull request keeps only its newest run; every push to main gets a run of its own.
+# A pull request keeps only its newest run; every push to main gets a run of its own, and a manual
+# run never shares a group with the push run of the same commit.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:

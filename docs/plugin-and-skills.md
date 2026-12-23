@@ -3,7 +3,7 @@
 The agent and lean skills, packaged as a plugin in `plugins/ui-test-agent/`. Discovery once; anything
 repeatable becomes an amoo flow that runs on the CLI at no model cost.
 
-Restated in: README.md ("Install the skills"). Change it in the same commit.
+Restated in: README.md ("Install the tools and the skills"). Change it in the same commit.
 
 ## Packaging
 

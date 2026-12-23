@@ -1,5 +1,5 @@
 {
-  "originHash" : "facde3a2cfbbea67473b851d04c69c1b57fadf90fafac3267582d66626ab4757",
+  "originHash" : "6bc2a4e0d5d00e03d086c0604101809b4aa61cc7eb96acee1be6278277f8b477",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -276,8 +276,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/maniramezan/SwiftTestCommons.git",
       "state" : {
-        "revision" : "efe30d0f3a5165e2906d435bbcc5748852a62c25",
-        "version" : "0.5.0"
+        "revision" : "b464850c3f2d526bf6f245ce5ce8e8893666db37",
+        "version" : "0.9.0"
       }
     },
     {
