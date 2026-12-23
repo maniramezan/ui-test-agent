@@ -108,7 +108,7 @@ Exit 0 means the report is consistent. Read its `status` for the test verdict.
 
 ## Status
 
-Working on a public example, not yet released. What exists:
+Working on a public example, not yet released: a release workflow exists, but nothing has been tagged. What exists:
 
 - `amoo-ext-moq`: lets `amoo flow` open an isolated moqserver session per run and drive it with `moq.*` steps (variants, marks, checks on what the app sent: headers, query, token claims).
 - `amoo-ext-auth`: `auth.*` steps that disable, delete or revoke accounts and put them back at flow end, on a Firebase Auth emulator or through the app backend's own test routes. With test routes it can also give each run its own data set on the backend, so real-backend runs go in parallel.

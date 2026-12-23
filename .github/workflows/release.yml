@@ -1,0 +1,88 @@
+name: Release
+
+# Runs only for a pushed bare version tag, such as 1.2.3. The filter matches the whole tag, so a tag with a
+# `v` prefix or a `-` pre-release suffix starts nothing; scripts/check-release.sh refuses both again.
+# A release needs hand-written notes, committed as .github/release-notes/<version>.md before the tag.
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # This package needs only Swift 6.2, so it is built with the Xcode that CI's test job uses.
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against the tools, the manifests and the notes
+        run: bash scripts/check-release.sh "$VERSION"
+
+      - name: Refuse a version that already has a release or a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select(.tag_name == env.VERSION) | .html_url')
+          if [ -n "$existing" ]; then
+            echo "::error::$VERSION already has a release: $existing"
+            exit 1
+          fi
+
+      - name: Show the Swift toolchain
+        run: swift --version
+
+      - name: Test the tools
+        run: swift test --parallel
+
+      - name: Verify native result parsing
+        run: python3 -B Tests/test_native_results.py
+
+      # The validators are pinned as in ci.yml; RepoDocsTests fails when the two differ.
+      - name: Install the plugin and skill validators
+        run: |
+          npm install --global @anthropic-ai/claude-code@2.1.346
+          python3 -m venv "$RUNNER_TEMP/skills-ref"
+          "$RUNNER_TEMP/skills-ref/bin/python" -m pip install --require-hashes --only-binary :all: \
+            -r .github/skills-ref-requirements.txt
+
+      - name: Build, package and run the tools from the tarball
+        run: bash scripts/package-release.sh "$VERSION" "$RUNNER_TEMP/release"
+
+      - name: Validate the packaged plugin, marketplace and skills
+        working-directory: ${{ runner.temp }}
+        run: |
+          cd release/unpacked/share/ui-test-agent
+          claude plugin validate --strict plugins/ui-test-agent
+          claude plugin validate --strict .
+          for skill in plugins/ui-test-agent/skills/*/; do
+            "$RUNNER_TEMP/skills-ref/bin/agentskills" validate "$skill"
+          done
+
+      # gh refuses a tag that already has a release, and nothing here passes --clobber.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)
+          if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::the tag moved to $tagged while this ran"
+            exit 1
+          fi
+          tarball="$RUNNER_TEMP/release/ui-test-agent-$VERSION-macos-universal.tar.gz"
+          gh release create "$VERSION" "$tarball" "$tarball.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$VERSION" --notes-file ".github/release-notes/$VERSION.md"
