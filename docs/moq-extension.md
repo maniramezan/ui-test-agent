@@ -5,7 +5,11 @@ calls it for `moq.*` flow steps and for their generated test code.
 
 Restated in: the `mocking-with-moqserver` skill ("Serving it", "In a flow"), the `writing-ui-tests` skill
 ("Running a case for a caller", steps 2 and 5) and the `onboarding-an-app` skill ("Platform facts", "The
-per-app config", "The UI test target"). Change them in the same commit.
+per-app config", "The UI test target"); the library note in README.md ("Status"). Change them in the same
+commit.
+
+The package also exposes `MoqBridge` as a library product. It carries no compatibility guarantee: its API can
+change or go away in any commit or release, so pin an exact one or call `amoo-ext-moq` instead.
 
 ## What it does
 
