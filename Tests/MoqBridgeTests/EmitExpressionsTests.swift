@@ -99,6 +99,34 @@ struct EmitExpressionsTests {
         #expect(refused.ok == false)
     }
 
+    @Test("A literal that looks like a placeholder stays a literal", arguments: ["xcuitest", "compose", "espresso"])
+    func literalLikePlaceholder(framework: String) throws {
+        func code(_ literal: String, token: String, expressions: [String: String], protocols: [Int]?) throws -> String {
+            let arguments = """
+                {"endpoint": "POST /v1/session",
+                 "headers": [{"name": "Authorization", "equals": "\(token)"}, {"name": "X-Trace", "equals": "\(literal)"}],
+                 "body": [{"path": "$.note", "equals": "\(literal)"}]}
+                """
+            let reply = try TestEmitter(environment: [:]).handle(
+                request(
+                    framework, tool: "assert_request", arguments: arguments, expressions: expressions,
+                    protocols: protocols))
+            #expect(reply.ok != false, "\(reply.message ?? "")")
+            return (reply.lines ?? []).joined(separator: "\n")
+        }
+        let lookalike = "AMOOEXPR0X7Q3"
+        let mapped = ["/headers/0/equals": "session.token"]
+        let written = try code(lookalike, token: "${token}", expressions: mapped, protocols: [1, 2])
+        #expect(written.components(separatedBy: "session.token").count == 2)
+        #expect(written.components(separatedBy: "\"\(lookalike)\"").count == 3)
+        // Protocol 1 carries no code, so every value is a literal.
+        let literals = try code(lookalike, token: "fixed", expressions: [:], protocols: nil)
+        #expect(literals.components(separatedBy: "\"\(lookalike)\"").count == 3)
+        // An ordinary literal gives the same code around it.
+        let control = try code("ordinary", token: "${token}", expressions: mapped, protocols: [1, 2])
+        #expect(control == written.replacingOccurrences(of: lookalike, with: "ordinary"))
+    }
+
     @Test("A mapped config variable is refused, since the extension reads it while the test is written")
     func mappedConfig() throws {
         let reply = try TestEmitter(environment: [:]).handle(

@@ -103,8 +103,9 @@ public struct EmitExpressions: Sendable {
             + ". \(list) \(involved.count == 1 ? "comes" : "come") from code in the generated test (varExpressions), and an argument read as a number, a boolean or a name needs a literal value"
     }
 
-    // Letters and digits only, so no language's string escaping changes them.
-    private static let prefix = "AMOOEXPR"
+    // Letters and digits only, so no language's string escaping changes them, and
+    // random per process, so no literal in a flow or a config can be one.
+    private static let prefix = "AMOOEXPR" + UUID().uuidString.replacingOccurrences(of: "-", with: "") + "N"
     private static let suffix = "X7Q3"
 
     /// An RFC 6901 pointer's reference tokens, `~1` read as `/` and `~0` as `~`; nil when the

@@ -259,6 +259,26 @@ struct AuthEmitterTests {
         #expect(step.requires == ["throws"])
     }
 
+    @Test(
+        "An email never takes the session's place in a route, in either protocol",
+        arguments: ["xcuitest", "compose", "espresso"], [[1], [1, 2]])
+    func emailBesideSession(framework: String, protocols: [Int]) throws {
+        let section = TestRoutesTests.section.replacingOccurrences(
+            of: #""PUT", "path": "/_test/accounts/{email}/disabled""#,
+            with: #""PUT", "path": "/_test/sessions/{session}/accounts/{email}/disabled""#)
+        let session = framework == "xcuitest" ? #"\(authSession)"# : "$authSession"
+        let call = framework == "xcuitest" ? "try authExpect" : "authExpect"
+        for email in ["auth-session-placeholder@example.com", "user@example.com"] {
+            for (section, prefix) in [(TestRoutesTests.section, ""), (section, "/sessions/\(session)")] {
+                let reply = try emitter(section).handle(
+                    EmitRequest(
+                        framework: framework, phase: "step",
+                        step: .init(tool: "disable_user", arguments: ["email": .string(email)]), protocols: protocols))
+                #expect(reply.lines == [#"\#(call)("PUT", "/_test\#(prefix)/accounts/\#(email)/disabled")"#])
+            }
+        }
+    }
+
     @Test("With protocol 2, Kotlin launch keys go back as launch_environment and no callback is set")
     func kotlinLaunchEnvironment() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "auth-\(UUID().uuidString).json")

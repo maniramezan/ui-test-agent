@@ -174,6 +174,14 @@ public struct AuthEmitter: Sendable {
             requires: ["throws"])
     }
 
+    /// `route`'s path around each `{session}`, with `{email}` filled in. Split before the email
+    /// goes in, so no email can be taken for the session.
+    private static func pathParts(of route: AuthConfig.Route, email: String?) -> [String] {
+        route.path.components(separatedBy: "{session}").map { part in
+            TestRoutesClient.path(of: .init(method: route.method, path: part), email: email, session: nil)
+        }
+    }
+
     // MARK: Kotlin
 
     /// One fresh session id per test, and the launch keys that make the app join it. amoo's
@@ -230,9 +238,7 @@ public struct AuthEmitter: Sendable {
 
     /// `route`'s path as a Kotlin string literal, with `{session}` read from the test's member.
     static func kotlinPath(of route: AuthConfig.Route, email: String?) -> String {
-        let marker = "auth-session-placeholder"
-        let path = TestRoutesClient.path(of: route, email: email, session: marker)
-        return kotlinLiteral(path).replacingOccurrences(of: marker, with: "$authSession")
+        "\"\(pathParts(of: route, email: email).map(kotlinEscaped).joined(separator: "$authSession"))\""
     }
 
     private func kotlinMembers(_ config: AuthConfig, launchKeys: Bool, callback: Bool) -> [String] {
@@ -294,9 +300,7 @@ public struct AuthEmitter: Sendable {
 
     /// `route`'s path as a Swift string literal, with `{session}` read from the test's member.
     static func path(of route: AuthConfig.Route, email: String?) -> String {
-        let marker = "auth-session-placeholder"
-        let path = TestRoutesClient.path(of: route, email: email, session: marker)
-        return literal(path).replacingOccurrences(of: marker, with: "\\(authSession)")
+        "\"\(pathParts(of: route, email: email).map(escaped).joined(separator: "\\(authSession)"))\""
     }
 
     /// The test's session id and the two helpers that call the backend.
