@@ -140,8 +140,8 @@ Add a rule when a mistake has cost a run; each one names what goes wrong, not a 
 
 ## repeat
 
-`uita repeat <flow> [--runs <n> | --failure-rate <p>] --output-dir <dir> [--runtime-id <id>]… [--amoo <command>]
-[--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with `amoo flow`, one
+`uita repeat <flow> [--runs <n> | --failure-rate <p>] --output-dir <dir> [--runtime-id <id>]… [--run-timeout <seconds>]
+[--amoo <command>] [--json] [--expect-system-dialog] [-- <amoo flow arguments>]` runs the flow n times with `amoo flow`, one
 worker per runtime id in parallel, each run in `<dir>/run-NNN` with amoo's output in `amoo.log`.
 With neither count option, repeat defaults to 10 runs. Supplying both is a usage error.
 Explicit and calculated counts above 10,000 are refused before allocating jobs.
@@ -166,6 +166,17 @@ at least one run, since passes that never met the dialog say nothing about it, a
 flag, JSON includes `expectSystemDialog: true` even when all runs passed but none answered a dialog.
 With the flag, a flow that never sets `dismiss_system_dialogs` is refused before any run. An invalid option exits 64.
 
+### Run timeout
+
+`repeat` and `faults` give each `amoo flow` call `--run-timeout <seconds>`, 600 by default; 0 sets no limit and
+a negative value is a usage error (exit 64). Time the Mac spends asleep doesn't count. At the deadline uita sends
+SIGTERM to amoo and every process it started, SIGKILL to those still running 5 s later, and starts the worker's
+next run once they are gone. A process that left both amoo's process tree and its process group (a daemon, such as
+the adb server) is left alone. The run has `passed: false`, `exitStatus` 124 and `failure: {"reason": "timeout"}`;
+`amoo.log` stays, and a report or session record in the directory isn't read. uita doesn't end the app, the
+moqserver session or the amoo runtime. The limit doesn't cover uita's other calls (`amoo env list`, `amoo flow
+check`).
+
 ### Failure reasons
 
 A failed run's `failure`, in the JSON of `repeat` and `faults`, names the failed step (`step`, `name`,
@@ -179,6 +190,7 @@ left out only when steps ran, none failed and amoo still exited with a status ot
 
 | `reason` | The run |
 | --- | --- |
+| `timeout` | uita stopped it at `--run-timeout` ("Run timeout" above); there is no `kind`. |
 | `setup` | amoo didn't start (`kind` is `report_missing`). |
 | `missing_evidence` | It left no readable report; exited 0 without passing; exited 4 (amoo couldn't decide); or stopped at an `unknown` step. |
 | `setup` | amoo ended it before step 1, for one of the three `verdict_reason`s above. |
@@ -187,13 +199,13 @@ left out only when steps ran, none failed and amoo still exited with a status ot
 | `assertion` | The step's `failure_kind` is `assertion_mismatch`, `selector_miss`, `expectation_not_met`, `start_covered` or `checked_reports_selection`; with no kind, its `code` is `element_not_found`, `element_not_actionable`, `ambiguous_selector`, `index_out_of_range`, `parent_not_found`, `not_reached` or `target_covered`; moqserver answered a `moq.assert_*` check with no and the extension gave no kind; or an audit ran and its `verdict` is `fail`. |
 
 Any other failure has no `reason`: a kind or code uita doesn't know, a failed launch, a `moq.*` or `auth.*`
-step whose extension never replied. The list also has `timeout` and `cleanup`, which uita doesn't report
-yet. The text summaries print the reason in brackets after the step.
+step whose extension never replied. The list also has `cleanup`, which uita doesn't report yet. The text
+summaries print the reason in brackets after the step.
 
 ## faults
 
-`uita faults <flow>… --fault <name>… --output-dir <dir> [--fault-var <var>] [--runtime-id <id>]… [--amoo
-<command>] [--json] [-- <amoo flow arguments>]` measures the kill rate: which faults an app can be
+`uita faults <flow>… --fault <name>… --output-dir <dir> [--fault-var <var>] [--runtime-id <id>]…
+[--run-timeout <seconds>] [--amoo <command>] [--json] [-- <amoo flow arguments>]` measures the kill rate: which faults an app can be
 launched with that no flow notices. Every flow runs once with the fault variable empty
 (`<dir>/baseline/<folder>-<flow>`); one that fails there is left out. Each remaining flow then runs once
 per fault with `--var <var>=<fault>` (`<dir>/faults/<fault>/<folder>-<flow>`), spread over the runtimes
@@ -204,7 +216,7 @@ that omits the variable from any launch
 (every fault would survive it), flows of more than one platform, and fault names other than letters,
 digits, `.`, `_` and `-`, and a runtime of another platform. A run passes by the
 same rule as in `repeat`. A run catches a fault only when its failure's `reason` is `assertion` ("Failure
-reasons" above); any other reason, or none, is no catch. amoo gives no
+reasons" above); any other reason, `timeout` included, or none, is no catch. amoo gives no
 kind or code when `tap_element` refuses a disabled or covered target, so that isn't a catch either; check
 the state with an assertion first. A fault that no run caught is `inconclusive` when some run didn't pass,
 since that run proves nothing, and the text summary gives each such run's failure and exit status. A misspelt fault name survives, because the app ignores names it doesn't know. One

@@ -55,6 +55,9 @@ public struct RunOutcome: Codable, Sendable, Equatable {
         }
 
         private var place: String {
+            if reason == .timeout {
+                return "stopped at --run-timeout"
+            }
             let kindText = kind.map { " (\($0))" } ?? ""
             guard step != nil || tool != nil || name != nil else {
                 if let problem = kind.flatMap(ReportProblem.init(rawValue:)) {
@@ -224,10 +227,12 @@ public struct RepeatRunner: Sendable {
     ///   - extraArguments: passed to every `amoo flow` call as they are.
     ///   - expectSystemDialog: refuses, before any run, a flow that never turns on amoo's
     ///     `dismiss_system_dialogs`, since no run of it could answer one.
+    ///   - runTimeout: how long each `amoo flow` call may take; zero for no limit.
     public func run(
         flow: String, runs: Int, runtimes: [String], outputDirectory: URL, extraArguments: [String] = [],
-        expectSystemDialog: Bool = false
+        expectSystemDialog: Bool = false, runTimeout: Duration = RunTimeout.standard
     ) async throws -> RepeatSummary {
+        let timeout = try RunTimeout.validated(runTimeout)
         guard (1...RunCount.maximum).contains(runs) else {
             throw UitaError.invalidOption(name: "runs", reason: "must be between 1 and \(RunCount.maximum)")
         }
@@ -247,7 +252,7 @@ public struct RepeatRunner: Sendable {
         let outcomes = await WorkPool.run(Array(1...runs), runtimes: runtimes) { number, runtime in
             await self.once(
                 flow: flow, number: number, runtime: runtime, outputDirectory: outputDirectory,
-                extraArguments: extraArguments)
+                extraArguments: extraArguments, timeout: timeout)
         }
         // Every run exiting as `env` does for a command it can't start means amoo never ran; one such
         // run among others (amoo replaced mid-repeat) leaves the summary to tell.
@@ -264,10 +269,11 @@ public struct RepeatRunner: Sendable {
     }
 
     private func once(
-        flow: String, number: Int, runtime: Runtime?, outputDirectory: URL, extraArguments: [String]
+        flow: String, number: Int, runtime: Runtime?, outputDirectory: URL, extraArguments: [String],
+        timeout: Duration?
     ) async -> RunOutcome {
         let directory = outputDirectory.appending(path: String(format: "run-%03d", number))
-        let result = await FlowInvocation(runner: runner, amoo: amoo).run(
+        let result = await FlowInvocation(runner: runner, amoo: amoo, timeout: timeout).run(
             flow: flow, runtime: runtime, directory: directory, extraArguments: extraArguments)
         var outcome = RunOutcome(
             run: number, runtime: runtime?.id, passed: result.passed, exitStatus: result.status,

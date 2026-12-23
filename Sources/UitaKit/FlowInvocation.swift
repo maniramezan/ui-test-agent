@@ -3,6 +3,23 @@ import Foundation
 import OSLog
 import SwiftCommons
 
+/// How long one `amoo flow` call may take.
+public enum RunTimeout {
+    public static let standard = Duration.seconds(600)
+    /// What a run stopped at its deadline reports as its exit status, as `timeout(1)` does.
+    static let exitStatus: Int32 = 124
+    /// About 31 years: a longer sleep overflows the clock.
+    private static let longest = Duration.seconds(1_000_000_000)
+
+    /// - Returns: nil for zero, which means no deadline.
+    static func validated(_ timeout: Duration) throws -> Duration? {
+        guard timeout >= .zero else {
+            throw UitaError.invalidOption(name: "run-timeout", reason: "must be 0 (no limit) or more seconds")
+        }
+        return timeout == .zero ? nil : min(timeout, longest)
+    }
+}
+
 /// What one `amoo flow` call left in its output directory.
 struct FlowRunResult: Sendable, Equatable {
     var status: Int32
@@ -46,6 +63,8 @@ struct FlowInvocation: Sendable {
 
     let runner: any CommandRunner
     let amoo: String
+    /// Nil lets a run take as long as it takes.
+    let timeout: Duration?
 
     /// - Parameter extraArguments: go after uita's own arguments, as they are.
     func run(flow: String, runtime: Runtime?, directory: URL, extraArguments: [String]) async -> FlowRunResult {
@@ -63,9 +82,14 @@ struct FlowInvocation: Sendable {
                     try FileManager.default.removeItem(at: url)
                 }
             }
-            result.status = try await runner.run(
-                amoo, arguments, output: directory.appending(path: "amoo.log")
-            ).status
+            guard let status = try await status(of: arguments, log: directory.appending(path: "amoo.log")) else {
+                Self.logger.infoPublic("A run was stopped at its deadline")
+                // A report amoo wrote while it was being stopped says nothing about the app.
+                result.status = RunTimeout.exitStatus
+                result.failure = .init(reason: .timeout)
+                return result
+            }
+            result.status = status
         } catch {
             Self.logger.error("A flow run could not start", error: error, context: "directory=\(directory.lastPathComponent)")
             // Whatever an earlier run left in the directory says nothing about this one.
@@ -102,6 +126,47 @@ struct FlowInvocation: Sendable {
             result.rejected = session.rejected
         }
         return result
+    }
+
+    private enum Finish {
+        case exited(Result<Int32, any Error>)
+        case deadline
+        case cancelled
+    }
+
+    /// Runs amoo against the deadline.
+    /// - Returns: amoo's exit status, or nil when the deadline came first; amoo has ended by then too.
+    private func status(of arguments: [String], log: URL) async throws -> Int32? {
+        guard let timeout else {
+            return try await runner.run(amoo, arguments, output: log).status
+        }
+        return try await withThrowingTaskGroup(of: Finish.self) { group in
+            group.addTask {
+                do {
+                    return .exited(.success(try await runner.run(amoo, arguments, output: log).status))
+                } catch {
+                    return .exited(.failure(error))
+                }
+            }
+            group.addTask {
+                do {
+                    // Time the computer spends asleep doesn't count: amoo makes no progress then.
+                    try await Task.sleep(for: timeout, clock: .suspending)
+                    return .deadline
+                } catch {
+                    return .cancelled
+                }
+            }
+            defer { group.cancelAll() }
+            while let finish = try await group.next() {
+                switch finish {
+                case .exited(let status): return try status.get()
+                case .deadline: return nil
+                case .cancelled: continue
+                }
+            }
+            throw CancellationError()
+        }
     }
 
     /// The `verdict_reason`s amoo gives a run it ended before step 1.

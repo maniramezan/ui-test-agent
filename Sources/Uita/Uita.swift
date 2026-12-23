@@ -212,6 +212,9 @@ struct Uita: AsyncParsableCommand {
         @Option(name: .long, help: "Where each run's report goes, as run-001, run-002, …")
         var outputDir: String
 
+        @Option(name: .long, help: "How many seconds one amoo flow call may take before uita stops it; 0 for no limit.")
+        var runTimeout = Int(RunTimeout.standard.components.seconds)
+
         @Option(name: .long, help: "The amoo command.")
         var amoo = "amoo"
 
@@ -243,7 +246,8 @@ struct Uita: AsyncParsableCommand {
             do {
                 summary = try await RepeatRunner(amoo: amoo).run(
                     flow: flow, runs: count, runtimes: runtimeId, outputDirectory: URL(filePath: outputDir),
-                    extraArguments: amooArguments, expectSystemDialog: expectSystemDialog)
+                    extraArguments: amooArguments, expectSystemDialog: expectSystemDialog,
+                    runTimeout: .seconds(runTimeout))
             } catch UitaError.invalidOption(let name, let reason) {
                 throw ValidationError("--\(name): \(reason)")
             }
@@ -298,6 +302,9 @@ struct Uita: AsyncParsableCommand {
         @Option(name: .long, help: "Where the runs go: baseline/<flow> and faults/<fault>/<flow>.")
         var outputDir: String
 
+        @Option(name: .long, help: "How many seconds one amoo flow call may take before uita stops it; 0 for no limit.")
+        var runTimeout = Int(RunTimeout.standard.components.seconds)
+
         @Option(name: .long, help: "The amoo command.")
         var amoo = "amoo"
 
@@ -314,7 +321,8 @@ struct Uita: AsyncParsableCommand {
             do {
                 summary = try await FaultRunner(amoo: amoo).run(
                     flows: flows, faults: fault, variable: faultVar, runtimes: runtimeId,
-                    outputDirectory: URL(filePath: outputDir), extraArguments: amooArguments)
+                    outputDirectory: URL(filePath: outputDir), extraArguments: amooArguments,
+                    runTimeout: .seconds(runTimeout))
             } catch UitaError.invalidOption(let name, let reason) {
                 throw ValidationError("--\(name): \(reason)")
             }

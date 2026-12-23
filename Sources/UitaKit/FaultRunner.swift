@@ -29,7 +29,7 @@ public struct FaultResult: Codable, Sendable, Equatable {
         /// Every flow passed with the fault in the app.
         case survived
         /// Nothing in the app was seen to fail, but some run didn't pass (setup failed, a runtime or
-        /// server went away, a system dialog was in front), so the fault may have been missed.
+        /// server went away, a system dialog was in front, the run timed out), so the fault may have been missed.
         case inconclusive
     }
 
@@ -154,10 +154,13 @@ public struct FaultRunner: Sendable {
     ///   - runtimes: amoo runtime ids to spread the runs over, one worker each, all for the flows'
     ///     platform.
     ///   - extraArguments: passed to every `amoo flow` call, before uita's own `--var`.
+    ///   - runTimeout: how long each `amoo flow` call may take; zero for no limit.
     public func run(
         flows: [String], faults: [String], variable: String = defaultVariable, runtimes: [String],
-        outputDirectory: URL, extraArguments: [String] = []
+        outputDirectory: URL, extraArguments: [String] = [], runTimeout: Duration = RunTimeout.standard
     ) async throws -> FaultSummary {
+        let invocation = FlowInvocation(
+            runner: runner, amoo: amoo, timeout: try RunTimeout.validated(runTimeout))
         try Self.validate(variable: variable)
         let faults = try Self.validated(faults: faults)
         var seen: Set<String> = []
@@ -182,7 +185,7 @@ public struct FaultRunner: Sendable {
                 flow: flow, fault: nil,
                 directory: outputDirectory.appending(path: "baseline").appending(path: names[flow] ?? "flow"))
         }
-        let baseline = await run(baselineJobs, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
+        let baseline = await run(baselineJobs, with: invocation, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
         if baseline.allSatisfy({ [126, 127].contains($0.exitStatus) }),
             let error = baseline.first.flatMap({ UitaError.notFound(amoo, status: $0.exitStatus, option: "--amoo") })
         {
@@ -202,7 +205,7 @@ public struct FaultRunner: Sendable {
                             .appending(path: names[flow] ?? "flow"))
                 }
             }
-            let checks = await run(jobs, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
+            let checks = await run(jobs, with: invocation, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
             let grouped = Dictionary(grouping: checks, by: \.fault)
             results = faults.map { FaultResult(fault: $0, checks: grouped[$0] ?? []) }
         }
@@ -214,10 +217,10 @@ public struct FaultRunner: Sendable {
     }
 
     private func run(
-        _ jobs: [Job], variable: String, runtimes: [Runtime], extraArguments: [String]
+        _ jobs: [Job], with invocation: FlowInvocation, variable: String, runtimes: [Runtime],
+        extraArguments: [String]
     ) async -> [FaultCheck] {
-        let invocation = FlowInvocation(runner: runner, amoo: amoo)
-        return await WorkPool.run(jobs, runtimes: runtimes) { job, runtime in
+        await WorkPool.run(jobs, runtimes: runtimes) { job, runtime in
             let result = await invocation.run(
                 flow: job.flow, runtime: runtime, directory: job.directory,
                 extraArguments: extraArguments + ["--var", "\(variable)=\(job.fault ?? "")"])

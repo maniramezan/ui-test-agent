@@ -2,6 +2,7 @@ import ExtensionKit
 import Foundation
 import OSLog
 import SwiftCommons
+import Synchronization
 
 /// What a finished command left behind.
 public struct CommandResult: Sendable, Equatable {
@@ -20,13 +21,24 @@ public protocol CommandRunner: Sendable {
     func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult
 }
 
-/// Runs commands found on `PATH`.
+/// Runs commands found on `PATH`. Cancelling a call stops the command and everything it started, and
+/// the call then returns the command's own exit status and the output read so far.
 public struct ProcessRunner: CommandRunner {
     private static let logger = Logger.forType(subsystem: "UITestAgent", ProcessRunner.self)
 
-    public init() {}
+    /// How long a cancelled command gets between SIGTERM and SIGKILL.
+    private let grace: Duration
+
+    public init() {
+        self.init(grace: .seconds(5))
+    }
+
+    init(grace: Duration) {
+        self.grace = grace
+    }
 
     public func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
+        try Task.checkCancellation()
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/env")
         process.arguments = [executable] + arguments
@@ -42,48 +54,133 @@ public struct ProcessRunner: CommandRunner {
         }
         Self.logger.debugPublic("Starting \(executable) arguments=\(arguments.count)")
         let reader = PipeReader()
-        let status: Int32 = try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { finished in
-                continuation.resume(returning: finished.terminationStatus)
+        let cancellation = ProcessCancellation(grace: grace, reader: reader)
+        return try await withTaskCancellationHandler {
+            let status: Int32 = try await withCheckedThrowingContinuation { continuation in
+                process.terminationHandler = { finished in
+                    continuation.resume(returning: finished.terminationStatus)
+                }
+                do {
+                    try process.run()
+                } catch {
+                    Self.logger.error("Could not start a command", error: error, context: "executable=\(executable)")
+                    process.terminationHandler = nil
+                    continuation.resume(
+                        throwing: UitaError.toolFailed(tool: executable, reason: error.localizedDescription))
+                    return
+                }
+                if output == nil {
+                    reader.start(reading: pipe.fileHandleForReading)
+                }
+                cancellation.started(process.processIdentifier)
             }
-            do {
-                try process.run()
-            } catch {
-                Self.logger.error("Could not start a command", error: error, context: "executable=\(executable)")
-                process.terminationHandler = nil
-                continuation.resume(throwing: UitaError.toolFailed(tool: executable, reason: error.localizedDescription))
-                return
-            }
-            if output == nil {
-                reader.start(reading: pipe.fileHandleForReading)
-            }
+            let data = output == nil ? await reader.collected() : Data()
+            await cancellation.finish()
+            Self.logger.debugPublic("\(executable) exited status=\(status) bytes=\(data.count)")
+            return CommandResult(status: status, output: data)
+        } onCancel: {
+            cancellation.cancel()
         }
-        let data = output == nil ? await reader.collected() : Data()
-        Self.logger.debugPublic("\(executable) exited status=\(status) bytes=\(data.count)")
-        return CommandResult(status: status, output: data)
     }
 }
 
-/// Reads a pipe to its end on a thread of its own while the command runs. A command whose output
-/// outgrows the pipe's buffer blocks until someone reads, so reading only after it exits would
-/// wait forever.
-private final class PipeReader: @unchecked Sendable {
-    private let group = DispatchGroup()
-    private var data = Data()
+/// Ends one command's processes when its call is cancelled, whichever comes first: the command's
+/// start or the cancellation.
+private final class ProcessCancellation: Sendable {
+    private static let logger = Logger.forType(subsystem: "UITestAgent", ProcessCancellation.self)
 
-    func start(reading handle: FileHandle) {
-        group.enter()
-        DispatchQueue.global().async {
-            self.data = handle.readDataToEndOfFile()
-            self.group.leave()
+    private struct State {
+        var tree: ProcessTree?
+        var started = false
+        var cancelled = false
+        var termination: Task<Void, Never>?
+    }
+
+    private let state = Mutex(State())
+    private let grace: Duration
+    private let reader: PipeReader
+
+    init(grace: Duration, reader: PipeReader) {
+        self.grace = grace
+        self.reader = reader
+    }
+
+    func started(_ pid: pid_t) {
+        let tree = ProcessTree(child: pid)
+        state.withLock {
+            $0.tree = tree
+            $0.started = true
+            terminateIfNeeded(&$0)
         }
     }
 
-    /// Everything read, once the writer has closed its end; empty if reading never started.
+    func cancel() {
+        state.withLock {
+            $0.cancelled = true
+            terminateIfNeeded(&$0)
+        }
+    }
+
+    /// Waits for a termination under way: a descendant can outlive the command itself.
+    func finish() async {
+        await state.withLock { $0.termination }?.value
+    }
+
+    private func terminateIfNeeded(_ state: inout State) {
+        guard state.started, state.cancelled, state.termination == nil else {
+            return
+        }
+        state.termination = Task { [tree = state.tree, grace, reader] in
+            Self.logger.infoPublic("Stopping a cancelled command")
+            await tree?.terminate(grace: grace)
+            // A process that detached itself from the command isn't stopped, and can hold the pipe open.
+            reader.stop()
+            Self.logger.infoPublic("Stopped a cancelled command")
+        }
+    }
+}
+
+/// Reads a pipe to its end while the command runs. A command whose output outgrows the pipe's buffer
+/// blocks until someone reads, so reading only after it exits would wait forever.
+private final class PipeReader: Sendable {
+    private struct State {
+        var data = Data()
+        var channel: DispatchIO?
+    }
+
+    private let group = DispatchGroup()
+    private let queue = DispatchQueue(label: "UITestAgent.PipeReader")
+    private let state = Mutex(State())
+
+    func start(reading handle: FileHandle) {
+        // The cleanup handler keeps the handle, and so its descriptor, open until the channel is done.
+        let channel = DispatchIO(type: .stream, fileDescriptor: handle.fileDescriptor, queue: queue) { _ in
+            try? handle.close()
+        }
+        state.withLock { $0.channel = channel }
+        group.enter()
+        channel.read(offset: 0, length: .max, queue: queue) { done, chunk, _ in
+            if let chunk {
+                self.state.withLock { $0.data.append(contentsOf: chunk) }
+            }
+            if done {
+                channel.close()
+                self.group.leave()
+            }
+        }
+    }
+
+    /// Gives up on whatever hasn't been read, even with a writer still holding the pipe.
+    func stop() {
+        state.withLock { $0.channel }?.close(flags: .stop)
+    }
+
+    /// Everything read, once the writers have closed their end or reading was stopped; empty if
+    /// reading never started.
     func collected() async -> Data {
         await withCheckedContinuation { continuation in
-            group.notify(queue: .global()) {
-                continuation.resume(returning: self.data)
+            group.notify(queue: queue) {
+                continuation.resume(returning: self.state.withLock { $0.data })
             }
         }
     }

@@ -33,7 +33,7 @@ struct FailureReasonTests {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(leftover.utf8).write(to: directory.appending(path: "report.json"))
         }
-        let result = await FlowInvocation(runner: OneRunAmoo(status: status, report: report), amoo: amoo).run(
+        let result = await FlowInvocation(runner: OneRunAmoo(status: status, report: report), amoo: amoo, timeout: nil).run(
             flow: "flow.amoo.json", runtime: nil, directory: directory, extraArguments: [])
         #expect(!result.passed)
         return result.failure

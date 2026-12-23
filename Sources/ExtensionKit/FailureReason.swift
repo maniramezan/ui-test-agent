@@ -9,7 +9,7 @@ public enum FailureReason: String, Codable, Sendable, Equatable, Hashable, CaseI
     case unsupportedCapability = "unsupported_capability"
     /// A check, an element or a request didn't match what the flow expects of the app.
     case assertion
-    /// The run was stopped at its deadline. No tool reports it yet.
+    /// The run was stopped at its deadline.
     case timeout
     /// Reserved for a run whose cleanup failed. No tool reports it yet.
     case cleanup
