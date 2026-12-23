@@ -60,7 +60,10 @@ struct ProcessTree: Sendable {
                 return
             }
             let signal = now < killAt ? SIGTERM : SIGKILL
-            for member in members.subtracting(signalled[signal, default: []]) where Self.isRunning(member) {
+            let pending = members.subtracting(signalled[signal, default: []])
+            // The child goes first: one that waits for its own children would otherwise see them die and
+            // could exit, or start the next, before its signal arrives.
+            for member in pending.filter({ $0 == root }) + pending.filter({ $0 != root }) where Self.isRunning(member) {
                 kill(member.pid, signal)
                 signalled[signal, default: []].insert(member)
             }

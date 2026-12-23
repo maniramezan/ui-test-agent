@@ -46,3 +46,4 @@ Restated in: README.md ("Telemetry"). Change it in the same commit.
 - A run through amoo leaves one span per extension call (`step` carries `uita.step.tool`) and one for the
   uita command; `uita lint` also leaves one `describe` span per extension each flow uses, since `amoo flow
   check` describes them.
+- A uita command ended by a signal leaves no span of its own.

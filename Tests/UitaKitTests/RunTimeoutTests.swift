@@ -6,7 +6,7 @@ import Testing
 @testable import UitaKit
 
 /// A folder for one test's scripts and the process ids they write.
-private struct Scratch {
+struct Scratch {
     let url: URL
 
     init() throws {
@@ -36,12 +36,12 @@ private struct Scratch {
     }
 }
 
-private func exists(_ pid: pid_t) -> Bool {
+func exists(_ pid: pid_t) -> Bool {
     kill(pid, 0) == 0
 }
 
 /// Whether the process goes away. One whose parent died first is reaped by launchd, a moment later.
-private func isGone(_ pid: pid_t) async throws -> Bool {
+func isGone(_ pid: pid_t) async throws -> Bool {
     let start = ContinuousClock.now
     while exists(pid) {
         guard start.duration(to: .now) < .seconds(5) else {

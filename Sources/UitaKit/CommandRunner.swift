@@ -42,6 +42,9 @@ public struct ProcessRunner: CommandRunner {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/env")
         process.arguments = [executable] + arguments
+        // The command's process group isn't the terminal's foreground one, so reading the terminal would
+        // stop it (SIGTTIN).
+        process.standardInput = FileHandle.nullDevice
         let pipe = Pipe()
         if let output {
             FileManager.default.createFile(atPath: output.path, contents: nil)
@@ -134,7 +137,7 @@ private final class ProcessCancellation: Sendable {
             Self.logger.infoPublic("Stopping a cancelled command")
             await tree?.terminate(grace: grace)
             // A process that detached itself from the command isn't stopped, and can hold the pipe open.
-            reader.stop()
+            reader.stopSoon()
             Self.logger.infoPublic("Stopped a cancelled command")
         }
     }
@@ -157,6 +160,8 @@ private final class PipeReader: Sendable {
         let channel = DispatchIO(type: .stream, fileDescriptor: handle.fileDescriptor, queue: queue) { _ in
             try? handle.close()
         }
+        // Hands over each chunk as it arrives: stopping the channel drops what it still holds back.
+        channel.setLimit(lowWater: 1)
         state.withLock { $0.channel = channel }
         group.enter()
         channel.read(offset: 0, length: .max, queue: queue) { done, chunk, _ in
@@ -170,9 +175,13 @@ private final class PipeReader: Sendable {
         }
     }
 
-    /// Gives up on whatever hasn't been read, even with a writer still holding the pipe.
-    func stop() {
-        state.withLock { $0.channel }?.close(flags: .stop)
+    /// Gives up on whatever hasn't been read a second from now, even with a writer still holding the
+    /// pipe. What the ended processes left in it is read well before that.
+    func stopSoon() {
+        guard let channel = state.withLock({ $0.channel }) else {
+            return
+        }
+        queue.asyncAfter(deadline: .now() + 1) { channel.close(flags: .stop) }
     }
 
     /// Everything read, once the writers have closed their end or reading was stopped; empty if

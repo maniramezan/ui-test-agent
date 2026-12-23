@@ -46,6 +46,7 @@ extension Uita {
                 loaded.append(try await check.load(flowAt: path))
             }
             let endpoints = try await BundleVariants(moqAuthor: moqAuthor).endpoints(ofBundleAt: bundle)
+            try Task.checkCancellation()
             let report = CoverageReport(flows: loaded, endpoints: endpoints)
             if json {
                 let encoder = JSONEncoder()

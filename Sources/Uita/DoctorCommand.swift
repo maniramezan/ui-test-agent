@@ -45,6 +45,7 @@ extension Uita {
         func run() async throws {
             try await Uita.recorded(Name("doctor")) { _ in
                 let report = await UitaKit.Doctor(amoo: amoo, moqAuthor: moqAuthor).run(config: config, port: port)
+                try Task.checkCancellation()
                 if json {
                     let encoder = JSONEncoder()
                     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

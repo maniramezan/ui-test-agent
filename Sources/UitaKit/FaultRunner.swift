@@ -155,6 +155,7 @@ public struct FaultRunner: Sendable {
     ///     platform.
     ///   - extraArguments: passed to every `amoo flow` call, before uita's own `--var`.
     ///   - runTimeout: how long each `amoo flow` call may take; zero for no limit.
+    /// - Throws: `CancellationError` when cancelled, once every run under way has been stopped.
     public func run(
         flows: [String], faults: [String], variable: String = defaultVariable, runtimes: [String],
         outputDirectory: URL, extraArguments: [String] = [], runTimeout: Duration = RunTimeout.standard
@@ -185,7 +186,7 @@ public struct FaultRunner: Sendable {
                 flow: flow, fault: nil,
                 directory: outputDirectory.appending(path: "baseline").appending(path: names[flow] ?? "flow"))
         }
-        let baseline = await run(baselineJobs, with: invocation, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
+        let baseline = try await run(baselineJobs, with: invocation, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
         if baseline.allSatisfy({ [126, 127].contains($0.exitStatus) }),
             let error = baseline.first.flatMap({ UitaError.notFound(amoo, status: $0.exitStatus, option: "--amoo") })
         {
@@ -205,7 +206,7 @@ public struct FaultRunner: Sendable {
                             .appending(path: names[flow] ?? "flow"))
                 }
             }
-            let checks = await run(jobs, with: invocation, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
+            let checks = try await run(jobs, with: invocation, variable: variable, runtimes: runtimes, extraArguments: extraArguments)
             let grouped = Dictionary(grouping: checks, by: \.fault)
             results = faults.map { FaultResult(fault: $0, checks: grouped[$0] ?? []) }
         }
@@ -219,8 +220,8 @@ public struct FaultRunner: Sendable {
     private func run(
         _ jobs: [Job], with invocation: FlowInvocation, variable: String, runtimes: [Runtime],
         extraArguments: [String]
-    ) async -> [FaultCheck] {
-        await WorkPool.run(jobs, runtimes: runtimes) { job, runtime in
+    ) async throws -> [FaultCheck] {
+        let checks = await WorkPool.run(jobs, runtimes: runtimes) { job, runtime in
             let result = await invocation.run(
                 flow: job.flow, runtime: runtime, directory: job.directory,
                 extraArguments: extraArguments + ["--var", "\(variable)=\(job.fault ?? "")"])
@@ -230,6 +231,8 @@ public struct FaultRunner: Sendable {
                 exitStatus: result.status, elapsedMs: result.elapsedMs, failure: result.failure,
                 outputDirectory: job.directory.path)
         }
+        try Task.checkCancellation()
+        return checks
     }
 
     /// Fault names become directory names and a launch-environment value, so they are kept to

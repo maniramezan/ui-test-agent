@@ -177,6 +177,18 @@ the adb server) is left alone. The run has `passed: false`, `exitStatus` 124 and
 moqserver session or the amoo runtime. The limit doesn't cover uita's other calls (`amoo env list`, `amoo flow
 check`).
 
+A run stopped this way, or by an interrupt (below), can skip the extensions' `flow_end`. An account an `auth.*`
+step disabled or deleted then stays that way, and a session on the app backend's test routes stays open
+([auth extension](auth-extension.md)).
+
+### Interrupting uita
+
+SIGINT (Ctrl-C), SIGTERM or SIGHUP to `lint`, `repeat`, `faults`, `coverage` or `doctor` stops the commands
+under way as a deadline does, SIGKILL after 5 s included, and starts no further run. uita then ends by that
+signal, with no summary and no telemetry record; the finished runs' directories stay. A signal uita was started
+with ignored, as `nohup` does with SIGHUP, stays ignored. SIGKILL gives uita no chance to stop anything, so a
+harness that ends uita allows it more than 5 s first. The commands uita starts read an empty stdin.
+
 ### Failure reasons
 
 A failed run's `failure`, in the JSON of `repeat` and `faults`, names the failed step (`step`, `name`,

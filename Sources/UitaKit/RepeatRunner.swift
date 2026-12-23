@@ -228,6 +228,7 @@ public struct RepeatRunner: Sendable {
     ///   - expectSystemDialog: refuses, before any run, a flow that never turns on amoo's
     ///     `dismiss_system_dialogs`, since no run of it could answer one.
     ///   - runTimeout: how long each `amoo flow` call may take; zero for no limit.
+    /// - Throws: `CancellationError` when cancelled, once every run under way has been stopped.
     public func run(
         flow: String, runs: Int, runtimes: [String], outputDirectory: URL, extraArguments: [String] = [],
         expectSystemDialog: Bool = false, runTimeout: Duration = RunTimeout.standard
@@ -254,6 +255,7 @@ public struct RepeatRunner: Sendable {
                 flow: flow, number: number, runtime: runtime, outputDirectory: outputDirectory,
                 extraArguments: extraArguments, timeout: timeout)
         }
+        try Task.checkCancellation()
         // Every run exiting as `env` does for a command it can't start means amoo never ran; one such
         // run among others (amoo replaced mid-repeat) leaves the summary to tell.
         if outcomes.allSatisfy({ [126, 127].contains($0.exitStatus) }),

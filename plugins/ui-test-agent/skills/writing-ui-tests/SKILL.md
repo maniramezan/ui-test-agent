@@ -206,7 +206,10 @@ passed. A failed run says where and why in `failure`; start from its `reason`:
   step's route (`kind` `missing_capability`). The message names what is missing.
 - `timeout`: uita stopped the run at `--run-timeout` (seconds per run, default 600, `0` for none; exit
   status 124). Read the end of the run's `amoo.log` for where it hung. Raise the limit only for a flow
-  that needs longer when it passes.
+  that needs longer when it passes. A run stopped so, or by interrupting uita (Ctrl-C or SIGTERM, which
+  also ends amoo and prints no summary), can skip the extensions' `flow_end`: an account an `auth.*` step
+  disabled or deleted stays that way, and a session on the backend's test routes stays open. Put such an
+  account back before the next run.
 - none: uita doesn't know the cause; read the step's message.
 
 The summary groups failures by step, tool, kind and reason. Open one failing run's `report.json`

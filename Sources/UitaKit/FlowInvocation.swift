@@ -410,7 +410,7 @@ public struct Runtime: Sendable, Equatable, Decodable {
 }
 
 /// Spreads jobs over amoo runtimes, one worker per runtime, each taking the next job when it is
-/// free.
+/// free. Once its task is cancelled no job is taken any more.
 enum WorkPool {
     private actor Queue {
         private var next = 0
@@ -430,7 +430,7 @@ enum WorkPool {
     }
 
     /// - Parameter runtimes: empty runs the jobs one after another with no runtime named.
-    /// - Returns: the results in the jobs' order.
+    /// - Returns: the results in the jobs' order; after a cancellation, only those of the jobs taken.
     static func run<Job: Sendable, Result: Sendable>(
         _ jobs: [Job], runtimes: [Runtime], _ body: @escaping @Sendable (Job, Runtime?) async -> Result
     ) async -> [Result] {
@@ -440,7 +440,7 @@ enum WorkPool {
             for runtime in workers {
                 group.addTask {
                     var done: [(Int, Result)] = []
-                    while let index = await queue.take() {
+                    while !Task.isCancelled, let index = await queue.take() {
                         done.append((index, await body(jobs[index], runtime)))
                     }
                     return done

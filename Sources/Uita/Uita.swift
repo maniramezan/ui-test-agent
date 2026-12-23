@@ -13,9 +13,26 @@ struct Uita: AsyncParsableCommand {
     )
 
     /// Runs one command and keeps its telemetry record, when the user turned telemetry on. A
-    /// failure that looks like uita's own defect also prints a feedback link to stderr.
-    static func recorded(_ command: Name, _ body: (inout Span) async throws -> Void) async throws {
+    /// failure that looks like uita's own defect also prints a feedback link to stderr. A signal
+    /// cancels `body`, which must then print no result, and ends uita with no record.
+    static func recorded(
+        _ command: Name, _ body: @escaping @Sendable (inout Span) async throws -> Void
+    ) async throws {
+        let (span, failure) = await Interruption.run { await attempt(command, body) }
+        if let feedback = FeedbackLink.message(for: span) {
+            FileHandle.standardError.write(Data((feedback + "\n").utf8))
+        }
         let telemetry = Telemetry()
+        telemetry.record(span)
+        await telemetry.export()
+        if let failure {
+            throw failure
+        }
+    }
+
+    private static func attempt(
+        _ command: Name, _ body: @Sendable (inout Span) async throws -> Void
+    ) async -> (span: Span, failure: (any Error)?) {
         var span = Span(service: .uita, command: command, start: Date())
         var failure: (any Error)?
         do {
@@ -35,17 +52,10 @@ struct Uita: AsyncParsableCommand {
         } catch {
             span.fail(with: error)
             span.exitCode = 1
-            if let feedback = FeedbackLink.message(for: span) {
-                FileHandle.standardError.write(Data((feedback + "\n").utf8))
-            }
             failure = error
         }
         span.end = Date()
-        telemetry.record(span)
-        await telemetry.export()
-        if let failure {
-            throw failure
-        }
+        return (span, failure)
     }
 
     /// The flows, and the arguments after `--`. ArgumentParser takes no second positional array, so
@@ -154,6 +164,7 @@ struct Uita: AsyncParsableCommand {
                     byFlow[path] = await linter.findings(for: flow, at: path, amoo: result)
                 }
             }
+            try Task.checkCancellation()
             if json {
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

@@ -85,7 +85,8 @@ let package = Package(
         ),
         .testTarget(
             name: "UitaKitTests",
-            dependencies: ["UitaKit", "TelemetryKit"]
+            // Uita for its built executable, which the interruption tests start.
+            dependencies: ["Uita", "UitaKit", "TelemetryKit"]
         ),
         .testTarget(
             name: "AuthBridgeTests",
