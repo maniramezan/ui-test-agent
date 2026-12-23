@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import OSLog
 import SwiftCommons
@@ -37,12 +38,21 @@ public struct SessionLifecycle: Sendable {
         self.pollInterval = pollInterval
     }
 
+    /// Throws when the port or `server.adminHost` can't make a URL.
     public var adminBaseURL: URL {
-        Self.url(host: config.server.adminHost, port: port)
+        get throws {
+            try url(host: config.server.adminHost, key: "server.adminHost")
+        }
     }
 
     public func start(platform: Platform) async throws -> StartedSession {
         let platformConfig = try config.platformConfig(for: platform)
+        // Everything that can be refused is, before the first request: a failure after the
+        // session opens would leave it behind.
+        if let problem = config.server.readinessTimeoutProblem {
+            throw BridgeError.invalidArgument(name: "server.readinessTimeoutSeconds", reason: problem)
+        }
+        let appBaseURL = try url(host: platformConfig.appHost, key: "platforms.\(platform.rawValue).appHost")
         let client = try adminClient()
         let context = "app=\(config.app) platform=\(platform.rawValue) port=\(port)"
         do {
@@ -52,8 +62,7 @@ public struct SessionLifecycle: Sendable {
             let launchEnvironment = try LaunchTemplate.render(
                 platformConfig.launchEnvironment,
                 values: [
-                    LaunchTemplate.baseURL: Self.url(host: platformConfig.appHost, port: port)
-                        .absoluteString,
+                    LaunchTemplate.baseURL: appBaseURL.absoluteString,
                     LaunchTemplate.sessionId: sessionId,
                 ]
             )
@@ -61,7 +70,7 @@ public struct SessionLifecycle: Sendable {
             return StartedSession(
                 sessionId: sessionId,
                 platform: platform,
-                adminBaseURL: adminBaseURL.absoluteString,
+                adminBaseURL: client.baseURL.absoluteString,
                 requireSession: platformConfig.requireSession,
                 launchEnvironment: launchEnvironment
             )
@@ -83,7 +92,7 @@ public struct SessionLifecycle: Sendable {
 
     private func adminClient() throws -> AdminClient {
         AdminClient(
-            baseURL: adminBaseURL,
+            baseURL: try adminBaseURL,
             auth: try ResolvedAdminAuth(config.server.adminAuth, environment: environment),
             transport: transport
         )
@@ -106,13 +115,14 @@ public struct SessionLifecycle: Sendable {
         }
     }
 
-    private static func url(host: String, port: Int) -> URL {
-        var components = URLComponents()
-        components.scheme = "http"
-        components.host = host
-        components.port = port
-        guard let url = components.url else {
-            preconditionFailure("http://\(host):\(port) is not a URL")
+    /// `http://host:port`; `key` names the host's config key in the error.
+    private func url(host: String, key: String) throws -> URL {
+        if let problem = ServerAddress.portProblem(port) {
+            throw BridgeError.invalidArgument(name: "port", reason: problem)
+        }
+        guard let url = ServerAddress.url(host: host, port: port) else {
+            throw BridgeError.invalidArgument(
+                name: key, reason: ServerAddress.hostProblem(host) ?? "\"\(host)\" does not make a URL")
         }
         return url
     }

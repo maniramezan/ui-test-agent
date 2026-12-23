@@ -1,4 +1,5 @@
 import ArgumentParser
+import ExtensionKit
 import Foundation
 import MoqBridge
 import TelemetryKit
@@ -98,6 +99,12 @@ struct ConfigOptions: ParsableArguments {
 
     @Option(name: .long, help: "moqserver port, overriding server.port (e.g. the runner's MOQ_PORT).")
     var port: Int?
+
+    func validate() throws {
+        if let problem = port.flatMap(ServerAddress.portProblem) {
+            throw ValidationError("--port \(problem)")
+        }
+    }
 
     func load() throws -> AppConfig {
         try AppConfig.load(from: URL(filePath: config))

@@ -206,7 +206,7 @@
         "description" : "How the app on one platform reaches moqserver.",
         "properties" : {
           "appHost" : {
-            "description" : "The host the app reaches moqserver at (10.0.2.2 from an Android emulator).",
+            "description" : "The host the app reaches moqserver at (10.0.2.2 from an Android emulator): a hostname, an IPv4 address or an IPv6 address in brackets.",
             "type" : "string"
           },
           "launchEnvironment" : {
@@ -302,7 +302,7 @@
           ]
         },
         "adminHost" : {
-          "description" : "The host of moqserver's admin API.",
+          "description" : "The host of moqserver's admin API: a hostname, an IPv4 address or an IPv6 address in brackets.",
           "type" : "string"
         },
         "port" : {
@@ -317,6 +317,8 @@
         },
         "readinessTimeoutSeconds" : {
           "description" : "How long to wait for readiness, in seconds.",
+          "exclusiveMinimum" : 0,
+          "maximum" : 86400,
           "type" : "number"
         }
       },

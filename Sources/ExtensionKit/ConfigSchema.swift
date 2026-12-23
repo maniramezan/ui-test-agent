@@ -29,7 +29,7 @@ public indirect enum ConfigSchema: Sendable, Equatable {
 
     case string(String, oneOf: [String]? = nil)
     case integer(String, minimum: Int? = nil, maximum: Int? = nil)
-    case number(String)
+    case number(String, exclusiveMinimum: Double? = nil, maximum: Double? = nil)
     case boolean(String)
     /// Any JSON value.
     case any(String)
@@ -91,8 +91,15 @@ public indirect enum ConfigSchema: Sendable, Equatable {
                 schema["maximum"] = .number(Double(maximum))
             }
             return .object(schema)
-        case .number(let description):
-            return .object(["type": .string("number"), "description": .string(description)])
+        case .number(let description, let exclusiveMinimum, let maximum):
+            var schema: [String: JSONValue] = ["type": .string("number"), "description": .string(description)]
+            if let exclusiveMinimum {
+                schema["exclusiveMinimum"] = .number(exclusiveMinimum)
+            }
+            if let maximum {
+                schema["maximum"] = .number(maximum)
+            }
+            return .object(schema)
         case .boolean(let description):
             return .object(["type": .string("boolean"), "description": .string(description)])
         case .any(let description):

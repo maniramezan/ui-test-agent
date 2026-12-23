@@ -53,15 +53,20 @@ extension AppConfig.Server: ConfigSchemaDescribed {
                 switch key {
                 case .port:
                     ConfigSchema.Property(
-                        key.rawValue, .integer("The port moqserver serves on.", minimum: 1, maximum: 65535), required: true)
+                        key.rawValue, .integer(
+                            "The port moqserver serves on.", minimum: ServerAddress.ports.lowerBound,
+                            maximum: ServerAddress.ports.upperBound), required: true)
                 case .adminHost:
-                    ConfigSchema.Property(key.rawValue, .string("The host of moqserver's admin API."), required: true)
+                    ConfigSchema.Property(key.rawValue, .string(
+                            "The host of moqserver's admin API: a hostname, an IPv4 address or an IPv6 address in brackets."), required: true)
                 case .readinessPath:
                     ConfigSchema.Property(
                         key.rawValue, .string("A path that answers once moqserver is ready, starting with /."), required: true)
                 case .readinessTimeoutSeconds:
                     ConfigSchema.Property(
-                        key.rawValue, .number("How long to wait for readiness, in seconds."), required: true)
+                        key.rawValue, .number(
+                            "How long to wait for readiness, in seconds.", exclusiveMinimum: 0,
+                            maximum: maximumReadinessTimeoutSeconds), required: true)
                 case .adminAuth:
                     ConfigSchema.Property(key.rawValue, AdminAuth.configSchema, required: true)
                 }
@@ -105,7 +110,8 @@ extension AppConfig.PlatformConfig: ConfigSchemaDescribed {
                 case .appHost:
                     ConfigSchema.Property(
                         key.rawValue,
-                        .string("The host the app reaches moqserver at (10.0.2.2 from an Android emulator)."),
+                        .string(
+                            "The host the app reaches moqserver at (10.0.2.2 from an Android emulator): a hostname, an IPv4 address or an IPv6 address in brackets."),
                         required: true)
                 case .requireSession:
                     ConfigSchema.Property(

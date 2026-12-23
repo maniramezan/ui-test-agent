@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import OSLog
 import SwiftCommons
@@ -129,7 +130,7 @@ public struct ExtensionHandler: Sendable {
         let capabilities: [String]
         do {
             capabilities = try await AdminClient(
-                baseURL: lifecycle.adminBaseURL,
+                baseURL: try lifecycle.adminBaseURL,
                 auth: try ResolvedAdminAuth(config.server.adminAuth, environment: environment),
                 transport: transport
             ).capabilities()
@@ -160,7 +161,7 @@ public struct ExtensionHandler: Sendable {
         let config = try AppConfig.load(from: URL(filePath: state.configPath))
         let lifecycle = lifecycle(config, port: state.port)
         let client = AdminClient(
-            baseURL: lifecycle.adminBaseURL,
+            baseURL: try lifecycle.adminBaseURL,
             auth: try ResolvedAdminAuth(config.server.adminAuth, environment: environment),
             transport: transport
         )
@@ -197,7 +198,7 @@ public struct ExtensionHandler: Sendable {
         }
         let config = try AppConfig.load(from: URL(filePath: state.configPath))
         let client = AdminClient(
-            baseURL: lifecycle(config, port: state.port).adminBaseURL,
+            baseURL: try lifecycle(config, port: state.port).adminBaseURL,
             auth: try ResolvedAdminAuth(config.server.adminAuth, environment: environment),
             transport: transport
         )
@@ -218,8 +219,8 @@ public struct ExtensionHandler: Sendable {
         else {
             return nil
         }
-        guard let port = Int(raw), (1...65535).contains(port) else {
-            throw BridgeError.invalidArgument(name: Self.portVariable, reason: "'\(raw)' is not a port")
+        guard let port = Int(raw), ServerAddress.ports.contains(port) else {
+            throw BridgeError.invalidArgument(name: Self.portVariable, reason: "'\(raw)' is not a port from 1 to 65535")
         }
         return port
     }

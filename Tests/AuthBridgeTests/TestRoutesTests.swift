@@ -115,6 +115,9 @@ struct TestRoutesTests {
         "A config that could reach beyond this Mac, or can't work, is refused",
         arguments: [
             (#""baseURL": "https://api.example.test""#, "only called on this Mac"),
+            (#""baseURL": "http://127.0.0.1:0""#, "outside 1-65535"),
+            (#""baseURL": "http://127.0.0.1:65536""#, "outside 1-65535"),
+            (#""baseURL": "http://bad host:8081""#, "must be an http(s) URL"),
             (#""routes": {}"#, "auth.routes is empty"),
             (#""routes": {"reset_everything": {"method": "POST", "path": "/x"}}"#, "is not a step"),
             (#""routes": {"disable_user": {"method": "TRACE", "path": "/x"}}"#, "method must be one of"),

@@ -201,7 +201,10 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         let providerProblem: String?
         switch provider {
         case .firebaseEmulator:
-            providerProblem = (projectId ?? "").isEmpty ? "auth.projectId is empty" : nil
+            providerProblem =
+                (projectId ?? "").isEmpty
+                ? "auth.projectId is empty"
+                : host.flatMap { $0.isEmpty ? nil : ServerAddress.hostAndPortProblem($0) }.map { "auth.host \($0)" }
         case .testRoutes:
             providerProblem = testRoutesProblem
         }
@@ -314,6 +317,11 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         guard Self.loopbackHosts.contains(host.lowercased()) else {
             return "auth.baseURL is \(host); test routes are only called on this Mac (127.0.0.1 or localhost)"
         }
+        // `URL.port` is nil for a port too large for an Int, so the text is checked.
+        let authority = baseURL.dropFirst(scheme.count + "://".count).prefix { !"/?#".contains($0) }
+        if let problem = ServerAddress.hostAndPortProblem(String(authority)) {
+            return "auth.baseURL's address \(problem)"
+        }
         let routes = routes ?? [:]
         guard !routes.isEmpty else {
             return "auth.routes is empty"
@@ -387,7 +395,14 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         guard let host = host ?? environment[Self.hostEnvironmentVariable], !host.isEmpty else {
             throw AuthError.hostNotGiven
         }
-        let name = host.split(separator: ":").first.map(String.init)?.lowercased() ?? ""
+        if let problem = ServerAddress.hostAndPortProblem(host) {
+            throw ArgumentError(name: self.host == nil ? Self.hostEnvironmentVariable : "auth.host", reason: problem)
+        }
+        // The URL's own host, so another spelling of a Google name can't pass.
+        var name = URL(string: "http://\(host)")?.host()?.lowercased() ?? ""
+        if name.hasSuffix(".") {
+            name.removeLast()
+        }
         guard !name.hasSuffix("googleapis.com"), !name.hasSuffix("google.com") else {
             throw AuthError.notAnEmulator(host: host)
         }

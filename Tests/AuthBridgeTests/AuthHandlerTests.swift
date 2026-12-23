@@ -115,6 +115,37 @@ struct AuthHandlerTests {
         }
     }
 
+    @Test(
+        "A malformed emulator host is refused, from the config or the environment",
+        arguments: [
+            "bad host:9099", "127.0.0.1:0", "127.0.0.1:65536", "127.0.0.1:99999999999999999999", "127.0.0.1:",
+            "http://127.0.0.1:9099", "::1", "x:y@google.com",
+        ])
+    func malformedHost(host: String) {
+        let config = AuthConfig(provider: .firebaseEmulator, host: host, projectId: "p")
+        #expect(config.problem?.hasPrefix("auth.host \"\(host)\"") == true)
+        #expect(throws: ArgumentError.self) { try config.resolvedHost(environment: [:]) }
+        let fallback = AuthConfig(provider: .firebaseEmulator, projectId: "p")
+        let error = #expect(throws: ArgumentError.self) {
+            try fallback.resolvedHost(environment: ["FIREBASE_AUTH_EMULATOR_HOST": host])
+        }
+        #expect(error?.name == "FIREBASE_AUTH_EMULATOR_HOST")
+    }
+
+    @Test("Hostnames, IPv4 and bracketed IPv6 emulator hosts are accepted", arguments: ["localhost", "localhost:9099", "127.0.0.1:65535", "[::1]", "[::1]:9099"])
+    func wellFormedHost(host: String) throws {
+        let config = AuthConfig(provider: .firebaseEmulator, host: host, projectId: "p")
+        #expect(config.problem == nil)
+        #expect(try config.resolvedHost(environment: [:]) == host)
+    }
+
+    @Test("Another spelling of a Google host is still refused", arguments: ["GOOGLE.com:443", "google.com.", "\u{FF47}oogle.com"])
+    func googleSpellings(host: String) {
+        #expect(throws: AuthError.notAnEmulator(host: host)) {
+            try AuthConfig(provider: .firebaseEmulator, host: host, projectId: "p").resolvedHost(environment: [:])
+        }
+    }
+
     @Test("flow_start with no emulator running says how to start it and how to install the Firebase CLI")
     func flowStartEmulatorDown() async throws {
         let url = try config(#"{"app":"sample","auth":{"provider":"firebase-emulator","host":"127.0.0.1:9099","projectId":"demo-example"}}"#)

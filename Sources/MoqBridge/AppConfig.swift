@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 
 /// The app platforms a per-app config can describe.
@@ -68,6 +69,16 @@ public struct AppConfig: Codable, Sendable, Equatable {
         public var readinessPath: String
         public var readinessTimeoutSeconds: Double
         public var adminAuth: AdminAuth
+
+        /// A day. A longer wait is a typo, and a far larger one doesn't fit a clock's deadline.
+        static let maximumReadinessTimeoutSeconds: Double = 86_400
+
+        /// What is wrong with the readiness timeout, as the end of a sentence that names it.
+        var readinessTimeoutProblem: String? {
+            readinessTimeoutSeconds > 0 && readinessTimeoutSeconds <= Self.maximumReadinessTimeoutSeconds
+                ? nil
+                : "\(readinessTimeoutSeconds) must be above 0 and at most \(Int(Self.maximumReadinessTimeoutSeconds)) seconds"
+        }
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case port
@@ -244,14 +255,17 @@ public struct AppConfig: Codable, Sendable, Equatable {
         if app.isEmpty {
             problems.append("app is empty")
         }
-        if !(1...65535).contains(server.port) {
-            problems.append("server.port \(server.port) is outside 1-65535")
+        if let problem = ServerAddress.portProblem(server.port) {
+            problems.append("server.port \(problem)")
+        }
+        if let problem = ServerAddress.hostProblem(server.adminHost) {
+            problems.append("server.adminHost \(problem)")
         }
         if !server.readinessPath.hasPrefix("/") {
             problems.append("server.readinessPath must start with /")
         }
-        if server.readinessTimeoutSeconds <= 0 {
-            problems.append("server.readinessTimeoutSeconds must be positive")
+        if let problem = server.readinessTimeoutProblem {
+            problems.append("server.readinessTimeoutSeconds \(problem)")
         }
         if platforms.isEmpty {
             problems.append("platforms is empty")
@@ -260,6 +274,9 @@ public struct AppConfig: Codable, Sendable, Equatable {
             guard Platform(rawValue: key) != nil else {
                 problems.append("platforms.\(key) is not one of \(Platform.allCases.map(\.rawValue))")
                 continue
+            }
+            if let problem = ServerAddress.hostProblem(platform.appHost) {
+                problems.append("platforms.\(key).appHost \(problem)")
             }
             var usesSession = false
             for (name, value) in platform.launchEnvironment.sorted(by: { $0.key < $1.key }) {

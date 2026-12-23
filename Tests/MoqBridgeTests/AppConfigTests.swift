@@ -49,6 +49,43 @@ struct AppConfigTests {
         #expect(problems.contains { $0.hasPrefix("platforms.web is not one of") })
     }
 
+    @Test(
+        "A host that can't be one is reported by its key",
+        arguments: [
+            "", "bad host", "http://127.0.0.1", "127.0.0.1:8080", "example.test/path", "user@example.test", "a%20b",
+            "a..b", "1.2.3.999", "::1", "[::1", "[zz]", "[::1%]",
+        ])
+    func badHosts(host: String) {
+        var config = Fixtures.config()
+        config.server.adminHost = host
+        config.platforms["android"]?.appHost = host
+        let problems = config.problems()
+        #expect(problems.count == 2)
+        #expect(problems.first?.hasPrefix("server.adminHost \"\(host)\" is not a host") == true)
+        #expect(problems.last?.hasPrefix("platforms.android.appHost \"\(host)\" is not a host") == true)
+    }
+
+    @Test(
+        "Hostnames, IPv4 and bracketed IPv6 addresses are accepted",
+        arguments: [
+            "localhost", "mock_server", "api.example.test", "api.example.test.", "bücher.example", "127.0.0.1", "127.1",
+            "10.0.2.2", "[::1]", "[2001:db8::1]", "[fe80::1%en0]", "[fe80::1%25en0]",
+        ])
+    func goodHosts(host: String) {
+        var config = Fixtures.config()
+        config.server.adminHost = host
+        config.platforms["android"]?.appHost = host
+        #expect(config.problems().isEmpty)
+    }
+
+    @Test("A readiness timeout outside 0 to a day is reported", arguments: [0, -1, 86_401, 1e20, .infinity, .nan])
+    func badTimeout(seconds: Double) {
+        let problems = Fixtures.config(readinessTimeoutSeconds: seconds).problems()
+        #expect(problems.count == 1)
+        #expect(problems.first?.hasPrefix("server.readinessTimeoutSeconds") == true)
+        #expect(Fixtures.config(readinessTimeoutSeconds: 86_400).problems().isEmpty)
+    }
+
     @Test("adminAuth decodes each kind and rejects unknown ones")
     func adminAuthCoding() throws {
         let decoder = JSONDecoder()

@@ -126,6 +126,18 @@ struct ExtensionHandlerTests {
         #expect(await transport.sent.last?.path == "/_admin/sessions/S-6")
     }
 
+    @Test("flow_start refuses a moq_port outside 1-65535 before any request", arguments: ["0", "65536", "x"])
+    func flowStartBadPort(port: String) async throws {
+        let transport = StubTransport([:])
+        let reply = try await handler(transport).handle(
+            request(
+                #"{"protocol":1,"verb":"flow_start","run":{"id":"r1","platform":"ios"},"state":null,"vars":{"moq_config":"\#(Self.configPath)","moq_port":"\#(port)"}}"#
+            ))
+        #expect(reply.ok == false)
+        #expect(reply.message == "Argument moq_port: '\(port)' is not a port from 1 to 65535")
+        #expect(await transport.sent.isEmpty)
+    }
+
     @Test("flow_start without a config fails the run with a message")
     func flowStartWithoutConfig() async throws {
         let reply = try await handler(StubTransport([:]))

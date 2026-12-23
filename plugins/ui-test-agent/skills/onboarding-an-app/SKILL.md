@@ -85,7 +85,9 @@ What to settle, because each one changes the generated code or whether a run can
 
 One JSON file (the example's `examples/moq.json` shows the fields the example uses):
 
-- `server`: moqserver's port, admin host, readiness path, admin auth by environment variable name.
+- `server`: moqserver's port, admin host, readiness path and timeout (at most 86400 seconds), admin auth
+  by environment variable name. A host here or in `appHost` has no scheme or port; an IPv6 one goes in
+  brackets (`[::1]`).
 - `platforms.ios|android`: `appHost` (the machine as the device reaches it: `127.0.0.1` on a
   simulator, `10.0.2.2` on an Android emulator) and `launchEnvironment` with `{{baseURL}}` and
   `{{sessionId}}`. `requireSession` is advisory: for a strict server, the app's serve script passes

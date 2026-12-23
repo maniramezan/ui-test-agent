@@ -9,7 +9,8 @@ Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in 
 ## Sections
 
 - `app`: a name for messages.
-- `server`: port, admin host, readiness path and timeout, admin auth by env var name.
+- `server`: port (1-65535), admin host, readiness path and timeout (above 0, at most 86400 seconds), admin auth
+  by env var name.
 - `platforms.<platform>`: `appHost`, `requireSession` and `launchEnvironment`, whose values may use
   `{{baseURL}}` (built from `appHost`, e.g. `10.0.2.2` on an Android emulator) and `{{sessionId}}`.
 - `generatedTests`: who owns the session in generated tests ([amoo-ext-moq](moq-extension.md)).
@@ -25,6 +26,10 @@ Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in 
   `moq_config`, then `AMOO_EXT_MOQ_CONFIG`. For auth it is `auth_config`, then `moq_config`, then
   `AMOO_EXT_AUTH_CONFIG`. An environment fallback applies only to an active extension. Relative
   paths start at the working directory.
+- A host (`server.adminHost`, `appHost`) is a hostname, an IPv4 address or an IPv6 address in brackets
+  (`[::1]`), with no scheme, port or path. `auth.host` takes the same with an optional `:port`, and
+  `auth.baseURL`'s port has the same range. These, and a port given by `--port`, `moq_port` or `MOQ_PORT`,
+  are checked before any request, so a bad one never leaves a session behind.
 - Unknown keys are refused when a config loads, at any depth: `amoo-ext-moq` checks the top level and its
   sections, `amoo-ext-auth` the top level and `auth`, and `uita lint` the whole file, `lint` included,
   so a misspelt key can't leave a default in force. Each

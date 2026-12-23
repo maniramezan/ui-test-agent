@@ -35,6 +35,7 @@ let package = Package(
         .executableTarget(
             name: "AmooExtMoq",
             dependencies: [
+                "ExtensionKit",
                 "MoqBridge",
                 "TelemetryKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
