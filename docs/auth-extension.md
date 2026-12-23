@@ -4,7 +4,7 @@ The auth extension (`Sources/AmooExtAuth`, `Sources/AuthBridge`): account fixtur
 providers sit behind the same steps: the Firebase Auth emulator (`firebase-emulator`), and the app backend's own
 test routes (`test-routes`). Shared protocol types live in `Sources/ExtensionKit`, which `MoqBridge` re-exports.
 
-Restated in: the `writing-ui-tests` skill (step 2, `auth.*` steps), the `onboarding-an-app` skill ("The
+Restated in: the `writing-ui-tests` skill ("Running a case for a caller", step 2, `auth.*` steps), the `onboarding-an-app` skill ("The
 per-app config", "A real backend that tests can share"), the `mocking-with-moqserver` skill ("What mocks are
 not for") and README.md ("What you need"). Change them in the same commit.
 
@@ -76,6 +76,7 @@ shows the section):
 - `routes` maps a step name to `{method, path}`; `{email}` and `{session}` are percent-encoded into the
   path. A step with no route fails by name, and so does a route that doesn't answer 2xx. `baseURL` must be
   loopback: these routes change data, so they are never called on another machine.
+- `flow_start` first sends `GET /` to `baseURL`; any HTTP status counts as up.
 - With `sessionHeader`, `flow_start` makes an id for the run, sends it in that header on every route call
   and returns `launchEnvironment` (`{{sessionId}}`, `{{baseURL}}`) for amoo to merge into app launches. A
   backend that keeps one data set per id then lets real-backend runs go in parallel, as moqserver sessions

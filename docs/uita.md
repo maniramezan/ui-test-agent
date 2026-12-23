@@ -175,8 +175,8 @@ each flow sets it to `""` in `vars` and puts it in every launch environment (inc
 that omits the variable from any launch
 (every fault would survive it), flows of more than one platform, and fault names other than letters,
 digits, `.`, `_` and `-`, and a runtime of another platform. A fault is `inconclusive` when no step
-failed but a run stopped before its first step (a runtime or server went away), since that run
-proves nothing. A misspelt fault name survives, because the app ignores names it doesn't know. One
+failed but a run stopped without a verdict (a runtime or server went away, or amoo couldn't decide
+and exited 4), since that run proves nothing. A misspelt fault name survives, because the app ignores names it doesn't know. One
 run per pair, so a flaky flow can catch a fault by chance: the summary
 names the failed step of every catch, and `repeat` on that flow tells a flake from a catch. Exits 1
 unless every flow passed its baseline and every fault was caught; a usage mistake exits 64.

@@ -32,7 +32,7 @@ way. A skill is installed without this repo, so it restates what a run needs and
   the hand edits a reviewer would ask for, by category. Its "Running a case for a caller" section applies when a
   caller hands over one case (the fields of `examples/cases/<case>.md`), an app repo, a platform, a backend, a
   device hint and an output directory: preflight (an amoo older than the minimum blocks the run with a request to
-  upgrade it), ask nothing (an app without its per-app config is `blocked`, onboarding first), use the moqserver
+  upgrade it, and so does a real backend that doesn't answer at `auth.baseURL`), ask nothing (an app without its per-app config is `blocked`, onboarding first), use the moqserver
   on the config's port (serving its own only for a bundle it changed), write only flows, generated tests, the mock
   bundle, a git-ignored Xcode project regenerated from its spec and the output directory (never app source, amoo's
   test context or the per-app config), and end with only the JSON report. If a case requires an extension step

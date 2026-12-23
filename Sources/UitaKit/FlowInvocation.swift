@@ -55,7 +55,11 @@ struct FlowInvocation: Sendable {
                     ["failed", "optional_failed"].contains(step.status) && step.result?.blockingDialog?.isSystem == true
                 }
             }
-            if !result.passed, let failed = report.steps?.first(where: { $0.status == "failed" }) {
+            // A run amoo can't decide (exit 4) marks its step "unknown" and has no failed one.
+            if !result.passed,
+                let failed = report.steps?.first(where: { $0.status == "failed" })
+                    ?? report.steps?.first(where: { $0.status == "unknown" })
+            {
                 result.failure = .init(
                     step: failed.number, name: failed.name, tool: failed.tool, kind: failed.result?.failureKind)
             }

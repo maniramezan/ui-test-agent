@@ -37,7 +37,8 @@ public struct FaultResult: Codable, Sendable, Equatable {
     init(fault: String, checks: [FaultCheck]) {
         self.fault = fault
         self.checks = checks
-        caughtBy = checks.filter { !$0.passed && $0.failure != nil }
+        // Exit 4 is amoo's "unknown" verdict, which proves nothing about the fault.
+        caughtBy = checks.filter { !$0.passed && $0.failure != nil && $0.exitStatus != 4 }
         if !caughtBy.isEmpty {
             verdict = .caught
         } else if checks.contains(where: { !$0.passed }) {
@@ -95,7 +96,7 @@ public struct FaultSummary: Codable, Sendable, Equatable {
             case .inconclusive:
                 let stopped = result.checks.filter { !$0.passed }
                 lines.append(
-                    "  inconclusive \(result.fault): no step failed, but \(stopped.count) run(s) stopped before any step:")
+                    "  inconclusive \(result.fault): no step failed, but \(stopped.count) run(s) stopped without a verdict:")
                 for check in stopped {
                     lines.append("    \(check.flow): exit \(check.exitStatus), see \(check.outputDirectory)")
                 }

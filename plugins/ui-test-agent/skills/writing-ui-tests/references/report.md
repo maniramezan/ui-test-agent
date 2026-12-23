@@ -82,7 +82,7 @@ be independently recovered from instrumentation stdout.
   runs that happened: a skipped or unselected test doesn't count.
 - `blocked` when the run couldn't go on, with `blocked_by` saying why:
   - a repeat with `expectSystemDialog: true` and all runs passing but no dialog answered;
-  - a missing input field, or a tool missing at the preflight;
+  - a missing input field, a tool missing at the preflight, or a real backend that doesn't answer;
   - a lint error you couldn't fix, a warning included when the app's config makes warnings errors,
     whether before any device run or at generation;
   - a requested device with no result, fewer than two devices, or a required accessibility check

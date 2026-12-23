@@ -56,12 +56,15 @@ jobs:
 
   integration:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-26
+    # The pinned moqserver needs Swift 6.4.4, which the macos-26 image doesn't have.
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_27.3.app
       - name: Build pinned tools and generate the example suite
         run: |
           bash scripts/build-tools.sh "$RUNNER_TEMP/tools"

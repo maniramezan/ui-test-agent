@@ -116,7 +116,7 @@ their JSON type: `"5"` is not `5`, and a `${…}` variable is always a string.
 **Across requests.** `distinct` and `increasing` take keys: `header:<name>`, `query:<name>`,
 `claim:<name>` or `body:<path>`. For a retry after a token refresh, assert both calls and that the
 token changed: `{"endpoint": "GET /v1/me", "times": 2, "distinct": ["header:Authorization"]}`. The
-token is compared by fingerprint. Don't add `claim:sub`: it repeats for the same user and fails the
+token is compared by fingerprint. Use `distinct` with fixture tokens issued apart. A live issuer can return the same token twice: the Firebase Auth emulator does for the same claims in the same second. There, check `times` alone, which proves the retry but not a new token. Don't add `claim:sub`: it repeats for the same user and fails the
 check. `increasing` on `claim:iat` needs tokens issued at least a second apart: fixture tokens often
 share an `iat` and tie, and real ones can, so prefer `distinct` unless the fixtures were made apart.
 A claim key needs the claim under the `jwt-claims` add-on's `trace_claims`.

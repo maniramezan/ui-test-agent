@@ -9,11 +9,14 @@ actor FaultStubAmoo: CommandRunner {
     private let catches: [String: Set<String>]
     /// Faults whose runs exit 1 without reaching a step, as when a runtime goes away.
     private let unreachable: Set<String>
+    /// Faults whose runs end with amoo's unknown verdict at step 4.
+    private let undecided: Set<String>
     private(set) var calls: [[String]] = []
 
-    init(catches: [String: Set<String>], unreachable: Set<String> = []) {
+    init(catches: [String: Set<String>], unreachable: Set<String> = [], undecided: Set<String> = []) {
         self.catches = catches
         self.unreachable = unreachable
+        self.undecided = undecided
     }
 
     func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
@@ -28,6 +31,11 @@ actor FaultStubAmoo: CommandRunner {
         let fault = arguments.last.map { $0.split(separator: "=", maxSplits: 1).dropFirst().first.map(String.init) ?? "" } ?? ""
         if unreachable.contains(fault) {
             return CommandResult(status: 1, output: Data())
+        }
+        if undecided.contains(fault) {
+            let report = #"{"steps": [{"number": 4, "tool": "assert_posture", "status": "unknown"}]}"#
+            try Data(report.utf8).write(to: URL(filePath: arguments[index + 1]).appending(path: "report.json"))
+            return CommandResult(status: 4, output: Data())
         }
         let fails = catches[flow, default: []].contains(fault)
         let failed = fails ? #", {"number": 4, "name": "Count", "tool": "assert_visible", "status": "failed", "result": {"failure_kind": "assertion_mismatch"}}"# : ""
@@ -146,7 +154,17 @@ struct FaultRunnerTests {
         #expect(summary.results[0].caughtBy.isEmpty)
         #expect(summary.caught == 0)
         #expect(!summary.allCaught)
-        #expect(summary.text.contains("inconclusive gone: no step failed, but 1 run(s) stopped before any step"))
+        #expect(summary.text.contains("inconclusive gone: no step failed, but 1 run(s) stopped without a verdict"))
+    }
+
+    @Test("An unknown verdict catches nothing and keeps the step it stopped at")
+    func unknownVerdict() async throws {
+        let folder = directory()
+        let flow = try write("ios/flow.amoo.json", in: folder)
+        let summary = try await FaultRunner(runner: FaultStubAmoo(catches: [:], undecided: ["a"])).run(
+            flows: [flow], faults: ["a"], runtimes: [], outputDirectory: folder.appending(path: "out"))
+        #expect(summary.results.map(\.verdict) == [.inconclusive])
+        #expect(summary.results[0].checks.map { $0.failure?.step } == [4])
     }
 
     @Test("No fault runs when every flow fails with no fault")

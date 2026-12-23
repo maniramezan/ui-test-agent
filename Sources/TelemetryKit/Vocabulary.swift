@@ -87,14 +87,15 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
     /// amoo's tools, from its tool catalog and flow runner.
     static let amooTools: Set<String> = [
         "analyze_ai_testability", "assert_absent", "assert_accessibility_journey", "assert_checked",
-        "assert_enabled", "assert_screen_changed", "assert_selected", "assert_state_description",
+        "assert_enabled", "assert_posture", "assert_screen_changed", "assert_selected", "assert_selected_count",
+        "assert_state_description",
         "assert_talkback_speech", "assert_value", "assert_visible", "audit_accessibility",
         "audit_accessibility_native", "audit_app", "audit_security", "check_accessibility", "clear_location",
         "clear_text", "companion_status", "companion_warm", "compile_session_to_plan", "current_app",
         "describe_screen", "device_boot", "device_health", "device_install_app", "device_launch_app",
         "device_pull_app_file", "device_shutdown", "device_terminate_app", "device_uninstall_app", "device_wake",
         "dismiss_keyboard", "dismiss_system_dialogs", "double_tap", "drag", "end_session", "fill_field",
-        "find_element_by_description", "find_elements", "get_capabilities", "get_run_telemetry",
+        "find_element_by_description", "find_elements", "get_capabilities", "get_posture", "get_run_telemetry",
         "get_screen_context", "get_session_report", "get_verification_report", "get_view_hierarchy",
         "is_keyboard_visible", "list_apps", "list_devices", "list_sessions", "long_press", "navigate_to", "open_url",
         "pinch", "press_back", "press_home", "press_key", "record_video", "reset_companion", "run_steps",
@@ -108,7 +109,8 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
     /// The failure kinds amoo's steps report.
     static let failureKinds: Set<String> = [
         "assertion_mismatch", "checked_reports_selection", "expectation_not_met", "expectation_unverified",
-        "observation_failed", "selector_miss", "start_covered", "system_dialog_after_gesture", "unsupported_property",
+        "observation_failed", "posture_mismatch", "posture_not_controllable", "posture_unknown",
+        "posture_unsupported", "selector_miss", "start_covered", "system_dialog_after_gesture", "unsupported_property",
     ]
 
     private static func shaped(_ raw: String) -> Bool {

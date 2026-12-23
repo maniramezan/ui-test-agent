@@ -82,7 +82,7 @@ Snake_case; numbers and booleans may be strings after `${…}` substitution; unk
   comparison ends the step at once, as in the clients, since recorded requests never change.
   `failedComparisons` and `undecided` reach `report.json` in the step's result, and the message has their
   lines. `distinct: ["header:Authorization"]` with `times: 2` proves a retry after a token refresh sent
-  another token; don't also list `claim:sub`, which repeats for the same user.
+  another token; don't also list `claim:sub`, which repeats for the same user. The Firebase Auth emulator can issue identical tokens within one second, so `distinct` can fail there on a correct app.
 - `assert_no_rejected_requests {since?}`; `assert_no_unmatched_requests` takes none.
 - `assert_all_requests_carry_session {claims?, include_unattributed?, since?}`.
 - `assert_session_reached {timeout_ms?}` passes once any request reaches this run's session.
