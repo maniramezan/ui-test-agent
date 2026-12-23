@@ -252,26 +252,110 @@ struct AccountSelectorTests {
 
     // MARK: test-routes
 
-    @Test("test-routes can't select by uid or kind, and refuses a kind outside a session first")
-    func testRoutes() async throws {
+    static let selectorRoutes: [String: AuthConfig.Route] = TestRoutesTests.routes.merging([
+        "delete_user_by_kind": .init(method: "DELETE", path: "/_test/sessions/{session}/accounts/kind/{kind}"),
+        "disable_user_by_uid": .init(method: "PUT", path: "/_test/accounts/id/{uid}/disabled"),
+        "enable_user_by_uid": .init(method: "DELETE", path: "/_test/accounts/id/{uid}/disabled"),
+        "revoke_tokens_by_uid": .init(method: "DELETE", path: "/_test/accounts/id/{uid}/tokens"),
+    ]) { first, _ in first }
+
+    /// A run on the backend above, in a session of its own or on the shared data.
+    static func backend(session: String?) -> AuthState {
+        AuthState(
+            configPath: "/unused",
+            backend: BackendState(
+                baseURL: "http://127.0.0.1:8081", sessionHeader: session.map { _ in "X-Test-Session" }, session: session,
+                routes: selectorRoutes))
+    }
+
+    @Test("A test-routes step by uid or kind calls the route of its selector, in the run's session")
+    func testRoutesSelectors() async throws {
+        let transport = StubTransport([
+            "PUT /_test/accounts/id/a/1/disabled": [(204, "")],
+            "DELETE /_test/sessions/run-session/accounts/kind/anonymous": [(200, ""), (404, "")],
+        ])
+        let state = Self.backend(session: "run-session")
+        let uid = try await handler(transport).handle(step("disable_user", #"{"uid":"a/1"}"#, state: state))
+        #expect(uid.message == "disable_user done for uid a/1")
+        #expect(uid.result == .object(["local_id": .string("a/1"), "status": .number(204)]))
+        let kind = try await handler(transport).handle(step("delete_user", #"{"kind":"anonymous"}"#, state: state))
+        #expect(kind.message == "delete_user done for kind anonymous")
+        #expect(kind.result == .object(["status": .number(200)]))
+        #expect(uid.state == state && kind.state == state)
+        #expect(await transport.sentHeaders.allSatisfy { $0["X-Test-Session"] == "run-session" })
+
+        let none = try await handler(transport).handle(step("delete_user", #"{"kind":"anonymous"}"#, state: state))
+        #expect(none.message?.contains("delete_user_by_kind route answered 404") == true)
+        #expect(none.result == ExtensionFailureKind.environmentError.result)
+    }
+
+    @Test("A selector with no route is a missing capability, and a kind outside a session is refused first")
+    func testRoutesRefusals() async throws {
         let transport = StubTransport([:])
-        for (state, arguments, kind) in [
-            (TestRoutesTests.inSession, #"{"uid":"u-1"}"#, ExtensionFailureKind.missingCapability),
-            (TestRoutesTests.inSession, #"{"kind":"anonymous"}"#, .missingCapability),
-            (TestRoutesTests.shared, #"{"uid":"u-1"}"#, .missingCapability),
-            (TestRoutesTests.shared, #"{"kind":"anonymous"}"#, .usageError),
+        for (state, arguments, kind, message) in [
+            (TestRoutesTests.inSession, #"{"uid":"u-1"}"#, ExtensionFailureKind.missingCapability, "no disable_user_by_uid route"),
+            (TestRoutesTests.inSession, #"{"kind":"anonymous"}"#, .missingCapability, "no disable_user_by_kind route"),
+            (TestRoutesTests.shared, #"{"uid":"u-1"}"#, .missingCapability, "no disable_user_by_uid route"),
+            (TestRoutesTests.shared, #"{"kind":"anonymous"}"#, .usageError, "Set auth.sessionHeader"),
         ] {
             let reply = try await handler(transport).handle(step("disable_user", arguments, state: state))
             #expect(reply.ok == false)
             #expect(reply.result == kind.result, "\(arguments): \(reply.message ?? "")")
+            #expect(reply.message?.contains(message) == true, "\(reply.message ?? "")")
         }
-        #expect(await transport.sent.isEmpty)
         let provider = TestRoutesProvider(
             context: ProviderContext(
                 environment: [:], transport: transport, now: { Date() }, makeSessionID: { "s" }, accountSettleTimeout: .zero))
-        await #expect(throws: AuthError.unsupportedSelector(.uid, provider: .testRoutes)) {
-            try await provider.perform("disable_user", on: .uid("u-1"), state: TestRoutesTests.inSession)
+        await #expect(throws: AuthError.noRunPool(.testRoutes)) {
+            try await provider.perform("delete_user", on: .kind(.anonymous), state: Self.backend(session: nil))
         }
+        #expect(await transport.sent.isEmpty)
+    }
+
+    @Test("Without a session, flow_end undoes changes by uid and by email, the last one first")
+    func testRoutesRestoreByUid() async throws {
+        let byUid = "/_test/accounts/id/u-1/disabled"
+        let byEmail = "/_test/accounts/user@example.com/disabled"
+        let transport = StubTransport([
+            "PUT \(byUid)": [(204, "")], "DELETE \(byUid)": [(204, "")],
+            "PUT \(byEmail)": [(204, "")], "DELETE \(byEmail)": [(204, "")],
+            "DELETE /_test/accounts/id/u-2/tokens": [(204, "")],
+        ])
+        var state = Self.backend(session: nil)
+        for (tool, arguments) in [
+            ("disable_user", #"{"uid":"u-1"}"#), ("enable_user", #"{"email":"user@example.com"}"#), ("enable_user", #"{"uid":"u-1"}"#),
+        ] {
+            state = try #require(try await handler(transport).handle(step(tool, arguments, state: state)).state)
+        }
+        let end = try await handler(transport).handle(flowEnd(state))
+        #expect(end.message == "Restored 2 account(s)")
+        #expect(await transport.sent.suffix(2).map { "\($0.method) \($0.path)" } == ["PUT \(byEmail)", "DELETE \(byUid)"])
+
+        let revoked = try await handler(transport).handle(
+            step("revoke_tokens", #"{"uid":"u-2"}"#, state: Self.backend(session: nil)))
+        let failed = try await handler(transport).handle(flowEnd(try #require(revoked.state)))
+        #expect(failed.message == "Could not restore u-2: revoke_tokens can't be undone")
+    }
+
+    @Test("A route or template key by uid or kind takes its own placeholder, and a kind needs a pool per run", arguments: [
+        (#""routes":{"delete_user_by_uid":{"method":"DELETE","path":"/a/{email}"}}"#, "delete_user_by_uid.path uses unknown placeholder {email}"),
+        (#""routes":{"delete_user_by_uid":{"method":"DELETE","path":"/a"}}"#, "delete_user_by_uid.path must hold {uid}"),
+        (#""routes":{"delete_user_by_kind":{"method":"DELETE","path":"/a/anonymous"}},"sessionHeader":"X-S","launchEnvironment":{"A":"{{sessionId}}"}"#, "must hold {kind}"),
+        (#""routes":{"delete_user_by_kind":{"method":"DELETE","path":"/a/{kind}"}}"#, "auth.routes.delete_user_by_kind needs auth.sessionHeader"),
+        (#""routes":{"delete_user":{"method":"DELETE","path":"/a/{uid}"}}"#, "unknown placeholder {uid}"),
+        (#""routes":{"delete_user_by_email":{"method":"DELETE","path":"/a/{email}"}}"#, "is not a step"),
+        (#""routes":{"release_by_uid":{"method":"DELETE","path":"/a/{uid}"}}"#, "is not a step"),
+        (#""generatedTests":{"ios":{"delete_user_by_uid":"f({{email}})"}}"#, "unknown placeholder {{email}}; use {{uid}}"),
+        (#""generatedTests":{"ios":{"delete_user_by_uid":"f()"}}"#, "must use {{uid}}"),
+        (#""generatedTests":{"ios":{"delete_user_by_uid":"f(\"{{uid}}\")"}}"#, "quotes {{uid}}"),
+        (#""generatedTests":{"ios":{"delete_user_by_kind":"f({{kind}})"}}"#, "auth.generatedTests.ios.delete_user_by_kind needs auth.tenantPerRun"),
+        (#""tenantPerRun":true,"launchEnvironment":{"A":"{{sessionId}}"},"generatedTests":{"ios":{"delete_user_by_kind":"f()"}}"#, "must use {{kind}}"),
+    ])
+    func selectorKeyProblems(keys: String, problem: String) throws {
+        let provider = keys.contains(#""routes""#)
+            ? #""provider":"test-routes","baseURL":"http://127.0.0.1:8081""# : #""provider":"firebase-emulator","projectId":"p""#
+        let config = try JSONDecoder().decode(AuthConfig.self, from: Data("{\(provider),\(keys)}".utf8))
+        #expect(config.problem?.contains(problem) == true, "\(config.problem ?? "nil")")
     }
 
     // MARK: tenantPerRun
@@ -354,25 +438,75 @@ struct AccountSelectorTests {
 
     // MARK: emit
 
-    @Test("emit writes no step by uid or kind, with a template, a route or neither", arguments: ["xcuitest", "compose"])
-    func emitSelectors(framework: String) throws {
-        let template = #""generatedTests":{"ios":{"disable_user":"disable({{email}})"},"android":{"disable_user":"disable({{email}})"}}"#
-        for auth in [
-            #"{"provider":"firebase-emulator","projectId":"p",\#(template)}"#,
-            #"{"provider":"firebase-emulator","projectId":"p"}"#,
-            #"{"provider":"test-routes","baseURL":"http://127.0.0.1:8081","routes":{"disable_user":{"method":"PUT","path":"/a/{email}"}}}"#,
+    private func emit(_ auth: String, framework: String, _ arguments: [String: String], code: [String: String]? = nil) throws -> EmitReply {
+        let url = try write(auth)
+        defer { try? FileManager.default.removeItem(at: url) }
+        return AuthEmitter(environment: [AuthHandler.configEnvironmentVariable: url.path]).handle(
+            EmitRequest(
+                framework: framework, phase: "step",
+                step: .init(tool: "delete_user", arguments: arguments.mapValues { .string($0) }, expressions: code),
+                protocols: code == nil ? nil : [1, 2]))
+    }
+
+    static let session = #""launchEnvironment":{"A":"{{sessionId}}"}"#
+    static let templates = #"""
+        "generatedTests":{
+          "ios":{"delete_user":"try remove(email: {{email}})","delete_user_by_uid":"try remove(uid: {{uid}})",
+                 "delete_user_by_kind":"try await removeAll({{kind}}, tenant: authSession)"},
+          "android":{"delete_user":"remove(email = {{email}})","delete_user_by_uid":"remove(uid = {{uid}})",
+                     "delete_user_by_kind":"removeAll({{kind}}, authSession)"}}
+        """#
+
+    @Test("A step by uid or kind calls the app's helper from its own template, with either provider", arguments: [
+        #""provider":"firebase-emulator","projectId":"p","tenantPerRun":true"#,
+        #""provider":"test-routes","baseURL":"http://127.0.0.1:8081","sessionHeader":"X-S","routes":{"release":{"method":"DELETE","path":"/s/{session}"}}"#,
+    ])
+    func emitSelectorTemplates(provider: String) throws {
+        let auth = "{\(provider),\(Self.session),\(Self.templates)}"
+        #expect(try emit(auth, framework: "xcuitest", ["uid": "u$1"]) == EmitReply(
+            lines: [#"try remove(uid: "u$1")"#], requires: ["throws"]))
+        #expect(try emit(auth, framework: "compose", ["uid": "u$1"]) == EmitReply(lines: [#"remove(uid = "u\$1")"#]))
+        #expect(try emit(auth, framework: "xcuitest", ["kind": "anonymous"]) == EmitReply(
+            lines: [#"try await removeAll("anonymous", tenant: authSession)"#], requires: ["throws", "async"]))
+        #expect(try emit(auth, framework: "espresso", ["kind": "anonymous"]) == EmitReply(
+            lines: [#"removeAll("anonymous", authSession)"#]))
+        #expect(try emit(auth, framework: "xcuitest", ["uid": "${id}"], code: ["/uid": "account.uid"]).lines
+            == ["try remove(uid: account.uid)"])
+    }
+
+    @Test("A test-routes step by uid or kind calls its route in a generated test")
+    func emitSelectorRoutes() throws {
+        let auth = #"""
+            {"provider":"test-routes","baseURL":"http://127.0.0.1:8081","sessionHeader":"X-S",\#(Self.session),"routes":{
+              "delete_user_by_uid":{"method":"DELETE","path":"/a/{uid}"},
+              "delete_user_by_kind":{"method":"DELETE","path":"/s/{session}/{kind}"}}}
+            """#
+        #expect(try emit(auth, framework: "xcuitest", ["uid": "a/1"]).lines == [#"try authExpect("DELETE", "/a/a%2F1")"#])
+        #expect(try emit(auth, framework: "compose", ["kind": "anonymous"]).lines
+            == [#"authExpect("DELETE", "/s/$authSession/anonymous")"#])
+        let code = try emit(auth, framework: "xcuitest", ["uid": "${id}"], code: ["/uid": "account.uid"])
+        #expect(code.ok == false)
+        #expect(code.message?.contains("/uid") == true)
+        #expect(try emit(auth, framework: "xcuitest", ["email": "a@example.com"]).message?.contains("no delete_user route") == true)
+    }
+
+    @Test("Without a template or a route, emit names the missing key; a kind without a pool is never written")
+    func emitSelectorRefusals() throws {
+        let emulator = #""provider":"firebase-emulator","projectId":"p""#
+        let emailOnly = #""generatedTests":{"ios":{"delete_user":"f({{email}})"},"android":{"delete_user":"f({{email}})"}}"#
+        let own = "{\(emulator),\"tenantPerRun\":true,\(Self.session),\(emailOnly)}"
+        let routes = #""provider":"test-routes","baseURL":"http://127.0.0.1:8081","routes":{"delete_user":{"method":"DELETE","path":"/a/{email}"}}"#
+        for (auth, framework, name, message) in [
+            (own, "xcuitest", "uid", "auth.generatedTests.ios.delete_user_by_uid"),
+            (own, "compose", "kind", "auth.generatedTests.android.delete_user_by_kind"),
+            ("{\(emulator)}", "xcuitest", "kind", "auth.tenantPerRun"),
+            ("{\(routes)}", "xcuitest", "uid", "no delete_user_by_uid route"),
+            ("{\(routes)}", "compose", "kind", "auth.sessionHeader"),
         ] {
-            let url = try write(auth)
-            defer { try? FileManager.default.removeItem(at: url) }
-            let emitter = AuthEmitter(environment: [AuthHandler.configEnvironmentVariable: url.path])
-            for (name, value) in [("uid", "u-1"), ("kind", "anonymous")] {
-                let reply = emitter.handle(
-                    EmitRequest(
-                        framework: framework, phase: "step", step: .init(tool: "disable_user", arguments: [name: .string(value)])))
-                #expect(reply.ok == false)
-                #expect(reply.lines == nil)
-                #expect(reply.message?.contains("auth.disable_user by \(name)") == true, "\(reply.message ?? "")")
-            }
+            let reply = try emit(auth, framework: framework, [name: name == "kind" ? "anonymous" : "u-1"])
+            #expect(reply.ok == false)
+            #expect(reply.lines == nil)
+            #expect(reply.message?.contains(message) == true, "\(reply.message ?? "")")
         }
     }
 

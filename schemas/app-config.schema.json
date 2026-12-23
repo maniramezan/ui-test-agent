@@ -52,10 +52,10 @@
         "generatedTests" : {
           "additionalProperties" : {
             "additionalProperties" : {
-              "description" : "A one-line call to the app's helper; uses every argument as {{name}}.",
+              "description" : "A one-line call to the app's helper; uses the step's argument: {{email}}, {{uid}} or {{kind}}.",
               "type" : "string"
             },
-            "description" : "A template per step name.",
+            "description" : "A template per step name; <step>_by_uid and <step>_by_kind for a step by uid or kind.",
             "type" : "object"
           },
           "description" : "Per platform (ios, android): the app's own helper per auth step in tests amoo generates.",
@@ -102,7 +102,7 @@
                 "type" : "string"
               },
               "path" : {
-                "description" : "The path; may hold {email} and {session}.",
+                "description" : "The path; may hold {session} and {email}, or must hold {uid} or {kind} under a _by_uid or _by_kind key.",
                 "type" : "string"
               }
             },
@@ -112,7 +112,7 @@
             ],
             "type" : "object"
           },
-          "description" : "test-routes: a route per step name, plus release.",
+          "description" : "test-routes: a route per step name, for a step by email; <step>_by_uid and <step>_by_kind for the other selectors; plus release.",
           "type" : "object"
         },
         "runAccounts" : {

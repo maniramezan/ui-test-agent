@@ -17,7 +17,8 @@ public enum AuthError: Error, Equatable, LocalizedError {
     case unsupportedSelector(AccountSelector.Argument, provider: AuthConfig.Provider)
     case noRunState
     case backendNotReachable(url: String)
-    case noRoute(step: String)
+    /// `auth.routes` has no entry for the step with this selector.
+    case noRoute(step: String, by: AccountSelector.Argument)
     case backendRefused(step: String, status: Int)
     case accountMismatch(email: String, fields: [String])
     case accountNotCreated(email: String, reason: String)
@@ -56,8 +57,8 @@ public enum AuthError: Error, Equatable, LocalizedError {
             "No auth state for this run; flow_start did not succeed"
         case .backendNotReachable(let url):
             "The backend did not answer \(url). Start it before running the flow"
-        case .noRoute(let step):
-            "The config's auth.routes has no \(step) route, so this backend can't do auth.\(step)"
+        case .noRoute(let step, let argument):
+            "The config's auth.routes has no \(argument.configKey(for: step)) route, so this backend can't do auth.\(step) by \(argument.rawValue)"
         case .backendRefused(let step, let status):
             status == 404
                 ? "The backend's \(step) route answered 404: no such account, or no such route"

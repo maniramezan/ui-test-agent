@@ -12,8 +12,7 @@ public typealias AuthEmitRequest = EmitRequest
 ///
 /// It writes Swift for XCUITest and Kotlin for Espresso and Compose. The `firebase-emulator`
 /// provider writes setup only with `tenantPerRun`, a tenant id per test and the launch keys that
-/// carry it, and answers `ok: false` for an untemplated step. A step that selects its account by
-/// `uid` or `kind` has no generated form with either provider.
+/// carry it, and answers `ok: false` for an untemplated step.
 public struct AuthEmitter: Sendable {
     public static let supportedFrameworks: Set<String> = ["xcuitest", "espresso", "compose"]
 
@@ -57,17 +56,18 @@ public struct AuthEmitter: Sendable {
             if let sent = request.step {
                 (request.step, expressions) = try EmitExpressions.preparing(sent)
             }
+            var templateKey: String?
             if request.phase == "step", let step = request.step, AuthHandler.steps.contains(step.tool) {
                 let selector = try AuthArgumentCheck.selector(of: step.tool, in: step.arguments ?? [:])
-                guard selector.argument == .email else {
-                    return .unsupported(
-                        "amoo-ext-auth can't write auth.\(step.tool) by \(selector.argument.rawValue) in a generated test: routes and auth.generatedTests templates only take an email")
+                // As in a run: the generated call would reach other runs' accounts too.
+                if selector.argument == .kind, !config.hasRunPool {
+                    throw AuthError.noRunPool(config.provider)
                 }
-            }
-            if request.phase == "step", let step = request.step,
-                let template = config.generatedTests?[platform]?[step.tool]
-            {
-                return expressions.placing(in: try Self.templated(step, template: template, kotlin: kotlin))
+                let key = selector.argument.configKey(for: step.tool)
+                templateKey = key
+                if let template = config.generatedTests?[platform]?[key] {
+                    return expressions.placing(in: Self.templated(selector, template: template, kotlin: kotlin))
+                }
             }
             guard config.provider == .testRoutes else {
                 // The emulator makes a tenant when the app first names it, so a test of its own
@@ -85,9 +85,9 @@ public struct AuthEmitter: Sendable {
                 }
                 return .unsupported(
                     "amoo-ext-auth generates test code for the test-routes provider only, not \(config.provider.rawValue)"
-                        + (request.step.map { AuthHandler.steps.contains($0.tool) } == true
-                            ? ". Add a call to your test harness's own helper as auth.generatedTests.\(platform).\(request.step?.tool ?? "") in the per-app config"
-                            : "")
+                        + (templateKey.map {
+                            ". Add a call to your test harness's own helper as auth.generatedTests.\(platform).\($0) in the per-app config"
+                        } ?? "")
                 )
             }
             let reply: EmitReply
@@ -148,15 +148,15 @@ public struct AuthEmitter: Sendable {
         guard config.sessionHeader != nil, let release = config.routes?[AuthConfig.releaseRoute] else {
             return EmitReply()
         }
-        return EmitReply(lines: ["_ = try? authCall(\(Self.literal(release.method)), \(Self.path(of: release, email: nil)))"])
+        return EmitReply(lines: ["_ = try? authCall(\(Self.literal(release.method)), \(Self.path(of: release, selector: nil)))"])
     }
 
-    /// The app's own helper call for a step, from the config's template: each placeholder becomes
+    /// The app's own helper call for a step, from the config's template: the placeholder becomes
     /// the step's argument as a string literal of the test's language.
-    static func templated(_ step: EmitRequest.Step, template: String, kotlin: Bool) throws -> EmitReply {
-        let email = try email(of: step)
+    static func templated(_ selector: AccountSelector, template: String, kotlin: Bool) -> EmitReply {
         let line = AuthConfig.render(
-            template, open: "{{", close: "}}", values: ["email": kotlin ? kotlinLiteral(email) : literal(email)])
+            template, open: "{{", close: "}}",
+            values: [selector.argument.rawValue: kotlin ? kotlinLiteral(selector.value) : literal(selector.value)])
         guard !kotlin else {
             return EmitReply(lines: [line])
         }
@@ -172,38 +172,29 @@ public struct AuthEmitter: Sendable {
         return EmitReply(lines: [line], requires: requires.isEmpty ? nil : requires)
     }
 
-    /// The email of a step `answer` let through, the only selector with a generated form.
-    private static func email(of step: EmitRequest.Step) throws -> String {
-        let selector = try AuthArgumentCheck.selector(of: step.tool, in: step.arguments ?? [:])
-        guard case .email(let email) = selector else {
-            throw ArgumentError(name: selector.argument.rawValue, reason: "has no form in a generated test")
-        }
-        return email
-    }
-
     private func step(_ step: EmitRequest.Step, config: AuthConfig, kotlin: Bool) throws -> EmitReply {
-        let email = try Self.email(of: step)
+        let selector = try AuthArgumentCheck.selector(of: step.tool, in: step.arguments ?? [:])
         guard AuthHandler.steps.contains(step.tool) else {
             throw ArgumentError(name: "tool", reason: "auth.\(step.tool) is not a step of this build")
         }
-        guard let route = config.routes?[step.tool] else {
-            throw AuthError.noRoute(step: step.tool)
+        guard let route = config.routes?[selector.argument.configKey(for: step.tool)] else {
+            throw AuthError.noRoute(step: step.tool, by: selector.argument)
         }
         if kotlin {
             return EmitReply(lines: [
-                "authExpect(\(Self.kotlinLiteral(route.method)), \(Self.kotlinPath(of: route, email: email)))"
+                "authExpect(\(Self.kotlinLiteral(route.method)), \(Self.kotlinPath(of: route, selector: selector)))"
             ])
         }
         return EmitReply(
-            lines: ["try authExpect(\(Self.literal(route.method)), \(Self.path(of: route, email: email)))"],
+            lines: ["try authExpect(\(Self.literal(route.method)), \(Self.path(of: route, selector: selector)))"],
             requires: ["throws"])
     }
 
-    /// `route`'s path around each `{session}`, with `{email}` filled in. Split before the email
-    /// goes in, so no email can be taken for the session.
-    private static func pathParts(of route: AuthConfig.Route, email: String?) -> [String] {
+    /// `route`'s path around each `{session}`, with the selector filled in. Split before its
+    /// value goes in, so no value can be taken for the session.
+    private static func pathParts(of route: AuthConfig.Route, selector: AccountSelector?) -> [String] {
         route.path.components(separatedBy: "{session}").map { part in
-            TestRoutesClient.path(of: .init(method: route.method, path: part), email: email, session: nil)
+            TestRoutesClient.path(of: .init(method: route.method, path: part), selector: selector, session: nil)
         }
     }
 
@@ -261,14 +252,14 @@ public struct AuthEmitter: Sendable {
         }
         if config.sessionHeader != nil, let release = config.routes?[AuthConfig.releaseRoute] {
             lines.append(
-                "runCatching { authCall(\(Self.kotlinLiteral(release.method)), \(Self.kotlinPath(of: release, email: nil))) }")
+                "runCatching { authCall(\(Self.kotlinLiteral(release.method)), \(Self.kotlinPath(of: release, selector: nil))) }")
         }
         return EmitReply(lines: lines)
     }
 
     /// `route`'s path as a Kotlin string literal, with `{session}` read from the test's member.
-    static func kotlinPath(of route: AuthConfig.Route, email: String?) -> String {
-        "\"\(pathParts(of: route, email: email).map(kotlinEscaped).joined(separator: "$authSession"))\""
+    static func kotlinPath(of route: AuthConfig.Route, selector: AccountSelector?) -> String {
+        "\"\(pathParts(of: route, selector: selector).map(kotlinEscaped).joined(separator: "$authSession"))\""
     }
 
     private func kotlinMembers(_ config: AuthConfig, launchKeys: Bool, callback: Bool) -> [String] {
@@ -334,8 +325,8 @@ public struct AuthEmitter: Sendable {
     // MARK: Swift
 
     /// `route`'s path as a Swift string literal, with `{session}` read from the test's member.
-    static func path(of route: AuthConfig.Route, email: String?) -> String {
-        "\"\(pathParts(of: route, email: email).map(escaped).joined(separator: "\\(authSession)"))\""
+    static func path(of route: AuthConfig.Route, selector: AccountSelector?) -> String {
+        "\"\(pathParts(of: route, selector: selector).map(escaped).joined(separator: "\\(authSession)"))\""
     }
 
     /// The test's session id and the two helpers that call the backend.

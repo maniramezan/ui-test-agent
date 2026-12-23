@@ -32,12 +32,12 @@ extension AuthConfig: ConfigSchemaDescribed {
                             "test-routes, or firebase-emulator with tenantPerRun (where {{sessionId}} is the run's tenant): launch keys for the app."))
                 case .routes:
                     ConfigSchema.Property(
-                        key.rawValue, .map(Route.configSchema, "test-routes: a route per step name, plus \(releaseRoute)."))
+                        key.rawValue, .map(Route.configSchema, "test-routes: a route per step name, for a step by email; <step>_by_uid and <step>_by_kind for the other selectors; plus \(releaseRoute)."))
                 case .generatedTests:
                     ConfigSchema.Property(
                         key.rawValue,
                         .map(
-                            .map(.string("A one-line call to the app's helper; uses every argument as {{name}}."), "A template per step name."),
+                            .map(.string("A one-line call to the app's helper; uses the step's argument: {{email}}, {{uid}} or {{kind}}."), "A template per step name; <step>_by_uid and <step>_by_kind for a step by uid or kind."),
                             "Per platform (ios, android): the app's own helper per auth step in tests amoo generates."))
                 case .accounts:
                     ConfigSchema.Property(
@@ -85,7 +85,7 @@ extension AuthConfig.Route: ConfigSchemaDescribed {
                         .string("The HTTP method.", oneOf: AuthConfig.methods.sorted()),
                         required: true)
                 case .path:
-                    ConfigSchema.Property(key.rawValue, .string("The path; may hold {email} and {session}."), required: true)
+                    ConfigSchema.Property(key.rawValue, .string("The path; may hold {session} and {email}, or must hold {uid} or {kind} under a _by_uid or _by_kind key."), required: true)
                 }
             },
             "One backend route.")

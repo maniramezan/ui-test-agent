@@ -18,12 +18,12 @@ not for") and README.md ("What you need"). Change them in the same commit.
     without a pool of its own (no `tenantPerRun` on the emulator, no `sessionHeader` with `test-routes`)
     refuses it before calling anything, since it would change other runs' accounts too.
 - A selector that matches no account fails the step, `kind` included: an app that never joined the run's
-  pool would otherwise pass. The message of a `kind` step gives the number of accounts it changed.
-- `firebase-emulator` takes all three selectors. `test-routes` takes `email` only; the others fail with
-  `missing_capability`.
+  pool would otherwise pass. On the emulator, the message of a `kind` step gives the number of accounts it
+  changed; with `test-routes` the backend decides, so its route has to answer 404 when nothing matched.
+- Both providers take all three selectors; `test-routes` needs a route for each one a flow uses (below).
 - A step that fails has a `failure_kind` in its `result`, from the list the moq extension uses
-  ([a failed step](moq-extension.md)): `missing_capability` for a step with no route in `auth.routes`
-  or a selector the provider can't use, `usage_error` for a wrong argument or config, an account that isn't
+  ([a failed step](moq-extension.md)): `missing_capability` for a step whose selector has no route
+  in `auth.routes`, `usage_error` for a wrong argument or config, an account that isn't
   there, or a `kind` without a pool of the run's own, `environment_error` for an emulator or backend that
   didn't answer or refused, `tool_error` for an answer that made no sense.
 - The flow finds the config through the var `auth_config`, then `moq_config`, then `AMOO_EXT_AUTH_CONFIG`.
@@ -110,9 +110,13 @@ shows the section):
 "path": "/_test/sessions/{session}"}, "disable_user": {"method": "PUT", "path":
 "/_test/accounts/{email}/disabled"}, …}}`.
 
-- `routes` maps a step name to `{method, path}`; `{email}` and `{session}` are percent-encoded into the
-  path. A step with no route fails by name, and so does a route that doesn't answer 2xx. `baseURL` must be
-  loopback: these routes change data, so they are never called on another machine.
+- `routes` maps a step name to `{method, path}`, for a step by `email`. A step by `uid` or `kind` has a route
+  of its own, `<step>_by_uid` or `<step>_by_kind`: `"delete_user_by_kind": {"method": "DELETE", "path":
+  "/_test/sessions/{session}/accounts/{kind}"}`. The path takes `{session}` and its own selector's
+  placeholder, `{email}`, `{uid}` or `{kind}`, each percent-encoded into it; under a `_by_uid` or `_by_kind`
+  key that placeholder is required. A `_by_kind` route without `sessionHeader` is refused when the config
+  loads. A step with no route for its selector fails, naming the key, and so does a route that doesn't answer
+  2xx. `baseURL` must be loopback: these routes change data, so they are never called on another machine.
 - `flow_start` first sends `GET /` to `baseURL`; any HTTP status counts as up.
 - With `sessionHeader`, `flow_start` makes an id for the run, sends it in that header on every route call
   and returns `launchEnvironment` (`{{sessionId}}`, `{{baseURL}}`) for amoo to merge into app launches. A
@@ -125,7 +129,8 @@ shows the section):
   host). The bridge still calls the backend on the Mac at the configured address.
   A flow with no `auth.*` step declares `"extensions": ["auth"]` to get a session.
 - Without `sessionHeader` the run shares the backend's data, and `flow_end` undoes the first change to each
-  account with the opposite route (`disable_user` ↔ `enable_user`); other steps can't be undone.
+  account with the opposite route of the same selector (`disable_user` ↔ `enable_user`,
+  `disable_user_by_uid` ↔ `enable_user_by_uid`), the last change first; other steps can't be undone.
 
 ## Generated tests
 
@@ -140,12 +145,16 @@ shows the section):
 - With `tenantPerRun`, setup writes a per-test `authSession` tenant id and the launch keys that carry it. The
   emulator makes the tenant at the app's first sign-in, so `accounts` don't exist in it: harness code that
   creates an account, and a step template's helper, act in the tenant `authSession` names.
-- A step by `uid` or `kind` has no generated form with either provider: `emit` answers `ok: false`, even with
-  a template, since routes and templates only take an email.
+- A step by `uid` or `kind` is written like one by `email`, from the template or route under its own key. With
+  neither, `emit` answers `ok: false` naming the missing key; no generated test calls the emulator's admin
+  routes itself. A `kind` without a pool of the run's own is refused here too, before any template is read.
 - A step can call the app's own test helper instead, with either provider: `"generatedTests": {"ios":
   {"delete_user": "try deleteTestAccount(email: {{email}})"}, "android": {"delete_user":
-  "deleteTestAccount(email = {{email}})"}}` in the auth section. The template must use every argument the
-  step takes (only `{{email}}`), unquoted: it is written as a string literal of the language (Kotlin
+  "deleteTestAccount(email = {{email}})"}}` in the auth section. The keys are those of `routes`: a step by
+  `uid` or `kind` uses `<step>_by_uid` with `{{uid}}` or `<step>_by_kind` with `{{kind}}`, such as `"delete_user_by_kind": "try
+  deleteTestAccounts(kind: {{kind}}, tenant: authSession)"` (`authSession` is the test's own tenant or session
+  id, above). A `_by_kind` key needs `tenantPerRun`, or `sessionHeader` with `test-routes`. The template must
+  use its key's placeholder, unquoted: it is written as a string literal of the language (Kotlin
   escapes `$`). Swift steps require `throws` when the line has `try`, and `async` when it has `await`.
   Only templated steps change; setup, teardown and other steps stay as the provider writes them. Platforms
   other than `ios` and `android`, unknown steps and placeholders, and multi-line templates are refused when

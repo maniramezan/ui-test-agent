@@ -10,7 +10,7 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         case testRoutes = "test-routes"
     }
 
-    /// One backend route. `path` may hold `{email}` and `{session}`.
+    /// One backend route. `path` may hold `{session}` and its key's selector: `{email}`, `{uid}` or `{kind}`.
     public struct Route: Codable, Sendable, Equatable {
         public var method: String
         public var path: String
@@ -109,11 +109,13 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     /// Launch keys for the app. With `test-routes`, values may use `{{sessionId}}` and
     /// `{{baseURL}}`; with `firebase-emulator` and `tenantPerRun`, `{{sessionId}}`, the run's tenant.
     public var launchEnvironment: [String: String]?
-    /// `test-routes`: a route per step name (`disable_user`, …), plus `release`, called at flow
+    /// `test-routes`: a route per step name (`disable_user`, …) for a step by `email`, with `_by_uid`
+    /// or `_by_kind` after it for the other selectors, plus `release`, called at flow
     /// end to drop the run's data set.
     public var routes: [String: Route]?
-    /// Per platform (`ios`, `android`), a call template per step for tests amoo generates: the
-    /// app's own helper, with the step's arguments as `{{name}}` placeholders. A step with a
+    /// Per platform (`ios`, `android`), a call template per step for tests amoo generates, under the
+    /// same keys as `routes`: the app's own helper, with the step's argument as `{{email}}`,
+    /// `{{uid}}` or `{{kind}}`. A step with a
     /// template becomes that call; setup and teardown are unchanged.
     public var generatedTests: [String: [String: String]]?
     /// `firebase-emulator`: accounts flow_start creates when they are missing.
@@ -256,9 +258,6 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         return nil
     }
 
-    /// The arguments each step's template must use: all of them, so a template can't act on
-    /// another account than the step names.
-    static let templateArguments: Set<String> = ["email"]
     static let platforms: Set<String> = ["ios", "android"]
 
     private var generatedTestsProblem: String? {
@@ -268,19 +267,24 @@ public struct AuthConfig: Codable, Sendable, Equatable {
                 return "\(prefix) is not one of \(Self.platforms.sorted().joined(separator: ", "))"
             }
             for (step, template) in templates.sorted(by: { $0.key < $1.key }) {
-                guard AuthHandler.steps.contains(step) else {
-                    return "\(prefix).\(step) is not a step; use \(AuthHandler.steps.joined(separator: ", "))"
+                guard let selector = AccountSelector.Argument.configKeys[step] else {
+                    return "\(prefix).\(step) is not a step; use \(AuthHandler.steps.joined(separator: ", ")), or one of them with _by_uid or _by_kind"
+                }
+                if let problem = kindProblem(selector, key: "\(prefix).\(step)") {
+                    return problem
                 }
                 let trimmed = template.trimmingCharacters(in: .whitespaces)
                 guard !trimmed.isEmpty, !template.contains(where: \.isNewline) else {
                     return "\(prefix).\(step) must be one non-empty line"
                 }
                 let used = Set(Self.placeholders(in: template, open: "{{", close: "}}"))
-                if let unknown = used.subtracting(Self.templateArguments).sorted().first {
-                    return "\(prefix).\(step) uses unknown placeholder {{\(unknown)}}; use \(Self.templateArguments.sorted().map { "{{\($0)}}" }.joined(separator: ", "))"
+                // The step's one argument, always: without it the call could act on another account.
+                let argument = selector.rawValue
+                if let unknown = used.subtracting([argument]).sorted().first {
+                    return "\(prefix).\(step) uses unknown placeholder {{\(unknown)}}; use {{\(argument)}}"
                 }
-                if let missing = Self.templateArguments.subtracting(used).sorted().first {
-                    return "\(prefix).\(step) must use {{\(missing)}}, or the call could act on another account than the step names"
+                guard used.contains(argument) else {
+                    return "\(prefix).\(step) must use {{\(argument)}}, or the call could act on another account than the step names"
                 }
                 for name in used {
                     for quote in ["\"", "'"] where template.contains("\(quote){{\(name)}}") || template.contains("{{\(name)}}\(quote)") {
@@ -290,6 +294,14 @@ public struct AuthConfig: Codable, Sendable, Equatable {
             }
         }
         return nil
+    }
+
+    /// Why a key for a step by `kind` can't be used: only a run with a pool of its own may take one.
+    private func kindProblem(_ selector: AccountSelector.Argument, key: String) -> String? {
+        guard selector == .kind, !hasRunPool else {
+            return nil
+        }
+        return "\(key) needs \(provider == .firebaseEmulator ? "auth.tenantPerRun" : "auth.sessionHeader"): a kind selects every such account, other runs' too without a user pool per run"
     }
 
     private var accountsProblem: String? {
@@ -371,10 +383,10 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         guard !routes.isEmpty else {
             return "auth.routes is empty"
         }
-        let known = Set(AuthHandler.steps).union([Self.releaseRoute])
         for (name, route) in routes.sorted(by: { $0.key < $1.key }) {
-            guard known.contains(name) else {
-                return "auth.routes.\(name) is not a step; use \(known.sorted().joined(separator: ", "))"
+            let selector = AccountSelector.Argument.configKeys[name]
+            guard selector != nil || name == Self.releaseRoute else {
+                return "auth.routes.\(name) is not a step; use \((AuthHandler.steps + [Self.releaseRoute]).sorted().joined(separator: ", ")), or a step with _by_uid or _by_kind"
             }
             guard Self.methods.contains(route.method) else {
                 return "auth.routes.\(name).method must be one of \(Self.methods.sorted().joined(separator: ", "))"
@@ -382,9 +394,17 @@ public struct AuthConfig: Codable, Sendable, Equatable {
             guard route.path.hasPrefix("/") else {
                 return "auth.routes.\(name).path must start with /"
             }
-            let allowed: Set<String> = name == Self.releaseRoute ? ["session"] : ["email", "session"]
-            for placeholder in Self.placeholders(in: route.path, open: "{", close: "}") where !allowed.contains(placeholder) {
+            let used = Self.placeholders(in: route.path, open: "{", close: "}")
+            for placeholder in used where placeholder != "session" && placeholder != selector?.rawValue {
                 return "auth.routes.\(name).path uses unknown placeholder {\(placeholder)}"
+            }
+            if let selector {
+                guard selector == .email || used.contains(selector.rawValue) else {
+                    return "auth.routes.\(name).path must hold {\(selector.rawValue)}, or the call could act on another account than the step names"
+                }
+                if let problem = kindProblem(selector, key: "auth.routes.\(name)") {
+                    return problem
+                }
             }
         }
         if let problem = launchEnvironmentProblem(placeholders: ["sessionId", "baseURL"]) {

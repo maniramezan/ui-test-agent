@@ -7,6 +7,18 @@ public enum AccountSelector: Sendable, Equatable {
         case email
         case uid
         case kind
+
+        /// What `auth.routes` and `auth.generatedTests` call `step` with this selector:
+        /// `delete_user`, `delete_user_by_uid`, `delete_user_by_kind`.
+        func configKey(for step: String) -> String {
+            self == .email ? step : "\(step)_by_\(rawValue)"
+        }
+
+        /// Every key `configKey(for:)` makes from this build's steps, with its selector.
+        static let configKeys: [String: Argument] = Dictionary(
+            uniqueKeysWithValues: AuthHandler.steps.flatMap { step in
+                allCases.map { ($0.configKey(for: step), $0) }
+            })
     }
 
     /// A kind of account a provider can list.
@@ -29,13 +41,18 @@ public enum AccountSelector: Sendable, Equatable {
         }
     }
 
+    /// The argument's value, as a route's path or a template takes it.
+    var value: String {
+        switch self {
+        case .email(let email): email
+        case .uid(let uid): uid
+        case .kind(let kind): kind.rawValue
+        }
+    }
+
     /// The selector as a message names it.
     var description: String {
-        switch self {
-        case .email(let email): "email \(email)"
-        case .uid(let uid): "uid \(uid)"
-        case .kind(let kind): "kind \(kind.rawValue)"
-        }
+        "\(argument.rawValue) \(value)"
     }
 
     /// Reads the one selector among a step's arguments.

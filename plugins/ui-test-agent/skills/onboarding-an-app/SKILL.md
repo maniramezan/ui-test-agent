@@ -107,7 +107,8 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
 - Optional, when generated tests go into a test target with its own base class: `generatedTests`
   (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session;
   `timeouts`, a recorded `timeout_ms` to the harness's timeout constant, seconds in Swift and
-  milliseconds in Kotlin) and `auth.generatedTests` (a call to the app's own helper per `auth.*` step).
+  milliseconds in Kotlin) and `auth.generatedTests` (a call to the app's own helper per `auth.*` step:
+  `delete_user` takes `{{email}}`, `delete_user_by_uid` `{{uid}}`, `delete_user_by_kind` `{{kind}}`).
 - Optional, when the team wants no lint warning left standing: `"lint": {"warningsAsErrors": true}`.
   `uita lint` then reports every warning about the flows that use this file as an error.
 
@@ -137,8 +138,10 @@ Check it with `amoo config validate --path amoo.config.json`.
 
 Runs in parallel need separate data. Give the local backend a header that selects a data set seeded
 on first use, a route that drops one, and test routes for what a case must arrange (disable an
-account). Keep those routes out of the API spec so they never reach a mock bundle, and never expose
-them beyond this machine. The drop route (`release`) is optional: without it each run's data set stays
+account). In the config, `auth.routes` names one per step and selector: `disable_user` with `{email}` in its
+path, `disable_user_by_uid` with `{uid}`, `disable_user_by_kind` with `{kind}` (every such account of the
+data set, so it needs `sessionHeader`; answer 404 when there is none). Keep those routes out of the API
+spec so they never reach a mock bundle, and never expose them beyond this machine. The drop route (`release`) is optional: without it each run's data set stays
 on the backend until the backend drops it.
 
 ## The UI test target

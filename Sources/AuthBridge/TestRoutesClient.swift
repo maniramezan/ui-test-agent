@@ -10,15 +10,36 @@ public struct BackendState: Codable, Sendable, Equatable {
     /// The run's own data set on the backend; nil when the config names no session header.
     public var session: String?
     public var routes: [String: AuthConfig.Route]
-    /// Without a session: the first step applied to each account, by email, for flow_end to undo.
-    public var changed: [String: String]?
+    /// Without a session: the first step applied to each account, in order, for flow_end to undo.
+    public var changed: [Change]?
+
+    /// A step applied to one account of the data every run shares, by `email` or by `uid`.
+    public struct Change: Codable, Sendable, Equatable {
+        public var tool: String
+        public var email: String?
+        public var uid: String?
+
+        /// Nil for a kind, which only a session of the run's own allows.
+        init?(tool: String, selector: AccountSelector) {
+            self.tool = tool
+            switch selector {
+            case .email(let email): self.email = email
+            case .uid(let uid): self.uid = uid
+            case .kind: return nil
+            }
+        }
+
+        var selector: AccountSelector? {
+            email.map(AccountSelector.email) ?? uid.map(AccountSelector.uid)
+        }
+    }
 
     public init(
         baseURL: String,
         sessionHeader: String? = nil,
         session: String? = nil,
         routes: [String: AuthConfig.Route],
-        changed: [String: String]? = nil
+        changed: [Change]? = nil
     ) {
         self.baseURL = baseURL
         self.sessionHeader = sessionHeader
@@ -38,10 +59,11 @@ struct TestRoutesClient {
     /// A path segment may hold anything but `/`.
     private static let segmentAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
 
-    /// `route`'s path with `{email}` and `{session}` filled in, percent-encoded.
-    static func path(of route: AuthConfig.Route, email: String?, session: String?) -> String {
+    /// `route`'s path with the selector's placeholder (`{email}`, `{uid}` or `{kind}`) and
+    /// `{session}` filled in, percent-encoded.
+    static func path(of route: AuthConfig.Route, selector: AccountSelector?, session: String?) -> String {
         var values: [String: String] = [:]
-        for (name, value) in [("email", email), ("session", session)] {
+        for (name, value) in [(selector?.argument.rawValue ?? "", selector?.value), ("session", session)] {
             if let value {
                 values[name] = value.addingPercentEncoding(withAllowedCharacters: segmentAllowed) ?? value
             }
@@ -74,12 +96,23 @@ struct TestRoutesClient {
         }
     }
 
-    /// Calls the route configured as `name` and returns its status.
-    func call(_ name: String, email: String? = nil) async throws -> Int {
+    /// Calls the route configured for `step` on the accounts `selector` names; throws unless it answers 2xx.
+    @discardableResult
+    func perform(_ step: String, on selector: AccountSelector) async throws -> Int {
+        let name = selector.argument.configKey(for: step)
         guard let route = state.routes[name] else {
-            throw AuthError.noRoute(step: name)
+            throw AuthError.noRoute(step: step, by: selector.argument)
         }
-        let path = Self.path(of: route, email: email, session: state.session)
+        let status = try await call(route, name: name, selector: selector)
+        guard (200..<300).contains(status) else {
+            throw AuthError.backendRefused(step: name, status: status)
+        }
+        return status
+    }
+
+    /// Calls `route`, configured as `name`, and returns its status.
+    func call(_ route: AuthConfig.Route, name: String, selector: AccountSelector? = nil) async throws -> Int {
+        let path = Self.path(of: route, selector: selector, session: state.session)
         Self.logger.debugPublic("Calling test route \(name) method=\(route.method)")
         let response: HTTPURLResponse
         do {

@@ -169,7 +169,7 @@ struct TestRoutesTests {
     func emailEncoding() {
         let route = AuthConfig.Route(method: "PUT", path: "/_test/accounts/{email}/disabled")
         #expect(
-            TestRoutesClient.path(of: route, email: "a/b c@example.com", session: nil)
+            TestRoutesClient.path(of: route, selector: .email("a/b c@example.com"), session: nil)
                 == "/_test/accounts/a%2Fb%20c@example.com/disabled")
     }
 
@@ -206,11 +206,11 @@ struct TestRoutesTests {
         let transport = StubTransport([Self.disable: [(204, "")], Self.enable: [(204, "")]])
         let disabled = try await handler(transport).handle(step("disable_user", state: Self.shared))
         let afterFirst = try #require(disabled.state)
-        #expect(afterFirst.backend?.changed == ["user@example.com": "disable_user"])
+        #expect(afterFirst.backend?.changed?.map { [$0.tool, $0.email] } == [["disable_user", "user@example.com"]])
         #expect(await transport.sentHeaders.first?["X-Test-Session"] == nil)
         let enabled = try await handler(transport).handle(step("enable_user", state: afterFirst))
         let afterSecond = try #require(enabled.state)
-        #expect(afterSecond.backend?.changed == ["user@example.com": "disable_user"])
+        #expect(afterSecond.backend?.changed?.map { [$0.tool, $0.email] } == [["disable_user", "user@example.com"]])
 
         let end = try await handler(transport).handle(flowEnd(afterSecond))
         #expect(end.ok == true)
