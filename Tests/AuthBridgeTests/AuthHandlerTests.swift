@@ -212,7 +212,7 @@ struct AuthHandlerTests {
     @Test("A step fails on an unknown email or an unknown argument")
     func stepFailures() async throws {
         let missing = try await handler(StubTransport([Self.lookup: [(200, Self.none)]])).handle(stepRequest("disable_user"))
-        #expect(missing.message == AuthError.noAccount(.email("user@example.com")).errorDescription)
+        #expect(missing.message == AuthError.noAccount(.email("user@example.com"), inTenant: false).errorDescription)
         #expect(missing.result == ExtensionFailureKind.usageError.result)
         let extra = try await handler(StubTransport([:])).handle(
             stepRequest("disable_user", arguments: #"{"email":"user@example.com","id":"u-1"}"#))

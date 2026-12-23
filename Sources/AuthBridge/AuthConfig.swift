@@ -116,7 +116,8 @@ public struct AuthConfig: Codable, Sendable, Equatable {
     /// Per platform (`ios`, `android`), a call template per step for tests amoo generates, under the
     /// same keys as `routes`: the app's own helper, with the step's argument as `{{email}}`,
     /// `{{uid}}` or `{{kind}}`. A step with a
-    /// template becomes that call; setup and teardown are unchanged.
+    /// template becomes that call; setup and teardown are unchanged. A `_by_kind` template must also
+    /// use `authSession`, the test's own tenant or session id.
     public var generatedTests: [String: [String: String]]?
     /// `firebase-emulator`: accounts flow_start creates when they are missing.
     public var accounts: [DeclaredAccount]?
@@ -286,6 +287,10 @@ public struct AuthConfig: Codable, Sendable, Equatable {
                 guard used.contains(argument) else {
                     return "\(prefix).\(step) must use {{\(argument)}}, or the call could act on another account than the step names"
                 }
+                // Without it the helper can't know which tenant or data set is this test's.
+                guard selector != .kind || Self.usesSession(template) else {
+                    return "\(prefix).\(step) must pass authSession, the test's own \(provider == .firebaseEmulator ? "tenant" : "session") id, to the helper: a kind selects every such account, so the helper may act only there"
+                }
                 for name in used {
                     for quote in ["\"", "'"] where template.contains("\(quote){{\(name)}}") || template.contains("{{\(name)}}\(quote)") {
                         return "\(prefix).\(step) quotes {{\(name)}}; leave the quotes out, the value is written as a string literal"
@@ -294,6 +299,12 @@ public struct AuthConfig: Codable, Sendable, Equatable {
             }
         }
         return nil
+    }
+
+    /// Whether a template reads the test's `authSession`; an argument label or a quoted word of that
+    /// name doesn't.
+    private static func usesSession(_ template: String) -> Bool {
+        template.contains(/(?:^|[^\w"'])authSession(?!\w|:|\s*=(?!=))/)
     }
 
     /// Why a key for a step by `kind` can't be used: only a run with a pool of its own may take one.

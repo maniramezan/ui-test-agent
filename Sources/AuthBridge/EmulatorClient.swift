@@ -106,7 +106,8 @@ struct EmulatorClient {
         return tenant
     }
 
-    /// The account an email or a uid names, or nil when there is none.
+    /// The account an email or a uid names, or nil when there is none. With a tenant, an answer that
+    /// holds an account of the project or another tenant throws, so no step changes it.
     func lookup(_ selector: AccountSelector) async throws -> AccountSnapshot? {
         let fields: [String: JSONValue]
         switch selector {
@@ -117,6 +118,9 @@ struct EmulatorClient {
         let body = try await post("lookup", fields)
         guard case .array(let users) = body["users"], case .object(let user) = users.first else {
             return nil
+        }
+        if let tenant, user["tenantId"] != .string(tenant) {
+            throw AuthError.malformedResponse(action: "accounts:lookup")
         }
         return try AccountSnapshot(lookup: user)
     }

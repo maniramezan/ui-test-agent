@@ -51,6 +51,11 @@ public struct AuthEmitter: Sendable {
         var expressions = EmitExpressions.none
         do {
             let config = try config(vars: request.vars ?? [:])
+            // Checked in every phase: amoo's `--allow-incomplete` drops a refused setup without a trace.
+            if !kotlin, request.harnessLaunchesApp, config.launchEnvironment?.isEmpty == false {
+                Self.logger.infoPublic("Refused \(context): the harness launches the app")
+                return .unsupported(Self.harnessLaunchMessage)
+            }
             let platform = kotlin ? "android" : "ios"
             var request = request
             if let sent = request.step {
@@ -111,6 +116,9 @@ public struct AuthEmitter: Sendable {
             return .unsupported(expressions.describing(error.localizedDescription))
         }
     }
+
+    static let harnessLaunchMessage =
+        "the test context has harnessLaunchesApp: true, so the harness launches the app before this setup can set the auth.launchEnvironment keys, and the app would never get them. Generate this test with a context without harnessLaunchesApp, so the generated test launches the app itself"
 
     /// The per-app config, found as `flow_start` finds it: the flow variables, then the environment.
     private func config(vars: [String: String]) throws -> AuthConfig {
@@ -213,7 +221,8 @@ public struct AuthEmitter: Sendable {
     private func kotlinSetup(_ config: AuthConfig, callback: Bool) -> EmitReply {
         var values = ["baseURL": Self.kotlinEscaped(config.launchBaseURL(platform: "android"))]
         if config.hasRunPool {
-            values["sessionId"] = "$authSession"
+            // In braces, since the text after it can continue a Kotlin name.
+            values["sessionId"] = "${authSession}"
         }
         let extras = (config.launchEnvironment ?? [:]).sorted(by: { $0.key < $1.key }).map { key, template in
             let value = AuthConfig.render(Self.kotlinEscaped(template), open: "{{", close: "}}", values: values)
@@ -259,7 +268,7 @@ public struct AuthEmitter: Sendable {
 
     /// `route`'s path as a Kotlin string literal, with `{session}` read from the test's member.
     static func kotlinPath(of route: AuthConfig.Route, selector: AccountSelector?) -> String {
-        "\"\(pathParts(of: route, selector: selector).map(kotlinEscaped).joined(separator: "$authSession"))\""
+        "\"\(pathParts(of: route, selector: selector).map(kotlinEscaped).joined(separator: "${authSession}"))\""
     }
 
     private func kotlinMembers(_ config: AuthConfig, launchKeys: Bool, callback: Bool) -> [String] {

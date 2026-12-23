@@ -62,12 +62,12 @@ class FilterTest {
 
     @Before
     fun setUpFlowExtensions() {
-        authLaunchExtras["APP_TEST_SESSION"] = "$authSession"
+        authLaunchExtras["APP_TEST_SESSION"] = "${authSession}"
     }
 
     @After
     fun tearDownFlowExtensions() {
-        runCatching { authCall("DELETE", "/_test/sessions/$authSession") }
+        runCatching { authCall("DELETE", "/_test/sessions/${authSession}") }
     }
 
     @get:Rule

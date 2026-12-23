@@ -86,7 +86,8 @@ not for") and README.md ("What you need"). Change them in the same commit.
   (`accounts:batchGet`, in pages of 1000) has no anonymous flag. The step takes an account that has signed in
   (`lastRefreshAt`) and has no email, phone, password, linked provider or `customAuth`; an account the admin
   route made without a credential never signed in. One an anonymous user linked to a credential no longer
-  counts. Any listed account of another tenant fails the step before it changes one.
+  counts. Any account of another tenant, listed or looked up by `email` or `uid`, fails the step before it
+  changes one.
 - Declared `accounts` are for signing in. A flow that changes one (and so could undo a parallel run's) is
   refused by `uita lint`. An app that still changes a declared account in parallel runs gets whatever the
   runs leave, until the next start recreates a deleted one or fails on a changed one.
@@ -145,6 +146,10 @@ shows the section):
 - With `tenantPerRun`, setup writes a per-test `authSession` tenant id and the launch keys that carry it. The
   emulator makes the tenant at the app's first sign-in, so `accounts` don't exist in it: harness code that
   creates an account, and a step template's helper, act in the tenant `authSession` names.
+- An XCUITest whose test context has `harnessLaunchesApp: true` is refused, in every phase, when the config
+  has a `launchEnvironment`: the harness launches the app before setup can set the keys, so the app would
+  never join the test's tenant or session. Unlike the moq extension's `"session": "test"`, no config key keeps
+  the setup anyway. A config without launch keys isn't affected.
 - A step by `uid` or `kind` is written like one by `email`, from the template or route under its own key. With
   neither, `emit` answers `ok: false` naming the missing key; no generated test calls the emulator's admin
   routes itself. A `kind` without a pool of the run's own is refused here too, before any template is read.
@@ -153,7 +158,10 @@ shows the section):
   "deleteTestAccount(email = {{email}})"}}` in the auth section. The keys are those of `routes`: a step by
   `uid` or `kind` uses `<step>_by_uid` with `{{uid}}` or `<step>_by_kind` with `{{kind}}`, such as `"delete_user_by_kind": "try
   deleteTestAccounts(kind: {{kind}}, tenant: authSession)"` (`authSession` is the test's own tenant or session
-  id, above). A `_by_kind` key needs `tenantPerRun`, or `sessionHeader` with `test-routes`. The template must
+  id, above). A `_by_kind` key needs `tenantPerRun`, or `sessionHeader` with `test-routes`, and its template must
+  use `authSession`, or the config is refused: without it the helper can't know which accounts are the test's.
+  The rest is the helper's to keep, since no check here sees it: it changes accounts only in the tenant or
+  session `authSession` names, and it fails the test when it changes none, as the step fails a run. The template must
   use its key's placeholder, unquoted: it is written as a string literal of the language (Kotlin
   escapes `$`). Swift steps require `throws` when the line has `try`, and `async` when it has `await`.
   Only templated steps change; setup, teardown and other steps stay as the provider writes them. Platforms

@@ -11,7 +11,8 @@ public enum AuthError: Error, Equatable, LocalizedError {
     case emulatorNotReachable(url: String, projectId: String)
     case emulatorRefused(action: String, status: Int, reason: String?)
     case malformedResponse(action: String)
-    case noAccount(AccountSelector)
+    /// `inTenant`: the run has a tenant of its own, and only that was searched.
+    case noAccount(AccountSelector, inTenant: Bool)
     /// A step names a kind of account, and the run has no user pool of its own.
     case noRunPool(AuthConfig.Provider)
     case unsupportedSelector(AccountSelector.Argument, provider: AuthConfig.Provider)
@@ -44,10 +45,10 @@ public enum AuthError: Error, Equatable, LocalizedError {
             "The auth emulator refused \(action) (\(status))" + (reason.map { ": \($0)" } ?? "")
         case .malformedResponse(let action):
             "Unexpected response from the auth emulator to \(action)"
-        case .noAccount(.kind(let kind)):
+        case .noAccount(.kind(let kind), _):
             "0 \(kind.rawValue) accounts in this run's tenant: the app hasn't signed in yet, an earlier step deleted them, or the app didn't join the tenant that auth.launchEnvironment gives it"
-        case .noAccount(let selector):
-            "The auth emulator has no account with \(selector.description)"
+        case .noAccount(let selector, let inTenant):
+            "The auth emulator has no account with \(selector.description)" + (inTenant ? " in this run's tenant" : "")
         case .noRunPool(let provider):
             "kind selects every account of that kind, and without a user pool of its own this run would change other runs' accounts too. "
                 + (provider == .firebaseEmulator ? "Set auth.tenantPerRun to true" : "Set auth.sessionHeader")

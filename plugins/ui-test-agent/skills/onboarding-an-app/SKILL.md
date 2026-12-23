@@ -109,6 +109,12 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
   `timeouts`, a recorded `timeout_ms` to the harness's timeout constant, seconds in Swift and
   milliseconds in Kotlin) and `auth.generatedTests` (a call to the app's own helper per `auth.*` step:
   `delete_user` takes `{{email}}`, `delete_user_by_uid` `{{uid}}`, `delete_user_by_kind` `{{kind}}`).
+  A `_by_kind` template must also pass `authSession`, the generated test's own tenant or session id
+  (`"try deleteTestAccounts(kind: {{kind}}, tenant: authSession)"`). Write that helper to act only in
+  `authSession` and to fail the test when it changes no account. With `tenantPerRun`, the declared
+  `accounts` don't exist in a generated test's tenant: harness code creates what the test signs in with, there.
+  With a `launchEnvironment` in `auth`, an iOS test context can't have `harnessLaunchesApp: true`: generation
+  is refused, since the harness would launch the app without those keys.
 - Optional, when the team wants no lint warning left standing: `"lint": {"warningsAsErrors": true}`.
   `uita lint` then reports every warning about the flows that use this file as an error.
 

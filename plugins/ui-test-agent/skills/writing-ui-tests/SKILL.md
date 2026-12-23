@@ -113,6 +113,11 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   without both, `amoo generate` refuses the flow. Never put a fixture value there instead. A step by `uid`
   or `kind` on the emulator needs its own template, `<step>_by_uid` with `{{uid}}` or `<step>_by_kind` with
   `{{kind}}`; on a backend its route is enough. Without one, `amoo generate` refuses the flow, naming the key.
+  A `_by_kind` template must pass `authSession`, the generated test's own tenant or session id; its helper acts
+  only there and fails the test when it changes no account. With `tenantPerRun`, the config's `accounts` don't
+  exist in a generated test's tenant, so a test that signs in with one needs harness code that creates it in
+  `authSession`. An iOS test context with `harnessLaunchesApp: true` is refused when the auth config has a
+  `launchEnvironment`, since the app would start without its keys.
 - Sign-in: a test account that exists only in a backend on this machine or in the mock bundle (seed
   data, fixtures) goes in `vars` (`email`, `password`) and is typed with `fill_field`, so the flow and
   its generated test run unattended. An account on any shared or real system never goes in a flow:

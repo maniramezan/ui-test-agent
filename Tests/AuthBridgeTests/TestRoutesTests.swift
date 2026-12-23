@@ -271,7 +271,7 @@ struct AuthEmitterTests {
         let section = TestRoutesTests.section.replacingOccurrences(
             of: #""PUT", "path": "/_test/accounts/{email}/disabled""#,
             with: #""PUT", "path": "/_test/sessions/{session}/accounts/{email}/disabled""#)
-        let session = framework == "xcuitest" ? #"\(authSession)"# : "$authSession"
+        let session = framework == "xcuitest" ? #"\(authSession)"# : "${authSession}"
         let call = framework == "xcuitest" ? "try authExpect" : "authExpect"
         for email in ["auth-session-placeholder@example.com", "user@example.com"] {
             for (section, prefix) in [(TestRoutesTests.section, ""), (section, "/sessions/\(session)")] {
@@ -296,7 +296,7 @@ struct AuthEmitterTests {
         #expect(reply.protocol == 2)
         #expect(reply.lines == [
             #"authLaunchExtras["APP_BASE_URL"] = "http://10.0.2.2:8081""#,
-            #"authLaunchExtras["APP_TEST_SESSION"] = "$authSession""#,
+            #"authLaunchExtras["APP_TEST_SESSION"] = "${authSession}""#,
         ])
         #expect(reply.launchEnvironment == [
             "APP_BASE_URL": #"authLaunchExtras.getValue("APP_BASE_URL")"#,
@@ -320,6 +320,61 @@ struct AuthEmitterTests {
         }
     }
 
+    @Test("An XCUITest whose harness launches the app is refused in every phase, naming the context key", arguments: [
+        TestRoutesTests.section,
+        #""auth":{"provider":"firebase-emulator","projectId":"p","tenantPerRun":true,"launchEnvironment":{"A":"{{sessionId}}"},"generatedTests":{"ios":{"disable_user":"f({{email}})"}}}"#,
+    ])
+    func harnessLaunch(section: String) throws {
+        let emitter = try emitter(section)
+        let step = EmitRequest.Step(tool: "disable_user", arguments: ["email": .string("user@example.com")])
+        for phase in ["setup", "teardown", "step"] {
+            for (launches, refused) in [(true, true), (false, false)] {
+                let reply = emitter.handle(
+                    EmitRequest(
+                        framework: "xcuitest", phase: phase, testContext: .object(["harnessLaunchesApp": .bool(launches)]),
+                        step: phase == "step" ? step : nil))
+                #expect((reply.ok == false) == refused, "\(phase): \(reply.message ?? "")")
+                if refused {
+                    #expect(reply.lines == nil && reply.members == nil)
+                    #expect(reply.message?.contains("harnessLaunchesApp: true") == true)
+                }
+            }
+        }
+        // Compose and Espresso don't read this key; amoo passes a wrapper its launch keys.
+        #expect(emitter.handle(EmitRequest(
+            framework: "compose", phase: "setup", testContext: .object(["harnessLaunchesApp": .bool(true)]))).ok != false)
+    }
+
+    @Test("A harness that launches the app is fine when there is no launch key to give it")
+    func harnessLaunchWithoutKeys() throws {
+        let emitter = try emitter(
+            #""auth":{"provider":"firebase-emulator","projectId":"p","generatedTests":{"ios":{"disable_user":"f({{email}})"}}}"#)
+        let context = JSONValue.object(["harnessLaunchesApp": .bool(true)])
+        #expect(emitter.handle(EmitRequest(framework: "xcuitest", phase: "setup", testContext: context)) == EmitReply())
+        #expect(emitter.handle(EmitRequest(
+            framework: "xcuitest", phase: "step", testContext: context,
+            step: .init(tool: "disable_user", arguments: ["email": .string("user@example.com")]))).lines
+            == [#"f("user@example.com")"#])
+    }
+
+    @Test("Text after the session id never joins the Kotlin name", arguments: [[1], [1, 2]])
+    func kotlinSessionInBraces(protocols: [Int]) throws {
+        let section = #"""
+            "auth":{"provider":"test-routes","baseURL":"http://127.0.0.1:8081","sessionHeader":"X-S",
+             "launchEnvironment":{"A":"{{sessionId}}_x"},
+             "routes":{"disable_user":{"method":"PUT","path":"/s/{session}_x/{email}"},"release":{"method":"DELETE","path":"/s/{session}_x"}}}
+            """#
+        let emitter = try emitter(section)
+        let setup = emitter.handle(EmitRequest(framework: "compose", phase: "setup", protocols: protocols))
+        #expect(setup.lines?.first == #"authLaunchExtras["A"] = "${authSession}_x""#)
+        let step = emitter.handle(EmitRequest(
+            framework: "compose", phase: "step", step: .init(tool: "disable_user", arguments: ["email": .string("a@example.com")]),
+            protocols: protocols))
+        #expect(step.lines == [#"authExpect("PUT", "/s/${authSession}_x/a@example.com")"#])
+        let teardown = emitter.handle(EmitRequest(framework: "espresso", phase: "teardown", protocols: protocols))
+        #expect(teardown.lines?.last == #"runCatching { authCall("DELETE", "/s/${authSession}_x") }"#)
+    }
+
     @Test("Kotlin setup gives the test a session, launch keys on the activity's intent and blocking helpers")
     func kotlinSetup() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "auth-\(UUID().uuidString).json")
@@ -332,7 +387,7 @@ struct AuthEmitterTests {
         #expect(
             reply.lines == [
                 #"authLaunchExtras["APP_BASE_URL"] = "http://10.0.2.2:8081""#,
-                #"authLaunchExtras["APP_TEST_SESSION"] = "$authSession""#,
+                #"authLaunchExtras["APP_TEST_SESSION"] = "${authSession}""#,
                 "ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(authLaunchCallback)",
             ])
         let members = try #require(reply.members)
@@ -349,7 +404,7 @@ struct AuthEmitterTests {
         #expect(
             teardown.lines == [
                 "ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(authLaunchCallback)",
-                #"runCatching { authCall("DELETE", "/_test/sessions/$authSession") }"#,
+                #"runCatching { authCall("DELETE", "/_test/sessions/${authSession}") }"#,
             ])
         let step = emitter.handle(
             EmitRequest(

@@ -96,12 +96,12 @@ struct EmulatorProvider: AccountProvider {
         if case .kind(let kind) = selector {
             accounts = try await client.accounts(of: kind)
             guard !accounts.isEmpty else {
-                throw AuthError.noAccount(selector)
+                throw AuthError.noAccount(selector, inTenant: hasRunPool(state))
             }
             selected = "\(accounts.count) \(kind.rawValue) account(s) in this run's tenant"
         } else {
             guard let account = try await client.lookup(selector) else {
-                throw AuthError.noAccount(selector)
+                throw AuthError.noAccount(selector, inTenant: hasRunPool(state))
             }
             accounts = [account]
             if case .email(let email) = selector {

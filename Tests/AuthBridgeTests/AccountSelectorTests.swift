@@ -173,6 +173,11 @@ struct AccountSelectorTests {
 
     // MARK: uid
 
+    /// The account below, as the emulator returns it from a tenant.
+    static func account(tenant: String) -> String {
+        account.replacingOccurrences(of: #""localId":"u-1""#, with: #""localId":"u-1","tenantId":"\#(tenant)""#)
+    }
+
     static let account =
         #"{"users":[{"localId":"u-1","email":"user@example.com","passwordHash":"fakeHash:salt=s1:password=secret123"}]}"#
 
@@ -225,13 +230,43 @@ struct AccountSelectorTests {
     func uidOfOwnAccount() async throws {
         var listed = Self.shared
         listed.runAccounts = ["USER@example.com"]
-        for (state, base) in [(listed, Self.project), (Self.own, Self.tenant)] {
+        for (state, base, account) in [
+            (listed, Self.project, Self.account), (Self.own, Self.tenant, Self.account(tenant: "run-tenant")),
+        ] {
             let transport = StubTransport([
-                "POST \(base)/accounts:lookup": [(200, Self.account)], "POST \(base)/accounts:delete": [(200, Self.ok)],
+                "POST \(base)/accounts:lookup": [(200, account)], "POST \(base)/accounts:delete": [(200, Self.ok)],
             ])
             let reply = try await handler(transport).handle(step("delete_user", #"{"uid":"u-1"}"#, state: state))
             #expect(reply.message == "Deleted account u-1")
             #expect(reply.state?.originals == nil)
+        }
+    }
+
+    @Test("With a tenant, a lookup that answers with an account of the project or another tenant changes nothing")
+    func foreignLookup() async throws {
+        for account in [Self.account, Self.account(tenant: "other-tenant")] {
+            for arguments in [#"{"uid":"u-1"}"#, #"{"email":"user@example.com"}"#] {
+                let transport = StubTransport([
+                    "POST \(Self.tenant)/accounts:lookup": [(200, account)],
+                    "POST \(Self.tenant)/accounts:delete": [(200, Self.ok)],
+                ])
+                let reply = try await handler(transport).handle(step("delete_user", arguments, state: Self.own))
+                #expect(reply.ok == false)
+                #expect(reply.result == ExtensionFailureKind.toolError.result)
+                #expect(await transport.sent.count == 1)
+            }
+        }
+    }
+
+    @Test("The message for a missing account names the run's tenant only when the run has one")
+    func missingAccountMessage() async throws {
+        for (state, base, message) in [
+            (Self.shared, Self.project, "The auth emulator has no account with uid u-1"),
+            (Self.own, Self.tenant, "The auth emulator has no account with uid u-1 in this run's tenant"),
+        ] {
+            let transport = StubTransport(["POST \(base)/accounts:lookup": [(200, Self.none)]])
+            let reply = try await handler(transport).handle(step("delete_user", #"{"uid":"u-1"}"#, state: state))
+            #expect(reply.message == message)
         }
     }
 
@@ -356,6 +391,31 @@ struct AccountSelectorTests {
             ? #""provider":"test-routes","baseURL":"http://127.0.0.1:8081""# : #""provider":"firebase-emulator","projectId":"p""#
         let config = try JSONDecoder().decode(AuthConfig.self, from: Data("{\(provider),\(keys)}".utf8))
         #expect(config.problem?.contains(problem) == true, "\(config.problem ?? "nil")")
+    }
+
+    @Test("A _by_kind template must read authSession, with either provider", arguments: [
+        ("f({{kind}})", false), ("f({{kind}}, authSession: tenant)", false), ("f({{kind}}, authSession = tenant)", false),
+        ("f({{kind}}, \"authSession\")", false), ("f({{kind}}, authSessions)", false), ("f({{kind}}, myauthSession)", false),
+        ("f({{kind}}, authSession)", true), ("f({{kind}}, authSession: authSession)", true),
+        ("f({{kind}}, authSession = authSession)", true), ("f({{kind}}, self.authSession)", true),
+        (#"f({{kind}}, "\(authSession)")"#, true), (#"f({{kind}}, "$authSession")"#, true),
+    ])
+    func kindTemplateSession(template: String, accepted: Bool) throws {
+        for (config, pool) in [
+            (AuthConfig(
+                provider: .firebaseEmulator, projectId: "p", launchEnvironment: ["A": "{{sessionId}}"],
+                generatedTests: ["android": ["delete_user_by_kind": template]], tenantPerRun: true), "tenant id"),
+            (AuthConfig(
+                provider: .testRoutes, baseURL: "http://127.0.0.1:8081", sessionHeader: "X-S",
+                launchEnvironment: ["A": "{{sessionId}}"], routes: ["release": .init(method: "DELETE", path: "/s/{session}")],
+                generatedTests: ["android": ["delete_user_by_kind": template]]), "session id"),
+        ] {
+            if accepted {
+                #expect(config.problem == nil)
+            } else {
+                #expect(config.problem?.contains("delete_user_by_kind must pass authSession, the test's own \(pool)") == true)
+            }
+        }
     }
 
     // MARK: tenantPerRun
@@ -483,7 +543,7 @@ struct AccountSelectorTests {
             """#
         #expect(try emit(auth, framework: "xcuitest", ["uid": "a/1"]).lines == [#"try authExpect("DELETE", "/a/a%2F1")"#])
         #expect(try emit(auth, framework: "compose", ["kind": "anonymous"]).lines
-            == [#"authExpect("DELETE", "/s/$authSession/anonymous")"#])
+            == [#"authExpect("DELETE", "/s/${authSession}/anonymous")"#])
         let code = try emit(auth, framework: "xcuitest", ["uid": "${id}"], code: ["/uid": "account.uid"])
         #expect(code.ok == false)
         #expect(code.message?.contains("/uid") == true)
@@ -524,7 +584,7 @@ struct AccountSelectorTests {
         #expect(emitter.handle(EmitRequest(framework: "xcuitest", phase: "teardown")) == EmitReply())
 
         let kotlin = emitter.handle(EmitRequest(framework: "compose", platform: "android", phase: "setup"))
-        #expect(kotlin.lines?.first == #"authLaunchExtras["APP_AUTH_TENANT"] = "$authSession""#)
+        #expect(kotlin.lines?.first == #"authLaunchExtras["APP_AUTH_TENANT"] = "${authSession}""#)
         #expect(kotlin.members?.count == 3)
         #expect(kotlin.members?.contains { $0.contains("authCall") } == false)
         #expect(kotlin.imports?.contains("java.util.UUID") == true)

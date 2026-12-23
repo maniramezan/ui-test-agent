@@ -37,7 +37,7 @@ extension AuthConfig: ConfigSchemaDescribed {
                     ConfigSchema.Property(
                         key.rawValue,
                         .map(
-                            .map(.string("A one-line call to the app's helper; uses the step's argument: {{email}}, {{uid}} or {{kind}}."), "A template per step name; <step>_by_uid and <step>_by_kind for a step by uid or kind."),
+                            .map(.string("A one-line call to the app's helper; uses the step's argument: {{email}}, {{uid}} or {{kind}}. A _by_kind one also uses authSession, the test's own tenant or session id."), "A template per step name; <step>_by_uid and <step>_by_kind for a step by uid or kind."),
                             "Per platform (ios, android): the app's own helper per auth step in tests amoo generates."))
                 case .accounts:
                     ConfigSchema.Property(
