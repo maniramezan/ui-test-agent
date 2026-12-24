@@ -130,7 +130,7 @@ struct FailureReasonTests {
         let expected = RunOutcome.Failure(kind: "environment_error", reason: .cleanup)
         #expect(expected.text == "cleanup after the last step (environment_error) [cleanup]")
         #expect(try await failure(report(passed, teardown: "\(released), \(warned), \(failed)"), status: 143) == expected)
-        #expect(try await failure(report(passed, teardown: "\(released), \(warned)"), status: 143) == nil)
+        #expect(try await failure(report(passed, teardown: failed), status: 130) == expected)
 
         let undecided = report(passed, teardown: failed, verdict: "unknown")
         #expect(try await failure(undecided, status: 4) == .init(reason: .missingEvidence))
@@ -142,6 +142,23 @@ struct FailureReasonTests {
         }
         let notStarted = #"{"verdict": "fail", "verdict_reason": "extension_not_started", "steps": [], "teardown": [\#(failed)]}"#
         #expect(try await failure(notStarted) == .init(kind: "extension_not_started", reason: .setup))
+    }
+
+    @Test("A signal after the last step is an interruption when no cleanup failed", arguments: [130, 143] as [Int32])
+    func interruptedAfterLastStep(status: Int32) async throws {
+        let ended = RunOutcome.Failure(kind: "interrupted", reason: .missingEvidence)
+        let steps = #"[{"number": 1, "tool": "tap_element", "status": "passed"}]"#
+        #expect(try await failure(#"{"verdict": "pass", "steps": \#(steps)}"#, status: status) == ended)
+        let warned = #"[{"extension": "moq", "ok": false, "message": "No request reached it"}]"#
+        #expect(
+            try await failure(#"{"verdict": "pass", "steps": \#(steps), "teardown": \#(warned)}"#, status: status) == ended)
+    }
+
+    @Test("A run that failed for something else after its steps isn't blamed on a failed cleanup")
+    func failedRecording() async throws {
+        let report = #"{"verdict": "fail", "steps": [{"number": 1, "tool": "tap_element", "status": "passed"}], "teardown": [{"extension": "auth", "ok": false, "message": "Not restored", "failure_kind": "environment_error"}]}"#
+        #expect(try await failure(report, status: 1) == nil)
+        #expect(try await failure(report, status: 143) == .init(kind: "interrupted", reason: .missingEvidence))
     }
 
     @Test("A failed cleanup doesn't fail a run that passed")

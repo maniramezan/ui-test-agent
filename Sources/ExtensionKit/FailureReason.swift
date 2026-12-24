@@ -11,7 +11,8 @@ public enum FailureReason: String, Codable, Sendable, Equatable, Hashable, CaseI
     case assertion
     /// The run was stopped at its deadline.
     case timeout
-    /// Every step passed, the run still didn't, and an extension says it couldn't put back what it set up.
+    /// Every step passed, a signal then ended the run, and an extension says it couldn't put back what it
+    /// set up.
     case cleanup
 }
 

@@ -160,10 +160,15 @@ on the backend until the backend drops it.
 
 - iOS: add moqserver's `MoqTestSupport` product by repository URL, pinned to a commit until it tags
   releases. A test that checks request bodies or compares requests needs moqserver `3001d07` or
-  later on both platforms.
+  later on both platforms. From moqserver `d15eb52` on, the package needs Swift 6.4.4 (Xcode 27.3)
+  and iOS 15 or macOS 12. If only the app's minimum iOS is lower, raise the UI test target's
+  deployment target alone. With an older Xcode, pin moqserver `5db59dd` (Swift tools 5.9, iOS 13),
+  which has every call generated tests use. The pin is the client's only: the server can be newer.
 - Android: add `com.github.ArjangConsulting:moqserver:<10-character sha>` from JitPack as
   `androidTestImplementation`, with `androidx.test:runner`, `androidx.test.ext:junit` and, for
-  Compose, `ui-test-junit4`.
+  Compose, `ui-test-junit4`. From moqserver `4d1fe14` on, the client is compiled with Kotlin 2.5.0,
+  which an app's Kotlin compiler reads from 2.4 on. With an older Kotlin, pin `5db59dd37f`
+  (compiled with 2.4.21, so Kotlin 2.3 or later).
 - Keep generated tests unedited in a folder of their own. A caller run never commits or pushes.
 
 ## Devices

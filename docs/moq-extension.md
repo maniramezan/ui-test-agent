@@ -182,7 +182,8 @@ extension step after the launch, and [`uita lint --for-generation`](uita.md) ref
   and commit (moqserver `96dcd23`, whose Swift package needs Swift 6.4.4 and iOS 15 or later; `body`, `distinct` and
   `increasing` need `3001d07` or later).
 - For Espresso and Compose the same calls come out in Kotlin (`com.moqserver.testsupport.MoqClient`, from
-  JitPack as `com.github.ArjangConsulting:moqserver:<10-character sha>`). The setup opens the session on the
+  JitPack as `com.github.ArjangConsulting:moqserver:<10-character sha>`; from moqserver `4d1fe14` on it is
+  compiled with Kotlin 2.5.0, so the app needs Kotlin 2.4 or later). The setup opens the session on the
   Android platform's `appHost`, which is where both the app and the test reach the server from a device,
   and reads the port from the instrumentation argument `MOQ_PORT`
   (`am instrument -e MOQ_PORT <port>`, or

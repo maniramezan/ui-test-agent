@@ -180,7 +180,7 @@ before the deadline (a daemon, such as the adb server) is left alone. A wrapper 
 being stopped included. uita itself doesn't end the app, the moqserver session or the amoo runtime. The limit doesn't cover uita's other calls (`amoo env list`, `amoo flow
 check`).
 
-What a run stopped this way, or by an interrupt (below), leaves behind depends on amoo. From amoo `623339d` on,
+What a run stopped this way, or by an interrupt (below), leaves behind depends on amoo. From amoo `c87f739` on,
 SIGTERM makes amoo call each started extension's `flow_end`, write `report.json` (`verdict` `unknown`,
 `verdict_reason` `interrupted`, unless a step had failed) and exit 143, all within the 10 s. An older amoo dies at
 once and skips `flow_end`, as does any amoo that has to be killed: an account an `auth.*` step disabled or deleted
@@ -200,11 +200,11 @@ harness that ends uita allows it 20 s first. The commands uita starts read an em
 A failed run's `failure`, in the JSON of `repeat` and `faults`, names the failed step (`step`, `name`,
 `tool`) with amoo's `failure_kind` as `kind`. With no failed step, `kind` is amoo's `verdict_reason` for a
 run it ended before step 1 (`flow_refused`, `flow_error` or `extension_not_started`, from amoo `6e8e244`, with why
-in its `message` from `54ee0ef`; an older amoo leaves no report) or for one a signal ended with no step in flight (`interrupted`), the `failure_kind`
-of an extension's failed `flow_end` for `cleanup`, or what is wrong with the report: `report_missing`, `report_unreadable`
+in its `message` from `54ee0ef`; an older amoo leaves no report) or `interrupted`
+for one a signal ended with no step in flight or after the last one, the `failure_kind` of an extension's failed `flow_end` for `cleanup`, or what is wrong with the report: `report_missing`, `report_unreadable`
 (truncated or not JSON), `report_empty` (no steps) or, after exit 0 only, `report_not_passed`. `failure` is
-left out only when steps ran, none failed, amoo still exited with a status other than 0 or 4, and neither a
-signal nor a failed cleanup explains it.
+left out only when steps ran, none failed and amoo still exited with a status other than 0, 4, 130 or 143, as
+when `--record-video` couldn't save.
 
 `reason` is one of a closed list (`FailureReason` in `ExtensionKit`), the first of these that fits:
 
@@ -212,12 +212,12 @@ signal nor a failed cleanup explains it.
 | --- | --- |
 | `timeout` | uita stopped it at `--run-timeout` ("Run timeout" above); there is no `kind`. |
 | `setup` | amoo didn't start (`kind` is `report_missing`). |
-| `missing_evidence` | It left no readable report; exited 0 without passing; exited 4 (amoo couldn't decide); stopped at an `unknown` step; or a signal uita didn't send ended it before a step failed (`verdict_reason` `interrupted`, exit 143 or 130, from amoo `c87f739`). |
+| `missing_evidence` | It left no readable report; exited 0 without passing; exited 4 (amoo couldn't decide); stopped at an `unknown` step; or a signal uita didn't send ended it (exit 143 or 130, from amoo `c87f739`) and no step had failed, unless `cleanup` fits. |
 | `setup` | amoo ended it before step 1, for one of the three `verdict_reason`s above. |
 | `setup` | The step failed as a precondition (`failure_class` `precondition`), with a system dialog in front (`blocking_dialog`) or with a `failure_scope`. |
 | by kind | A `moq.*` or `auth.*` step has a `failure_kind` of its extension's (`ExtensionFailureKind`): `missing_capability` is `unsupported_capability`; `capture_off` and `request_check_undecided` are `missing_evidence`; `usage_error`, `environment_error` and `tool_error` are `setup`; `request_check_failed` is `assertion`. |
 | `assertion` | The step's `failure_kind` is `assertion_mismatch`, `selector_miss`, `expectation_not_met`, `start_covered` or `checked_reports_selection`; with no kind, its `code` is `element_not_found`, `element_not_actionable`, `ambiguous_selector`, `index_out_of_range`, `parent_not_found`, `not_reached` or `target_covered`; moqserver answered a `moq.assert_*` check with no and the extension gave no kind; or an audit ran and its `verdict` is `fail`. |
-| `cleanup` | Every step passed, amoo exited with a status other than 0 or 4 (a signal came after the last step), and `teardown` in its report has an `ok: false` entry with a `failure_kind` (amoo `0866f86`). |
+| `cleanup` | Every step passed, a signal then ended amoo (exit 143 or 130, `verdict` not `fail`), and `teardown` in its report has an `ok: false` entry with a `failure_kind` (amoo `0866f86`). |
 
 Any other failure has no `reason`: a kind or code uita doesn't know, a failed launch, a `moq.*` or `auth.*`
 step whose extension never replied. A failed cleanup never overrides a failed step, with or without a

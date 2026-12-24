@@ -173,8 +173,10 @@ struct FlowInvocation: Sendable {
     private static let refusals: Set = ["flow_refused", "flow_error", "extension_not_started"]
 
     /// amoo's `verdict_reason`, and the `failure_kind` of the step in flight, when a signal ended a run it
-    /// couldn't decide.
+    /// couldn't decide; also uita's kind for a run a signal ended after its last step.
     static let interrupted = "interrupted"
+    /// What amoo exits with when SIGINT or SIGTERM ended the run, whatever its verdict.
+    private static let signalStatuses: Set<Int32> = [130, 143]
 
     /// Where and why a run that did not pass stopped, or nil when its report names no failed step and
     /// neither the report nor the exit status says more.
@@ -197,9 +199,16 @@ struct FlowInvocation: Sendable {
             }
             return .init(kind: ReportProblem.empty.rawValue, reason: undecided ? .missingEvidence : nil)
         }
+        if signalStatuses.contains(status) {
+            // The signal came after the last step. A `fail` verdict has another cause, such as a recording
+            // that didn't save, so a failed cleanup doesn't explain it.
+            if report.verdict != "fail", let kind = report.failedCleanup {
+                return .init(kind: kind, reason: .cleanup)
+            }
+            return .init(kind: interrupted, reason: .missingEvidence)
+        }
         guard undecided else {
-            // No step says why, so an extension that couldn't clean up is all there is to report.
-            return report.failedCleanup.map { .init(kind: $0, reason: .cleanup) }
+            return nil
         }
         return .init(kind: status == 0 ? ReportProblem.notPassed.rawValue : nil, reason: .missingEvidence)
     }
