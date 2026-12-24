@@ -82,7 +82,8 @@ The example (`examples/`) is the public end-to-end target: [docs/example.md](doc
 - Each request check sends the same query body as the `MoqClient` call of the same name; never evaluate a
   predicate in the bridge.
 - Check moqserver's capabilities, never its version.
-- An extension's `describe` lists only implemented steps.
+- An extension's `describe` lists only implemented steps, each with a description, and a `check` when it is an
+  exact-count or absence check. `StepCatalog` is their one list.
 - Unknown config keys and unknown step arguments are refused, never ignored.
 - Telemetry keys are a closed list in code, with no free text.
 - moqserver gets no record or pass-through (proxy) mode; recording belongs in the app.

@@ -29,17 +29,7 @@ public struct ExtensionHandler: Sendable {
     }
 
     /// The steps this build implements. A flow using any other `moq.*` step fails before it runs.
-    public static let steps = [
-        "activate_scenario",
-        "select_variant",
-        "reset_variant",
-        "mark",
-        "assert_request",
-        "assert_no_rejected_requests",
-        "assert_no_unmatched_requests",
-        "assert_all_requests_carry_session",
-        "assert_session_reached",
-    ]
+    public static let steps = StepCatalog.moqExtension.steps.map(\.name)
 
     private static let logger = Logger.forType(subsystem: "UITestAgent", ExtensionHandler.self)
 
@@ -75,7 +65,7 @@ public struct ExtensionHandler: Sendable {
         Self.logger.infoPublic("Handling \(context)")
         switch request.verb {
         case "describe":
-            return (ExtensionReply(steps: Self.steps), nil)
+            return (ExtensionReply(describing: StepCatalog.moqExtension), nil)
         case "flow_start":
             return await failing(context, state: request.state) {
                 try await flowStart(request)

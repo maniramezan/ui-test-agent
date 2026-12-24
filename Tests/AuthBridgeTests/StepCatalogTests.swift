@@ -5,11 +5,6 @@ import Testing
 
 @Suite("StepCatalog, auth")
 struct AuthStepCatalogTests {
-    @Test("The catalog lists exactly the auth steps the extension offers")
-    func sameSteps() {
-        #expect(Set(StepCatalog.auth.keys) == Set(AuthHandler.steps))
-    }
-
     @Test("The auth argument check takes exactly one selector, names what is wrong, and ignores other tools")
     func argumentCheck() {
         #expect(AuthArgumentCheck.problem(tool: "disable_user", arguments: ["email": .string("a@example.com")]) == nil)

@@ -48,7 +48,7 @@ public struct AuthHandler: Sendable {
     public static let configEnvironmentVariable = PerAppConfig.Source.auth.environmentVariable
 
     /// The steps this build implements, each taking one `AccountSelector`.
-    public static let steps = ["disable_user", "enable_user", "delete_user", "revoke_tokens"]
+    public static let steps = StepCatalog.authExtension.steps.map(\.name)
 
     private static let logger = Logger.forType(subsystem: "UITestAgent", AuthHandler.self)
 
@@ -84,7 +84,7 @@ public struct AuthHandler: Sendable {
             let reply: AuthReply
             switch request.verb {
             case "describe":
-                reply = AuthReply(steps: Self.steps)
+                reply = AuthReply(describing: StepCatalog.authExtension)
             case "flow_start":
                 reply = try await flowStart(request)
             case "step":

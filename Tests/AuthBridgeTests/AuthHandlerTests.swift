@@ -90,10 +90,19 @@ struct AuthHandlerTests {
         return url
     }
 
-    @Test("describe lists the implemented steps")
+    @Test("describe says what the extension and each implemented step do; none is a check")
     func describe() async throws {
         let reply = try await handler(StubTransport([:])).handle(request(#"{"protocol":1,"verb":"describe"}"#))
-        #expect(reply.steps == ["disable_user", "enable_user", "delete_user", "revoke_tokens"])
+        #expect(reply.protocol == 1)
+        #expect(reply.description?.isEmpty == false)
+        let names = try #require(reply.steps).map { step -> String? in
+            guard case .object(let fields) = step, Set(fields.keys) == ["name", "description"],
+                case .string(let name) = fields["name"], case .string(let description) = fields["description"],
+                !description.isEmpty
+            else { return nil }
+            return name
+        }
+        #expect(names == ["disable_user", "enable_user", "delete_user", "revoke_tokens"])
     }
 
     @Test("flow_start reads the auth section through moq_config and checks the emulator answers")

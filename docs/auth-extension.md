@@ -20,6 +20,8 @@ not for") and README.md ("What you need"). Change them in the same commit.
 - A selector that matches no account fails the step, `kind` included: an app that never joined the run's
   pool would otherwise pass. On the emulator, the message of a `kind` step gives the number of accounts it
   changed; with `test-routes` the backend decides, so its route has to answer 404 when nothing matched.
+- `describe` declares each step's name and description from `StepCatalog`, as the moq extension's does
+  ([moq extension](moq-extension.md), "What it does"). No step has a `check`: they change accounts and assert nothing.
 - Both providers take all three selectors; `test-routes` needs a route for each one a flow uses (below).
 - A step that fails has a `failure_kind` in its `result`, from the list the moq extension uses
   ([a failed step](moq-extension.md)): `missing_capability` for a step whose selector has no route

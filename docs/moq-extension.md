@@ -24,6 +24,14 @@ change or go away in any commit or release, so pin an exact one or call `amoo-ex
 - The wire contract with amoo is amoo's `docs/flow-extensions.md` (protocol 1): verbs `describe`,
   `flow_start`, `step`, `flow_end`, one JSON request on stdin and one reply on stdout. `describe` lists only
   implemented steps, so a flow using an unbuilt one fails before step 1.
+- The `describe` reply comes from `StepCatalog` in `ExtensionKit`, for this extension and `amoo-ext-auth`: a
+  `description` of the extension, and in `steps` an object per step with its `name`, a `description` and, for a
+  check one more request could turn from pass to fail, a `check`. `assert_request` has
+  `{"kind": "exact_count", "argument": "times"}`; `assert_no_rejected_requests`,
+  `assert_no_unmatched_requests` and `assert_all_requests_carry_session` have `{"kind": "absence"}`. The other
+  steps have none: `times` of `select_variant` sets something up, and `assert_session_reached` waits for a
+  request. The text is static, never built from a config, since amoo prints it. An amoo that doesn't read the
+  descriptions and checks takes the names and ignores the rest.
 - Built: the four protocol verbs; attach (wait on the config's readiness path), one session per run, launch keys
   returned as `launch_environment` plus `${moq_session}`; all nine steps. The bridge never starts moqserver;
   the app's own serve script does. `session start|end` and `config check` remain for use outside amoo.

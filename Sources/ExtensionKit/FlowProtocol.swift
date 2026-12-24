@@ -64,7 +64,10 @@ public struct FlowReply<State: Codable & Sendable & Equatable>: Encodable, Senda
     public var state: State?
     public var launchEnvironment: [String: String]?
     public var vars: [String: String]?
-    public var steps: [String]?
+    /// With `steps`, the `describe` reply: what the extension is for.
+    public var description: String?
+    /// One object per step the extension offers.
+    public var steps: [JSONValue]?
 
     enum CodingKeys: String, CodingKey {
         case `protocol`
@@ -74,6 +77,7 @@ public struct FlowReply<State: Codable & Sendable & Equatable>: Encodable, Senda
         case state
         case launchEnvironment = "launch_environment"
         case vars
+        case description
         case steps
     }
 
@@ -83,8 +87,7 @@ public struct FlowReply<State: Codable & Sendable & Equatable>: Encodable, Senda
         result: JSONValue? = nil,
         state: State? = nil,
         launchEnvironment: [String: String]? = nil,
-        vars: [String: String]? = nil,
-        steps: [String]? = nil
+        vars: [String: String]? = nil
     ) {
         self.ok = ok
         self.message = message
@@ -92,6 +95,12 @@ public struct FlowReply<State: Codable & Sendable & Equatable>: Encodable, Senda
         self.state = state
         self.launchEnvironment = launchEnvironment
         self.vars = vars
-        self.steps = steps
+    }
+
+    /// The `describe` reply that declares an extension.
+    package init(describing declared: StepCatalog.Extension) {
+        self.init()
+        description = declared.description
+        steps = declared.steps.map(\.wire)
     }
 }

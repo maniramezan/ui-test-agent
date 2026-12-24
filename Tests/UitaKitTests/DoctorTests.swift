@@ -13,6 +13,8 @@ private struct ToolStub: CommandRunner {
     var version = ToolInfo.version
     var descriptionProtocol = 1
     var dropsStep = false
+    /// Changes the `describe` reply's text, its keys sorted.
+    var rewrite: @Sendable (String) -> String = { $0 }
 
     func run(_ executable: String, _ arguments: [String], output: URL?) async throws -> CommandResult {
         if arguments == ["capabilities"] {
@@ -22,10 +24,14 @@ private struct ToolStub: CommandRunner {
             return CommandResult(status: 0, output: Data("\(version)\n".utf8))
         }
         let path = try #require(arguments.last)
-        let catalog = path.hasSuffix("amoo-ext-moq") ? StepCatalog.moq : StepCatalog.auth
-        let steps = catalog.keys.sorted().dropFirst(dropsStep ? 1 : 0).map { "\"\($0)\"" }.joined(separator: ",")
-        return CommandResult(
-            status: 0, output: Data(#"{"protocol":\#(descriptionProtocol),"steps":[\#(steps)]}"#.utf8))
+        var reply = FlowReply<JSONValue>(
+            describing: path.hasSuffix("amoo-ext-moq") ? StepCatalog.moqExtension : StepCatalog.authExtension)
+        reply.protocol = descriptionProtocol
+        reply.steps = reply.steps.map { Array($0.dropFirst(dropsStep ? 1 : 0)) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let json = String(decoding: try encoder.encode(reply), as: UTF8.self)
+        return CommandResult(status: 0, output: Data(rewrite(json).utf8))
     }
 }
 
@@ -210,6 +216,25 @@ struct DoctorTests {
         try missing.write(Self.moqSections)
         let report = await missing.doctor(ToolStub(), server).run(config: "moq.json")
         try expect(.extensionMoq, .fail, .setup, in: report)
+    }
+
+    @Test("An extension that leaves out a check or a description, or only names its steps, fails; its wording is free")
+    func declaredMetadata() async throws {
+        let workspace = try Workspace()
+        try workspace.write(Self.moqSections)
+        let server = ServerStub(Self.answers())
+        let rewrites: [@Sendable (String) -> String] = [
+            { $0.replacing(#""check":{"kind":"absence"},"#, with: "") },
+            { $0.replacing(#""argument":"times""#, with: #""argument":"count""#) },
+            { $0.replacing(#""description":""#, with: #""summary":""#) },
+            { _ in #"{"protocol":1,"steps":["mark"]}"# },
+        ]
+        for rewrite in rewrites {
+            let report = await workspace.doctor(ToolStub(rewrite: rewrite), server).run(config: "moq.json")
+            try expect(.extensionMoq, .fail, .unsupportedCapability, in: report)
+        }
+        let reworded = ToolStub(rewrite: { $0.replacing(#""description":""#, with: #""description":"Reworded. "#) })
+        try expect(.extensionMoq, .pass, in: await workspace.doctor(reworded, server).run(config: "moq.json"))
     }
 
     @Test("describe reaches a real executable on its stdin")

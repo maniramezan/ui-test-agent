@@ -101,7 +101,24 @@ public struct Doctor: Sendable {
 
     private struct Description: Decodable {
         let `protocol`: Int?
-        let steps: [String]?
+        let description: String?
+        let steps: [JSONValue]?
+
+        /// Whether this declares `expected`'s steps and their checks, with a description everywhere amoo
+        /// needs one. The wording is free: it changes nothing a run does.
+        func declares(_ expected: StepCatalog.Extension) -> Bool {
+            guard description?.isEmpty == false, let steps, steps.count == expected.steps.count else { return false }
+            let undescribed = steps.compactMap(Self.undescribed)
+            return expected.steps.compactMap { Self.undescribed($0.wire) }.allSatisfy(undescribed.contains)
+        }
+
+        /// A step without its description; nil when it is no object or has none.
+        private static func undescribed(_ step: JSONValue) -> [String: JSONValue]? {
+            guard case .object(var fields) = step, case .string(let text) = fields.removeValue(forKey: "description"),
+                !text.isEmpty
+            else { return nil }
+            return fields
+        }
     }
 
     /// `name` in `AMOO_EXTENSION_PATH`, then `PATH`, as amoo looks it up.
@@ -116,10 +133,10 @@ public struct Doctor: Sendable {
 
     private func checkExtension(_ source: PerAppConfig.Source, needed: Bool, into report: inout DoctorReport) async {
         let id: DoctorReport.CheckID
-        let steps: Set<String>
+        let expected: StepCatalog.Extension
         switch source {
-        case .moq: (id, steps) = (.extensionMoq, Set(StepCatalog.moq.keys))
-        case .auth: (id, steps) = (.extensionAuth, Set(StepCatalog.auth.keys))
+        case .moq: (id, expected) = (.extensionMoq, StepCatalog.moqExtension)
+        case .auth: (id, expected) = (.extensionAuth, StepCatalog.authExtension)
         }
         let name = "amoo-ext-\(source.rawValue)"
         func problem(_ reason: FailureReason, _ message: String) -> DoctorReport.Check {
@@ -146,11 +163,11 @@ public struct Doctor: Sendable {
             report.checks.append(problem(.setup, "\(path) didn't answer describe"))
             return
         }
-        guard description.protocol == ExtensionReply.protocolVersion, Set(description.steps ?? []) == steps else {
+        guard description.protocol == ExtensionReply.protocolVersion, description.declares(expected) else {
             report.checks.append(
                 problem(
                     .unsupportedCapability,
-                    "\(path) doesn't answer describe with protocol \(ExtensionReply.protocolVersion) and the steps this uita knows; install both from one build"))
+                    "\(path) doesn't answer describe with protocol \(ExtensionReply.protocolVersion) and the steps this uita knows, each with its description and check; install both from one build"))
             return
         }
         report.checks.append(.pass(id, "\(ToolInfo.version) at \(path)"))

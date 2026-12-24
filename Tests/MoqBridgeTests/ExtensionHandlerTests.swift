@@ -35,11 +35,45 @@ struct ExtensionHandlerTests {
         )
     }
 
-    @Test("describe lists the implemented steps")
+    @Test("describe says what the extension and each implemented step do, and which steps are count or absence checks")
     func describe() async throws {
         let reply = try await handler(StubTransport([:]))
             .handle(request(#"{"protocol":1,"verb":"describe","run":{"id":"r1"},"state":null}"#))
-        #expect(reply.steps == ExtensionHandler.steps)
+        #expect(reply.protocol == 1)
+        #expect(reply.description?.isEmpty == false)
+        let absence = JSONValue.object(["kind": .string("absence")])
+        let expected: [(String, JSONValue?)] = [
+            ("activate_scenario", nil),
+            ("select_variant", nil),
+            ("reset_variant", nil),
+            ("mark", nil),
+            ("assert_request", .object(["kind": .string("exact_count"), "argument": .string("times")])),
+            ("assert_no_rejected_requests", absence),
+            ("assert_no_unmatched_requests", absence),
+            ("assert_all_requests_carry_session", absence),
+            ("assert_session_reached", nil),
+        ]
+        let steps = try #require(reply.steps)
+        #expect(steps.count == expected.count)
+        for (step, (name, check)) in zip(steps, expected) {
+            guard case .object(let fields) = step, case .string(let description) = fields["description"] else {
+                Issue.record("\(name) is no object with a description")
+                continue
+            }
+            #expect(fields["name"] == .string(name))
+            #expect(!description.isEmpty)
+            #expect(fields["check"] == check, "\(name)")
+            #expect(Set(fields.keys).isSubset(of: ["name", "description", "check"]))
+        }
+    }
+
+    @Test("An exact-count check names an argument its step takes")
+    func countArguments() {
+        for step in StepCatalog.moqExtension.steps + StepCatalog.authExtension.steps {
+            if case .exactCount(let argument) = step.check {
+                #expect(step.arguments.contains(argument), "\(step.name)")
+            }
+        }
     }
 
     @Test("Another protocol version is refused")
