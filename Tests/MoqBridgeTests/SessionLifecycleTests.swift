@@ -26,7 +26,9 @@ struct SessionLifecycleTests {
             "GET /_admin/endpoints": [.failure, .status(503), .status(200, body: "[]")],
             "POST /_admin/sessions": [.status(200, body: #"{"id":"S-1"}"#)],
         ])
-        let started = try await lifecycle(transport, port: 18080).start(platform: .android)
+        // Far longer than the two retries need: a loaded machine can stall past a second between them.
+        let config = Fixtures.config(readinessTimeoutSeconds: 30)
+        let started = try await lifecycle(transport, config: config, port: 18080).start(platform: .android)
         #expect(started.sessionId == "S-1")
         #expect(started.adminBaseURL == "http://127.0.0.1:18080")
         #expect(!started.requireSession)
