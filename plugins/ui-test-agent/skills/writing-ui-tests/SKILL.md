@@ -221,9 +221,11 @@ passed. A failed run says where and why in `failure`; start from its `reason`:
 - `timeout`: uita stopped the run at `--run-timeout` (seconds per run, default 600, `0` for none; exit
   status 124). Read the end of the run's `amoo.log` for where it hung. Raise the limit only for a flow
   that needs longer when it passes. A run stopped so, or by interrupting uita (Ctrl-C or SIGTERM, which
-  also ends amoo and prints no summary), can skip the extensions' `flow_end`: an account an `auth.*` step
-  disabled or deleted stays that way, and a session on the backend's test routes stays open. Put such an
-  account back before the next run.
+  also ends amoo and prints no summary; allow uita 20 s before SIGKILL), gives amoo 10 s to call each
+  extension's `flow_end`. A newer amoo does, then writes `report.json`, whose `teardown` says which one
+  failed; an older one dies at once. With no `report.json` in the run's directory, take `flow_end` as
+  skipped: an account an `auth.*` step disabled or deleted stays that way, and a session on the
+  backend's test routes stays open. Put such an account back before the next run.
 - `cleanup`: reserved, not reported yet.
 - none: uita doesn't know the cause; read the step's message.
 

@@ -31,19 +31,25 @@ struct ProcessTree: Sendable {
         ownsGroup = info.pbi_pgid == UInt32(pid)
     }
 
-    /// Sends SIGTERM to the child and its descendants, then SIGKILL to those still running after
-    /// `grace`. Returns once none runs. Does nothing when the child itself has already exited: its id
-    /// and its group's may belong to someone else by then.
-    func terminate(grace: Duration) async {
+    /// Sends SIGTERM to the child alone and leaves its descendants, new ones included, to it for up to
+    /// `childGrace`: they may be doing its cleanup. Once the child has exited or that time is over, sends
+    /// SIGTERM to every descendant still running, then SIGKILL to what still runs `grace` later. Returns
+    /// once none runs. Does nothing when the child itself has already exited: its id and its group's may
+    /// belong to someone else by then.
+    func terminate(childGrace: Duration, grace: Duration) async {
         guard Self.isRunning(root) else {
             return
         }
         let clock = ContinuousClock()
-        let killAt = clock.now + grace
+        let childDeadline = clock.now + childGrace
+        // Set once the descendants are signalled too.
+        var killAt: ContinuousClock.Instant?
         var members: Set = [root]
         var signalled: [Int32: Set<Member>] = [:]
         var groupInUse = ownsGroup
         while true {
+            // Descendants are looked up while they are left alone too: after the child's exit, one in a
+            // group of its own can't be found any more.
             if groupInUse {
                 let group = Self.members(ofGroup: root.pid)
                 // An empty group's id can be given out again, so it isn't asked about twice.
@@ -55,14 +61,20 @@ struct ProcessTree: Sendable {
                 return
             }
             let now = clock.now
-            guard now < killAt + Self.killWait else {
+            if killAt == nil, now >= childDeadline || !Self.isRunning(root) {
+                Self.logger.debugPublic(
+                    "Stopping descendants count=\(members.count) childExited=\(now < childDeadline)")
+                killAt = now + grace
+            }
+            if let killAt, now >= killAt + Self.killWait {
                 Self.logger.errorPublic("Processes outlived SIGKILL count=\(members.count)")
                 return
             }
-            let signal = now < killAt ? SIGTERM : SIGKILL
-            let pending = members.subtracting(signalled[signal, default: []])
-            // The child goes first: one that waits for its own children would otherwise see them die and
-            // could exit, or start the next, before its signal arrives.
+            let signal = killAt.map { now >= $0 } == true ? SIGKILL : SIGTERM
+            let targets = killAt == nil ? members.intersection([root]) : members
+            let pending = targets.subtracting(signalled[signal, default: []])
+            // The child goes first for SIGKILL too: one that waits for its own children would otherwise see
+            // them die and could start the next.
             for member in pending.filter({ $0 == root }) + pending.filter({ $0 != root }) where Self.isRunning(member) {
                 kill(member.pid, signal)
                 signalled[signal, default: []].insert(member)

@@ -57,10 +57,10 @@ struct ProcessCancellationTests {
     /// Starts `script`, waits for the ids in `names`, cancels the call and returns once it ends.
     private func cancel(
         _ script: String, waitingFor names: [String] = ["child", "grandchild"], in scratch: Scratch,
-        output: URL? = nil, grace: Duration = .seconds(30)
+        output: URL? = nil, childGrace: Duration = .seconds(30), grace: Duration = .seconds(30)
     ) async throws -> (pids: [pid_t], took: Duration, result: CommandResult) {
         let run = Task {
-            try await ProcessRunner(grace: grace).run(
+            try await ProcessRunner(childGrace: childGrace, grace: grace).run(
                 "/bin/sh", ["-c", "cd '\(scratch.url.path)'; \(script)"], output: output)
         }
         defer { run.cancel() }
@@ -89,17 +89,71 @@ struct ProcessCancellationTests {
         #expect(stopped.result.output == Data((toFile ? "" : "started\n").utf8))
     }
 
-    @Test("SIGKILL ends a child and grandchild that ignore SIGTERM, once the grace period is over")
+    @Test("SIGKILL ends a child and grandchild that ignore SIGTERM, once both grace periods are over")
     func ignoresTerm() async throws {
         let scratch = try Scratch()
         defer { scratch.remove() }
         let stopped = try await cancel(
             "trap '' TERM; sleep 300 & echo $! > grandchild; echo $$ > child; wait", in: scratch,
-            grace: .milliseconds(300))
+            childGrace: .milliseconds(300), grace: .milliseconds(300))
         #expect(!exists(stopped.pids[0]))
         #expect(try await isGone(stopped.pids[1]))
-        #expect(stopped.took >= .milliseconds(300))
+        #expect(stopped.took >= .milliseconds(600))
         #expect(stopped.result.status == SIGKILL)
+    }
+
+    @Test("A child that cleans up on SIGTERM keeps what it runs, and the cleanup it starts then completes")
+    func cleansUp() async throws {
+        let scratch = try Scratch()
+        defer { scratch.remove() }
+        // Job control gives each background job a process group of its own, as amoo's extensions have.
+        // The one already running notes any SIGTERM it gets while the child is alive.
+        let stopped = try await cancel(
+            """
+            set -m
+            (trap 'echo hit > signalled; exit' TERM; echo ready > ready; while :; do sleep 0.05; done) &
+            helper=$!
+            trap '(trap "echo hit > signalled; exit" TERM; sleep 1; echo done > cleaned) & wait $!; \
+            cp signalled early 2> /dev/null; kill -KILL $helper; exit 143' TERM
+            while [ ! -f ready ]; do sleep 0.01; done
+            echo $helper > grandchild; echo $$ > child
+            while :; do sleep 0.05; done
+            """, in: scratch)
+        #expect(FileManager.default.fileExists(atPath: scratch.url.appending(path: "cleaned").path))
+        #expect(!FileManager.default.fileExists(atPath: scratch.url.appending(path: "early").path))
+        #expect(stopped.result.status == 143)
+        #expect(stopped.took >= .seconds(1))
+        #expect(stopped.took < .seconds(20))
+        #expect(try await isGone(stopped.pids[1]))
+    }
+
+    @Test("A child that dies at once leaves a grandchild in a group of its own, which is ended without waiting")
+    func diesAtOnce() async throws {
+        let scratch = try Scratch()
+        defer { scratch.remove() }
+        let stopped = try await cancel(
+            "set -m; sleep 300 & echo $! > grandchild; echo $$ > child; exec sleep 300", in: scratch)
+        #expect(!exists(stopped.pids[0]))
+        #expect(try await isGone(stopped.pids[1]))
+        #expect(stopped.took < .seconds(20), "neither grace period was waited out")
+        #expect(stopped.result.status == SIGTERM)
+    }
+
+    @Test("What a child's cleanup leaves behind is ended once the child exits")
+    func cleanupLeftover() async throws {
+        let scratch = try Scratch()
+        defer { scratch.remove() }
+        let stopped = try await cancel(
+            """
+            set -m
+            trap 'sleep 300 & echo $! > leftover; sleep 0.5; exit 143' TERM
+            echo $$ > child
+            while :; do sleep 0.05; done
+            """, waitingFor: ["child"], in: scratch)
+        let leftover = try await scratch.pids("leftover")[0]
+        #expect(try await isGone(leftover))
+        #expect(stopped.took < .seconds(20))
+        #expect(stopped.result.status == 143)
     }
 
     @Test("A grandchild that ignores SIGTERM is killed though the child is already gone")
@@ -271,6 +325,29 @@ struct RunTimeoutTests {
         for pid in try await scratch.pids("child", "grandchild") {
             #expect(try await isGone(pid))
         }
+    }
+
+    @Test("A run whose amoo writes its report and exits when stopped is still a timeout", arguments: ["pass", "unknown"])
+    func reportWhileStopped(verdict: String) async throws {
+        let scratch = try Scratch()
+        defer { scratch.remove() }
+        let script = scratch.url.appending(path: "amoo")
+        let text = """
+            #!/bin/sh
+            report() {
+              echo '{"verdict": "\(verdict)", "verdict_reason": "interrupted", "steps": [{"number": 1, "status": "passed"}]}' > "$1"
+            }
+            trap 'report "$4/report.json"; exit \(verdict == "pass" ? 0 : 143)' TERM
+            while :; do sleep 0.05; done
+
+            """
+        try Data(text.utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let directory = scratch.url.appending(path: "run")
+        let result = await FlowInvocation(runner: ProcessRunner(), amoo: script.path, timeout: .seconds(3)).run(
+            flow: "flow.amoo.json", runtime: nil, directory: directory, extraArguments: [])
+        #expect(result == FlowRunResult(status: 124, failure: Self.timedOut))
+        #expect(FileManager.default.fileExists(atPath: directory.appending(path: "report.json").path))
     }
 
     @Test("A timed-out run catches no fault, unless another flow does, and a timed-out baseline leaves its flow out")

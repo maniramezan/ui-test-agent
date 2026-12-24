@@ -26,14 +26,18 @@ public protocol CommandRunner: Sendable {
 public struct ProcessRunner: CommandRunner {
     private static let logger = Logger.forType(subsystem: "UITestAgent", ProcessRunner.self)
 
-    /// How long a cancelled command gets between SIGTERM and SIGKILL.
+    /// How long a cancelled command gets after SIGTERM to clean up and exit before what it started is
+    /// signalled too. An interrupted `amoo flow` ends its extensions, writes its report and exits within 9 s.
+    private let childGrace: Duration
+    /// How long whatever then still runs gets between SIGTERM and SIGKILL.
     private let grace: Duration
 
     public init() {
-        self.init(grace: .seconds(5))
+        self.init(childGrace: .seconds(10), grace: .seconds(5))
     }
 
-    init(grace: Duration) {
+    init(childGrace: Duration, grace: Duration) {
+        self.childGrace = childGrace
         self.grace = grace
     }
 
@@ -57,7 +61,7 @@ public struct ProcessRunner: CommandRunner {
         }
         Self.logger.debugPublic("Starting \(executable) arguments=\(arguments.count)")
         let reader = PipeReader()
-        let cancellation = ProcessCancellation(grace: grace, reader: reader)
+        let cancellation = ProcessCancellation(childGrace: childGrace, grace: grace, reader: reader)
         return try await withTaskCancellationHandler {
             let status: Int32 = try await withCheckedThrowingContinuation { continuation in
                 process.terminationHandler = { finished in
@@ -100,10 +104,12 @@ private final class ProcessCancellation: Sendable {
     }
 
     private let state = Mutex(State())
+    private let childGrace: Duration
     private let grace: Duration
     private let reader: PipeReader
 
-    init(grace: Duration, reader: PipeReader) {
+    init(childGrace: Duration, grace: Duration, reader: PipeReader) {
+        self.childGrace = childGrace
         self.grace = grace
         self.reader = reader
     }
@@ -133,9 +139,9 @@ private final class ProcessCancellation: Sendable {
         guard state.started, state.cancelled, state.termination == nil else {
             return
         }
-        state.termination = Task { [tree = state.tree, grace, reader] in
+        state.termination = Task { [tree = state.tree, childGrace, grace, reader] in
             Self.logger.infoPublic("Stopping a cancelled command")
-            await tree?.terminate(grace: grace)
+            await tree?.terminate(childGrace: childGrace, grace: grace)
             // A process that detached itself from the command isn't stopped, and can hold the pipe open.
             reader.stopSoon()
             Self.logger.infoPublic("Stopped a cancelled command")

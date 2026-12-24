@@ -171,24 +171,29 @@ With the flag, a flow that never sets `dismiss_system_dialogs` is refused before
 
 `repeat` and `faults` give each `amoo flow` call `--run-timeout <seconds>`, 600 by default; 0 sets no limit and
 a negative value is a usage error (exit 64). Time the Mac spends asleep doesn't count. At the deadline uita sends
-SIGTERM to amoo and every process it started, SIGKILL to those still running 5 s later, and starts the worker's
-next run once they are gone. A process that left both amoo's process tree and its process group (a daemon, such as
-the adb server) is left alone. The run has `passed: false`, `exitStatus` 124 and `failure: {"reason": "timeout"}`;
-`amoo.log` stays, and a report or session record in the directory isn't read. uita doesn't end the app, the
-moqserver session or the amoo runtime. The limit doesn't cover uita's other calls (`amoo env list`, `amoo flow
+SIGTERM to amoo alone and gives it 10 s to clean up and exit. Once amoo has exited, or after those 10 s, uita sends
+SIGTERM to every process amoo started that still runs, and SIGKILL 5 s later to whatever is left, amoo included. The
+worker's next run starts once they are gone. A process that had left both amoo's process tree and its process group
+before the deadline (a daemon, such as the adb server) is left alone. A wrapper script given as `--amoo` has to
+`exec` amoo: uita signals the wrapper, and amoo is then one of the processes it started. The run has `passed: false`, `exitStatus` 124 and `failure: {"reason": "timeout"}`;
+`amoo.log` stays, and a report or session record in the directory isn't read, the report amoo writes while it is
+being stopped included. uita itself doesn't end the app, the moqserver session or the amoo runtime. The limit doesn't cover uita's other calls (`amoo env list`, `amoo flow
 check`).
 
-A run stopped this way, or by an interrupt (below), can skip the extensions' `flow_end`. An account an `auth.*`
-step disabled or deleted then stays that way, and a session on the app backend's test routes stays open
-([auth extension](auth-extension.md)).
+What a run stopped this way, or by an interrupt (below), leaves behind depends on amoo. From amoo `623339d` on,
+SIGTERM makes amoo call each started extension's `flow_end`, write `report.json` (`verdict` `unknown`,
+`verdict_reason` `interrupted`, unless a step had failed) and exit 143, all within the 10 s. An older amoo dies at
+once and skips `flow_end`, as does any amoo that has to be killed: an account an `auth.*` step disabled or deleted
+then stays that way, and a session on the app backend's test routes stays open
+([auth extension](auth-extension.md)). A `flow_end` that fails or runs out of time leaves the same.
 
 ### Interrupting uita
 
 SIGINT (Ctrl-C), SIGTERM or SIGHUP to `lint`, `repeat`, `faults`, `coverage` or `doctor` stops the commands
-under way as a deadline does, SIGKILL after 5 s included, and starts no further run. uita then ends by that
+under way as a deadline does, with the same 10 s and 5 s, and starts no further run. uita then ends by that
 signal, with no summary and no telemetry record; the finished runs' directories stay. A signal uita was started
 with ignored, as `nohup` does with SIGHUP, stays ignored. SIGKILL gives uita no chance to stop anything, so a
-harness that ends uita allows it more than 5 s first. The commands uita starts read an empty stdin.
+harness that ends uita allows it 20 s first. The commands uita starts read an empty stdin.
 
 ### Failure reasons
 
