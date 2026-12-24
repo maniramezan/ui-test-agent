@@ -63,8 +63,13 @@ struct ExtensionHandlerTests {
             #expect(fields["name"] == .string(name))
             #expect(!description.isEmpty)
             #expect(fields["check"] == check, "\(name)")
-            #expect(Set(fields.keys).isSubset(of: ["name", "description", "check"]))
+            #expect(Set(fields.keys).isSubset(of: ["name", "description", "check", "needs_settle_when"]))
         }
+        let settling = steps.compactMap { step -> JSONValue? in
+            guard case .object(let fields) = step else { return nil }
+            return fields["needs_settle_when"]
+        }
+        #expect(settling == [.array([.string("distinct"), .string("increasing")])])
     }
 
     @Test("An exact-count check names an argument its step takes")

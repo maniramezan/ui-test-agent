@@ -27,7 +27,8 @@ change or go away in any commit or release, so pin an exact one or call `amoo-ex
 - The `describe` reply comes from `StepCatalog` in `ExtensionKit`, for this extension and `amoo-ext-auth`: a
   `description` of the extension, and in `steps` an object per step with its `name`, a `description` and, for a
   check one more request could turn from pass to fail, a `check`. `assert_request` has
-  `{"kind": "exact_count", "argument": "times"}`; `assert_no_rejected_requests`,
+  `{"kind": "exact_count", "argument": "times"}`, and `"needs_settle_when": ["distinct", "increasing"]`, since a
+  later request can fail those comparisons without `times`; `assert_no_rejected_requests`,
   `assert_no_unmatched_requests` and `assert_all_requests_carry_session` have `{"kind": "absence"}`. The other
   steps have none: `times` of `select_variant` sets something up, and `assert_session_reached` waits for a
   request. The text is static, never built from a config, since amoo prints it. An amoo that doesn't read the

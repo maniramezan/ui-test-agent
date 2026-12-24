@@ -15,18 +15,28 @@ public enum StepCatalog {
         package let description: String
         package let arguments: Set<String>
         package let check: Check?
+        /// Arguments that each make this a check a later request could fail, whatever `check` covers: a wait
+        /// before the step matters when the call has one that isn't false or null.
+        package let needsSettleWhen: [String]
 
-        init(_ name: String, _ description: String, arguments: Set<String> = [], check: Check? = nil) {
+        init(
+            _ name: String, _ description: String, arguments: Set<String> = [], check: Check? = nil,
+            needsSettleWhen: [String] = []
+        ) {
             self.name = name
             self.description = description
             self.arguments = arguments
             self.check = check
+            self.needsSettleWhen = needsSettleWhen
         }
 
         /// The step's object in the `describe` reply.
         package var wire: JSONValue {
             var fields: [String: JSONValue] = ["name": .string(name), "description": .string(description)]
             fields["check"] = check?.wire
+            if !needsSettleWhen.isEmpty {
+                fields["needs_settle_when"] = .array(needsSettleWhen.map(JSONValue.string))
+            }
             return .object(fields)
         }
     }
@@ -63,7 +73,7 @@ public enum StepCatalog {
                 arguments: [
                     "endpoint", "times", "headers", "query", "body", "distinct", "increasing", "claims", "since", "timeout_ms",
                 ],
-                check: .exactCount(argument: "times")),
+                check: .exactCount(argument: "times"), needsSettleWhen: ["distinct", "increasing"]),
             Step(
                 "assert_no_rejected_requests", "Checks that no request broke an auth, cookie or value rule.",
                 arguments: ["since"], check: .absence),
