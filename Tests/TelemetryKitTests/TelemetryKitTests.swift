@@ -48,6 +48,7 @@ struct VocabularyTests {
         #expect(Token.amooTool("auth.zzleakmarkerzz").value == "auth.step")
         #expect(Token.failureKind("assertion_mismatch").value == "assertion_mismatch")
         #expect(Token.failureKind("start_covered").value == "start_covered")
+        #expect(Token.failureKind("interrupted").value == "interrupted")
         for kind in ExtensionFailureKind.allCases {
             #expect(Token.failureKind(kind.rawValue).value == kind.rawValue)
         }

@@ -25,7 +25,9 @@ not for") and README.md ("What you need"). Change them in the same commit.
   ([a failed step](moq-extension.md)): `missing_capability` for a step whose selector has no route
   in `auth.routes`, `usage_error` for a wrong argument or config, an account that isn't
   there, or a `kind` without a pool of the run's own, `environment_error` for an emulator or backend that
-  didn't answer or refused, `tool_error` for an answer that made no sense.
+  didn't answer or refused, `tool_error` for an answer that made no sense. A `flow_end` that couldn't put
+  back an account or release the session sends the kind of its first failure, which amoo keeps in the report's
+  `teardown` (from `0866f86`).
 - The flow finds the config through the var `auth_config`, then `moq_config`, then `AMOO_EXT_AUTH_CONFIG`.
 - A step changes only an account no other run uses: a per-run account or any account in the run's own tenant
   on the emulator, or a backend session with `test-routes`. `uita lint` refuses any other

@@ -100,25 +100,30 @@ struct TestRoutesProvider: AccountProvider {
                 // 404: nothing reached the backend in this session, so there was nothing to drop.
                 guard (200..<300).contains(status) || status == 404 else {
                     return AuthReply(
-                        ok: false, message: "The release route answered \(status); the session stays", state: state)
+                        ok: false, message: "The release route answered \(status); the session stays",
+                        result: ExtensionFailureKind.environmentError.result, state: state)
                 }
                 Self.logger.infoPublic("Released the backend session status=\(status)")
                 return AuthReply(ok: true, message: "Released the run's backend session", state: state)
             } catch {
                 Self.logger.error("Could not release the backend session", error: error, context: "verb=flow_end")
-                return AuthReply(ok: false, message: error.localizedDescription, state: state)
+                return AuthReply(
+                    ok: false, message: error.localizedDescription, result: ExtensionFailureKind(thrown: error).result,
+                    state: state)
             }
         }
         guard let changed = backend.changed, !changed.isEmpty else {
             return AuthReply(ok: true, message: "No accounts to restore")
         }
         var failures: [String] = []
+        var kind: ExtensionFailureKind?
         // Last change first: an email and a uid can name one account, and the earlier change of
         // the two is the one that found it as it was.
         for change in changed.reversed() {
             guard let selector = change.selector else { continue }
             guard let undo = Self.opposite(of: change.tool) else {
                 failures.append("\(selector.value): \(change.tool) can't be undone")
+                kind = kind ?? .toolError
                 continue
             }
             do {
@@ -127,11 +132,12 @@ struct TestRoutesProvider: AccountProvider {
             } catch {
                 Self.logger.error("Could not restore account", error: error, context: "undo=\(undo)")
                 failures.append("\(selector.value): \(error.localizedDescription)")
+                kind = kind ?? ExtensionFailureKind(thrown: error)
             }
         }
         guard failures.isEmpty else {
             return AuthReply(
-                ok: false, message: "Could not restore " + failures.joined(separator: "; "), state: state)
+                ok: false, message: "Could not restore " + failures.joined(separator: "; "), result: kind?.result, state: state)
         }
         return AuthReply(ok: true, message: "Restored \(changed.count) account(s)", state: state)
     }

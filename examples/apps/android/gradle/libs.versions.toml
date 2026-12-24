@@ -9,7 +9,7 @@ serializationJson = "1.13.0"
 coroutines = "1.11.0"
 androidxTestRunner = "1.7.0"
 androidxTestExtJunit = "1.3.0"
-moqTestSupport = "5db59dd37f"
+moqTestSupport = "96dcd234b5"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

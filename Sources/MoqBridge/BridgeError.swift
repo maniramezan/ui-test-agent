@@ -94,7 +94,7 @@ extension BridgeError: TelemetryClassified {
         }
     }
 
-    /// The `failure_kind` a step that threw this error replies with.
+    /// The `failure_kind` a step or `flow_end` that threw this error replies with.
     var failureKind: ExtensionFailureKind {
         switch self {
         case .missingCapability:

@@ -172,6 +172,10 @@ struct FlowInvocation: Sendable {
     /// The `verdict_reason`s amoo gives a run it ended before step 1.
     private static let refusals: Set = ["flow_refused", "flow_error", "extension_not_started"]
 
+    /// amoo's `verdict_reason`, and the `failure_kind` of the step in flight, when a signal ended a run it
+    /// couldn't decide.
+    static let interrupted = "interrupted"
+
     /// Where and why a run that did not pass stopped, or nil when its report names no failed step and
     /// neither the report nor the exit status says more.
     private static func failure(in report: Report, status: Int32) -> RunOutcome.Failure? {
@@ -184,6 +188,9 @@ struct FlowInvocation: Sendable {
                 step: failed.number, name: failed.name, tool: failed.tool, kind: failed.result?.failureKind,
                 reason: undecided || failed.status == "unknown" ? .missingEvidence : failed.failureReason)
         }
+        if report.verdictReason == interrupted {
+            return .init(kind: interrupted, reason: .missingEvidence)
+        }
         if steps.isEmpty {
             if !undecided, let refusal = report.verdictReason, refusals.contains(refusal) {
                 return .init(kind: refusal, reason: .setup)
@@ -191,7 +198,8 @@ struct FlowInvocation: Sendable {
             return .init(kind: ReportProblem.empty.rawValue, reason: undecided ? .missingEvidence : nil)
         }
         guard undecided else {
-            return nil
+            // No step says why, so an extension that couldn't clean up is all there is to report.
+            return report.failedCleanup.map { .init(kind: $0, reason: .cleanup) }
         }
         return .init(kind: status == 0 ? ReportProblem.notPassed.rawValue : nil, reason: .missingEvidence)
     }
@@ -320,20 +328,39 @@ struct FlowInvocation: Sendable {
             }
         }
 
+        /// What an extension said at `flow_end`.
+        struct Teardown: Decodable {
+            let ok: Bool?
+            /// From amoo `0866f86` on. A warning without one doesn't say something was left behind.
+            let failureKind: String?
+
+            enum CodingKeys: String, CodingKey {
+                case ok
+                case failureKind = "failure_kind"
+            }
+        }
+
         let elapsedMs: Int?
         let steps: [Step]?
+        let teardown: [Teardown]?
         /// `pass`, `fail` or `unknown`, from amoo `690cb20` on.
         let verdict: String?
-        /// For a run no step of which ran, why, from amoo `6e8e244` on.
+        /// What decided a run that didn't pass; for one no step of which ran, why, from amoo `6e8e244` on.
         let verdictReason: String?
         let stopped: Bool?
 
         enum CodingKeys: String, CodingKey {
             case elapsedMs = "elapsed_ms"
             case steps
+            case teardown
             case verdict
             case verdictReason = "verdict_reason"
             case stopped
+        }
+
+        /// The kind of the first failed `flow_end` that names one.
+        var failedCleanup: String? {
+            teardown?.first { $0.ok == false && $0.failureKind != nil }?.failureKind
         }
 
         /// amoo's verdict decides; a report without one passes when every step passed or was an

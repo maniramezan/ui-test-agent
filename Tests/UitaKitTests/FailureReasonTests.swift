@@ -98,6 +98,63 @@ struct FailureReasonTests {
         #expect(try await failure(#"{"verdict": "unknown", "steps": \#(steps)}"#, status: 4) == .init(reason: .missingEvidence))
     }
 
+    @Test("A run a signal ended is missing evidence, unless a step had already failed", arguments: [130, 143] as [Int32])
+    func interrupted(status: Int32) async throws {
+        func report(_ steps: String, verdict: String = "unknown", reason: String = "interrupted") -> String {
+            #"{"verdict": "\#(verdict)", "verdict_reason": "\#(reason)", "message": "Interrupted by SIGTERM.", "stopped": true, "steps": [\#(steps)]}"#
+        }
+        let passed = #"{"number": 1, "tool": "tap_element", "status": "passed"}"#
+        let ended = RunOutcome.Failure(kind: "interrupted", reason: .missingEvidence)
+        #expect(ended.text == "ended by a signal [missing_evidence]")
+        #expect(try await failure(report(""), status: status) == ended)
+        #expect(try await failure(report(passed), status: status) == ended)
+        let inFlight = #"{"number": 2, "tool": "wait_for", "status": "unknown", "result": {"failure_kind": "interrupted"}}"#
+        #expect(
+            try await failure(report("\(passed), \(inFlight)"), status: status)
+                == .init(step: 2, tool: "wait_for", kind: "interrupted", reason: .missingEvidence))
+        let missed = #"{"number": 2, "tool": "tap_element", "status": "failed", "result": {"failure_kind": "selector_miss"}}"#
+        #expect(
+            try await failure(report(missed, verdict: "fail", reason: "selector_miss"), status: status)
+                == .init(step: 2, tool: "tap_element", kind: "selector_miss", reason: .assertion))
+    }
+
+    @Test("A failed cleanup is the reason only when nothing else says why the run didn't pass")
+    func cleanup() async throws {
+        let released = #"{"extension": "moq", "ok": true, "message": "Released"}"#
+        let warned = #"{"extension": "moq", "ok": false, "message": "No request reached it"}"#
+        let failed = #"{"extension": "auth", "ok": false, "message": "Not restored", "failure_kind": "environment_error"}"#
+        func report(_ step: String, teardown: String, verdict: String = "pass") -> String {
+            #"{"verdict": "\#(verdict)", "steps": [\#(step)], "teardown": [\#(teardown)]}"#
+        }
+        let passed = #"{"number": 1, "tool": "tap_element", "status": "passed"}"#
+        let expected = RunOutcome.Failure(kind: "environment_error", reason: .cleanup)
+        #expect(expected.text == "cleanup after the last step (environment_error) [cleanup]")
+        #expect(try await failure(report(passed, teardown: "\(released), \(warned), \(failed)"), status: 143) == expected)
+        #expect(try await failure(report(passed, teardown: "\(released), \(warned)"), status: 143) == nil)
+
+        let undecided = report(passed, teardown: failed, verdict: "unknown")
+        #expect(try await failure(undecided, status: 4) == .init(reason: .missingEvidence))
+        for (kind, reason) in [("selector_miss", FailureReason.assertion), ("something_new", nil)] {
+            let step = #"{"number": 1, "tool": "tap_element", "status": "failed", "result": {"failure_kind": "\#(kind)"}}"#
+            #expect(
+                try await failure(report(step, teardown: failed, verdict: "fail"))
+                    == .init(step: 1, tool: "tap_element", kind: kind, reason: reason))
+        }
+        let notStarted = #"{"verdict": "fail", "verdict_reason": "extension_not_started", "steps": [], "teardown": [\#(failed)]}"#
+        #expect(try await failure(notStarted) == .init(kind: "extension_not_started", reason: .setup))
+    }
+
+    @Test("A failed cleanup doesn't fail a run that passed")
+    func cleanupAfterPass() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "uita-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let report = #"{"verdict": "pass", "steps": [{"number": 1, "tool": "tap_element", "status": "passed"}], "teardown": [{"extension": "auth", "ok": false, "message": "Not restored", "failure_kind": "environment_error"}]}"#
+        let result = await FlowInvocation(runner: OneRunAmoo(status: 0, report: report), amoo: "amoo", timeout: nil).run(
+            flow: "flow.amoo.json", runtime: nil, directory: directory, extraArguments: [])
+        #expect(result.passed)
+        #expect(result.failure == nil)
+    }
+
     @Test("Exit 0, exit 4 and an unknown step are missing evidence, whatever the step says")
     func undecided() async throws {
         let mismatch = #"{"failure_kind": "assertion_mismatch"}"#

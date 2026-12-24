@@ -302,6 +302,7 @@ struct ExtensionHandlerTests {
             request(#"{"protocol":1,"verb":"flow_end","state":\#(state),"passed":true,"apps_launched":1,"app_terminated":true}"#))
         #expect(reply.ok == false)
         #expect(reply.message?.contains("no request reached this session") == true)
+        #expect(reply.result == nil, "the session is released, so no cleanup failed")
         #expect(await transport.sent.last?.method == "DELETE")
     }
 
@@ -326,6 +327,12 @@ struct ExtensionHandlerTests {
             request(#"{"protocol":1,"verb":"flow_end","state":\#(state),"passed":true}"#))
         #expect(released.ok == true)
         #expect(await transport.sent.last?.path == "/_admin/sessions/S-1")
+
+        let refusing = StubTransport(["DELETE /_admin/sessions/S-1": [.status(500)]])
+        let kept = try await handler(refusing).handle(
+            request(#"{"protocol":1,"verb":"flow_end","state":\#(state),"passed":true}"#))
+        #expect(kept.ok == false)
+        #expect(kept.result == ExtensionFailureKind.environmentError.result)
 
         let none = try await handler(StubTransport([:]))
             .handle(request(#"{"protocol":1,"verb":"flow_end","state":null,"passed":false}"#))

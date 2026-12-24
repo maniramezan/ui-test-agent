@@ -32,8 +32,9 @@ public struct RunOutcome: Codable, Sendable, Equatable {
         public var name: String?
         public var tool: String?
         /// amoo's classification of the failure, never its message text. For a run amoo ended before
-        /// step 1, its `verdict_reason`; for one with no failed step otherwise, what is wrong with the
-        /// report: `report_missing`, `report_unreadable`, `report_empty` or `report_not_passed`.
+        /// step 1 or a signal ended, its `verdict_reason`; for a failed cleanup, the extension's
+        /// `failure_kind`; for one with no failed step otherwise, what is wrong with the report:
+        /// `report_missing`, `report_unreadable`, `report_empty` or `report_not_passed`.
         public var kind: String?
         /// Why the run failed; nil when nothing uita knows says so.
         public var reason: FailureReason?
@@ -60,6 +61,12 @@ public struct RunOutcome: Codable, Sendable, Equatable {
             }
             let kindText = kind.map { " (\($0))" } ?? ""
             guard step != nil || tool != nil || name != nil else {
+                if reason == .cleanup {
+                    return "cleanup after the last step\(kindText)"
+                }
+                if kind == FlowInvocation.interrupted {
+                    return "ended by a signal"
+                }
                 if let problem = kind.flatMap(ReportProblem.init(rawValue:)) {
                     return problem == .missing && reason == .setup ? "amoo didn't start" : problem.explanation
                 }

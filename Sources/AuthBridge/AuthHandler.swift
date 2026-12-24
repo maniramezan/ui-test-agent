@@ -103,11 +103,11 @@ public struct AuthHandler: Sendable {
             return (reply, nil)
         } catch {
             Self.logger.error("Extension call failed", error: error, context: context)
-            let kind = (error as? AuthError)?.failureKind ?? ExtensionFailureKind(ErrorClassification.of(error).failureClass)
+            let sendsKind = ["step", "flow_end"].contains(request.verb)
             return (
                 AuthReply(
-                    ok: false, message: error.localizedDescription, result: request.verb == "step" ? kind.result : nil,
-                    state: request.state),
+                    ok: false, message: error.localizedDescription,
+                    result: sendsKind ? ExtensionFailureKind(thrown: error).result : nil, state: request.state),
                 error
             )
         }

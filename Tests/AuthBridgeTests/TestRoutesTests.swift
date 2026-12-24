@@ -199,6 +199,8 @@ struct TestRoutesTests {
         let failed = try await handler(transport).handle(flowEnd(Self.inSession))
         #expect(failed.ok == false)
         #expect(failed.message?.contains("answered 500") == true)
+        #expect(failed.result == ExtensionFailureKind.environmentError.result)
+        #expect(first.result == nil)
     }
 
     @Test("Without a session, flow_end undoes the first change to each account")

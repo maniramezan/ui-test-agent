@@ -25,8 +25,8 @@ checkout_tool() {
     git -C "$destination/$1" checkout --detach "$2"
 }
 
-checkout_tool amoo-ai f437f453943ee37ce0f7f0a26dafd871664f2e72
-checkout_tool moqserver 8abac9c8e694f28d0f16d5dbf5c523935cf4d922
+checkout_tool amoo-ai 623339d803782d072235480de097e05fc44d77a4
+checkout_tool moqserver 96dcd234b5811de7b2e7107e598c7615b67c7861
 swift build --package-path "$destination/amoo-ai" --product amoo
 swift build --package-path "$destination/moqserver/server" --product moqserver
 swift build --package-path "$destination/moqserver/server" --product moq-author

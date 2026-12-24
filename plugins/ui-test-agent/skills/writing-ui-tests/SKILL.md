@@ -209,11 +209,12 @@ passed. A failed run says where and why in `failure`; start from its `reason`:
 - `setup`: the run never got to judge the app: a failed precondition, a system dialog in front, a device
   failure, or no step ran (`kind` `flow_refused`, `flow_error` or `extension_not_started`; `report_missing`
   here means amoo didn't start, so check the `--amoo` command). `flow_refused` is a mistake in the flow or
-  the command line; `amoo.log` names it. On a `moq.*` or `auth.*` step, `usage_error` is a mistake in the
+  the command line; `message` in `report.json` (a newer amoo) or `amoo.log` names it. On a `moq.*` or `auth.*` step, `usage_error` is a mistake in the
   flow or the config, `environment_error` a server that didn't answer or refused, and `tool_error` a
   defect in the extension or another server on the port.
 - `missing_evidence`: nothing says whether the app is right: amoo couldn't decide, or left no usable
-  report (`kind` `report_missing` or `report_unreadable`; read the run's `amoo.log`). On a `moq.assert_*`
+  report (`kind` `report_missing` or `report_unreadable`; read the run's `amoo.log`), or something other
+  than uita stopped amoo with a signal (`interrupted`). On a `moq.assert_*`
   step, moqserver runs without the capture flag the check needs (`capture_off`) or couldn't check every
   request (`request_check_undecided`, such as a body cut at the capture limit): the message says which.
 - `unsupported_capability`: the moqserver is too old for the step, or the config's `auth.routes` lacks the
@@ -226,7 +227,10 @@ passed. A failed run says where and why in `failure`; start from its `reason`:
   failed; an older one dies at once. With no `report.json` in the run's directory, take `flow_end` as
   skipped: an account an `auth.*` step disabled or deleted stays that way, and a session on the
   backend's test routes stays open. Put such an account back before the next run.
-- `cleanup`: reserved, not reported yet.
+- `cleanup`: every step passed, a signal then ended amoo, and an extension couldn't put back what it had set
+  up (`kind` says why). The app isn't to blame; the run's `report.json` names the extension under `teardown`.
+  A failed cleanup never changes a run that passed or that failed at a step, so look at `teardown` there too
+  when later runs find an account or a session in the wrong state.
 - none: uita doesn't know the cause; read the step's message.
 
 The summary groups failures by step, tool, kind and reason. Open one failing run's `report.json`

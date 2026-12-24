@@ -121,7 +121,9 @@ run's failure reason. Nothing classifies on message text.
 | `tool_error` | The server's answer made no sense: our defect, or another server on the port. |
 
 For the first two, `result` is moqserver's whole answer with the kind added; for the others it holds only the
-kind. A `flow_start` or `flow_end` that fails has none: amoo reads it from steps only.
+kind. A `flow_end` that can't release the session sends its kind the same way, which amoo keeps in the
+report's `teardown` (from `0866f86`; an older amoo drops it). The warning that no request reached the session
+has none, since nothing is left behind. A `flow_start` that fails has none: amoo reads none there.
 
 ## Flow end
 
@@ -177,7 +179,8 @@ extension step after the launch, and [`uita lint --for-generation`](uita.md) ref
   it: through the flow variable `moq_config`, which amoo sends with `emit`, then `AMOO_EXT_MOQ_CONFIG`. The
   generated test reads `MOQ_PORT` at run time (`TEST_RUNNER_MOQ_PORT=<port> xcodebuild test`), defaulting to
   the config's port. The test target depends on moqserver's `MoqTestSupport` product, pinned by repository URL
-  and commit (moqserver `5db59dd`; `body`, `distinct` and `increasing` need `3001d07` or later).
+  and commit (moqserver `96dcd23`, whose Swift package needs Swift 6.4.4 and iOS 15 or later; `body`, `distinct` and
+  `increasing` need `3001d07` or later).
 - For Espresso and Compose the same calls come out in Kotlin (`com.moqserver.testsupport.MoqClient`, from
   JitPack as `com.github.ArjangConsulting:moqserver:<10-character sha>`). The setup opens the session on the
   Android platform's `appHost`, which is where both the app and the test reach the server from a device,

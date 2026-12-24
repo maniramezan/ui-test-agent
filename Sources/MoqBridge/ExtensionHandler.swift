@@ -81,11 +81,11 @@ public struct ExtensionHandler: Sendable {
                 try await flowStart(request)
             }
         case "step":
-            return await failing(context, state: request.state, isStep: true) {
+            return await failing(context, state: request.state, sendsKind: true) {
                 try await step(request)
             }
         case "flow_end":
-            return await failing(context, state: request.state) {
+            return await failing(context, state: request.state, sendsKind: true) {
                 try await flowEnd(request)
             }
         default:
@@ -96,7 +96,7 @@ public struct ExtensionHandler: Sendable {
     private func failing(
         _ context: String,
         state: BridgeState?,
-        isStep: Bool = false,
+        sendsKind: Bool = false,
         _ body: () async throws -> ExtensionReply
     ) async -> (reply: ExtensionReply, error: (any Error)?) {
         do {
@@ -108,7 +108,7 @@ public struct ExtensionHandler: Sendable {
             let kind = (error as? BridgeError)?.failureKind ?? ExtensionFailureKind(ErrorClassification.of(error).failureClass)
             return (
                 ExtensionReply(
-                    ok: false, message: error.localizedDescription, result: isStep ? kind.result : nil, state: state),
+                    ok: false, message: error.localizedDescription, result: sendsKind ? kind.result : nil, state: state),
                 error
             )
         }
@@ -184,7 +184,8 @@ public struct ExtensionHandler: Sendable {
         try await lifecycle.end(sessionId: state.sessionId)
         var message = "Released moqserver session \(state.sessionId)"
         if let launched = request.appsLaunched, launched > 0, summary.requests == 0 {
-            // amoo shows ok: false as a teardown warning; it never changes the run's result.
+            // amoo shows ok: false as a teardown warning; it never changes the run's result. No
+            // failure_kind: the session is released, so no cleanup failed.
             message +=
                 ". The run launched \(launched) app(s) but no request reached this session: the app may have launched without the session key and called its real backend. Add moq.assert_session_reached after the launch to fail the run on this."
             return ExtensionReply(ok: false, message: message, state: state)

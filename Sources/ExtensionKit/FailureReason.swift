@@ -11,12 +11,12 @@ public enum FailureReason: String, Codable, Sendable, Equatable, Hashable, CaseI
     case assertion
     /// The run was stopped at its deadline.
     case timeout
-    /// Reserved for a run whose cleanup failed. No tool reports it yet.
+    /// Every step passed, the run still didn't, and an extension says it couldn't put back what it set up.
     case cleanup
 }
 
-/// The `failure_kind`s an extension gives a failed `moq.*` or `auth.*` step in its reply's `result`,
-/// each with its reason.
+/// The `failure_kind`s an extension gives a failed `moq.*` or `auth.*` step, or a `flow_end` that left
+/// something behind, in its reply's `result`, each with the reason of a failed step.
 public enum ExtensionFailureKind: String, Sendable, Equatable, CaseIterable {
     /// The server lacks a capability, or the config a route, that the step needs.
     case missingCapability = "missing_capability"
@@ -45,7 +45,7 @@ public enum ExtensionFailureKind: String, Sendable, Equatable, CaseIterable {
     /// The key amoo and uita read the kind from in a step's `result`.
     public static let resultKey = "failure_kind"
 
-    /// The `result` of a step that failed before it had one of its own.
+    /// The `result` of a step that failed before it had one of its own, and of a failed `flow_end`.
     public var result: JSONValue {
         .object([Self.resultKey: .string(rawValue)])
     }

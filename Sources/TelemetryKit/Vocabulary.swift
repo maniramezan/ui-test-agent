@@ -91,7 +91,7 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
 
     /// amoo's tools, from its tool catalog and flow runner.
     static let amooTools: Set<String> = [
-        "analyze_ai_testability", "assert_absent", "assert_accessibility_journey", "assert_checked",
+        "activate_application", "analyze_ai_testability", "assert_absent", "assert_accessibility_journey", "assert_checked",
         "assert_enabled", "assert_posture", "assert_screen_changed", "assert_selected", "assert_selected_count",
         "assert_state_description",
         "assert_talkback_speech", "assert_value", "assert_visible", "audit_accessibility",
@@ -114,8 +114,12 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
     /// The failure kinds amoo's own steps and this repo's extensions report.
     static let failureKinds: Set<String> = [
         "assertion_mismatch", "checked_reports_selection", "expectation_not_met", "expectation_unverified",
-        "observation_failed", "posture_mismatch", "posture_not_controllable", "posture_unknown",
+        "interrupted", "observation_failed", "posture_mismatch", "posture_not_controllable", "posture_unknown",
         "posture_unsupported", "selector_miss", "start_covered", "system_dialog_after_gesture", "unsupported_property",
+        "accessibility_not_granted", "change_refused", "desktop_session_missing", "device_hub_accessibility_error",
+        "device_hub_busy", "device_hub_controls_missing", "device_hub_device_not_shown", "device_hub_invalid_copy",
+        "device_hub_multiple_copies", "device_hub_name_ambiguous", "device_hub_not_running",
+        "device_hub_selection_changed", "device_hub_timeout", "posture_not_reached", "unsupported_host",
         "missing_capability", "capture_off", "usage_error", "environment_error", "tool_error",
         "request_check_failed", "request_check_undecided",
     ]

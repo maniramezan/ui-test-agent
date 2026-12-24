@@ -108,7 +108,7 @@ extension AuthError: TelemetryClassified {
         }
     }
 
-    /// The `failure_kind` a step that threw this error replies with.
+    /// The `failure_kind` a step or `flow_end` that met this error replies with.
     var failureKind: ExtensionFailureKind {
         switch self {
         case .noRoute, .unsupportedSelector:
@@ -118,5 +118,12 @@ extension AuthError: TelemetryClassified {
             .accountMismatch, .accountNotCreated:
             ExtensionFailureKind(failureClass)
         }
+    }
+}
+
+extension ExtensionFailureKind {
+    /// The kind of any error an `auth.*` call met.
+    init(thrown error: any Error) {
+        self = (error as? AuthError)?.failureKind ?? ExtensionFailureKind(ErrorClassification.of(error).failureClass)
     }
 }

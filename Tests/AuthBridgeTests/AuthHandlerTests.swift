@@ -271,6 +271,7 @@ struct AuthHandlerTests {
         #expect(reply.ok == false)
         #expect(reply.message?.contains("a@example.com") == true)
         #expect(reply.message?.contains("DUPLICATE_LOCAL_ID") == true)
+        #expect(reply.result == ExtensionFailureKind.environmentError.result)
         #expect(await transport.sent.last?.body == .object(["localId": .string("u-1"), "disableUser": .bool(false)]))
     }
 }

@@ -286,6 +286,7 @@ struct EmulatorProvider: AccountProvider {
             return AuthReply(ok: true, message: "No accounts to restore")
         }
         var failures: [String] = []
+        var kind: ExtensionFailureKind?
         for (key, original) in originals.sorted(by: { $0.key < $1.key }) {
             do {
                 if let current = try await client.lookup(original.email == nil ? .uid(original.localId) : .email(key)) {
@@ -299,11 +300,12 @@ struct EmulatorProvider: AccountProvider {
             } catch {
                 Self.logger.error("Could not restore account", error: error, context: "localId=\(original.localId)")
                 failures.append("\(key): \(error.localizedDescription)")
+                kind = kind ?? ExtensionFailureKind(thrown: error)
             }
         }
         guard failures.isEmpty else {
             return AuthReply(
-                ok: false, message: "Could not restore " + failures.joined(separator: "; "), state: state)
+                ok: false, message: "Could not restore " + failures.joined(separator: "; "), result: kind?.result, state: state)
         }
         return AuthReply(ok: true, message: "Restored \(originals.count) account(s)", state: state)
     }
