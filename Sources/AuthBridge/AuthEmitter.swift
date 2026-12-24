@@ -265,13 +265,13 @@ public struct AuthEmitter: Sendable {
     /// With `callback`, an `ActivityLifecycleCallback` adds the launch keys to the activity's
     /// intent; without, they go back as `launch_environment`, read from a member.
     private func kotlinSetup(_ config: AuthConfig, callback: Bool) -> EmitReply {
-        var values = ["baseURL": Self.kotlinEscaped(config.launchBaseURL(platform: "android"))]
-        if config.hasRunPool {
-            // In braces, since the text after it can continue a Kotlin name.
-            values["sessionId"] = "${authSession}"
-        }
+        let values = ["baseURL": Self.kotlinEscaped(config.launchBaseURL(platform: "android"))]
         let extras = (config.launchEnvironment ?? [:]).sorted(by: { $0.key < $1.key }).map { key, template in
-            let value = AuthConfig.render(Self.kotlinEscaped(template), open: "{{", close: "}}", values: values)
+            var value = AuthConfig.render(Self.kotlinEscaped(template), open: "{{", close: "}}", values: values)
+            // Last, since the text after the session id decides how it is written.
+            if config.hasRunPool {
+                value = KotlinReference.joining(value.components(separatedBy: "{{sessionId}}"), with: "authSession")
+            }
             return "authLaunchExtras[\(Self.kotlinLiteral(key))] = \"\(value)\""
         }
         var imports = config.provider == .testRoutes ? Self.kotlinRouteImports : []
@@ -317,7 +317,7 @@ public struct AuthEmitter: Sendable {
 
     /// `route`'s path as a Kotlin string literal, with `{session}` read from the test's member.
     static func kotlinPath(of route: AuthConfig.Route, selector: AccountSelector?) -> String {
-        "\"\(pathParts(of: route, selector: selector).map(kotlinEscaped).joined(separator: "${authSession}"))\""
+        "\"\(KotlinReference.joining(pathParts(of: route, selector: selector).map(kotlinEscaped), with: "authSession"))\""
     }
 
     private func kotlinMembers(

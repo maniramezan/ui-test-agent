@@ -46,8 +46,8 @@ class FilterMockedTest {
         moqSession = moqClient
         val moqSessionId = checkNotNull(moqClient.sessionId) { "moqserver returned no session id" }
         moqLaunchExtras["APP_AUTH_EMULATOR_HOST"] = "10.0.2.2:9099"
-        moqLaunchExtras["APP_MOCK_BASE_URL"] = "${moqBaseUrl}"
-        moqLaunchExtras["APP_MOCK_SESSION"] = "${moqSessionId}"
+        moqLaunchExtras["APP_MOCK_BASE_URL"] = "$moqBaseUrl"
+        moqLaunchExtras["APP_MOCK_SESSION"] = "$moqSessionId"
     }
 
     @After

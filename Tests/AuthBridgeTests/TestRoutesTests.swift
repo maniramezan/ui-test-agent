@@ -273,7 +273,7 @@ struct AuthEmitterTests {
         let section = TestRoutesTests.section.replacingOccurrences(
             of: #""PUT", "path": "/_test/accounts/{email}/disabled""#,
             with: #""PUT", "path": "/_test/sessions/{session}/accounts/{email}/disabled""#)
-        let session = framework == "xcuitest" ? #"\(authSession)"# : "${authSession}"
+        let session = framework == "xcuitest" ? #"\(authSession)"# : "$authSession"
         let call = framework == "xcuitest" ? "try authExpect" : "authExpect"
         for email in ["auth-session-placeholder@example.com", "user@example.com"] {
             for (section, prefix) in [(TestRoutesTests.section, ""), (section, "/sessions/\(session)")] {
@@ -298,7 +298,7 @@ struct AuthEmitterTests {
         #expect(reply.protocol == 2)
         #expect(reply.lines == [
             #"authLaunchExtras["APP_BASE_URL"] = "http://10.0.2.2:8081""#,
-            #"authLaunchExtras["APP_TEST_SESSION"] = "${authSession}""#,
+            #"authLaunchExtras["APP_TEST_SESSION"] = "$authSession""#,
         ])
         #expect(reply.launchEnvironment == [
             "APP_BASE_URL": #"authLaunchExtras.getValue("APP_BASE_URL")"#,
@@ -400,7 +400,7 @@ struct AuthEmitterTests {
         #expect(
             reply.lines == [
                 #"authLaunchExtras["APP_BASE_URL"] = "http://10.0.2.2:8081""#,
-                #"authLaunchExtras["APP_TEST_SESSION"] = "${authSession}""#,
+                #"authLaunchExtras["APP_TEST_SESSION"] = "$authSession""#,
                 "ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(authLaunchCallback)",
             ])
         let members = try #require(reply.members)
@@ -417,7 +417,7 @@ struct AuthEmitterTests {
         #expect(
             teardown.lines == [
                 "ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(authLaunchCallback)",
-                #"runCatching { authCall("DELETE", "/_test/sessions/${authSession}") }"#,
+                #"runCatching { authCall("DELETE", "/_test/sessions/$authSession") }"#,
             ])
         let step = emitter.handle(
             EmitRequest(

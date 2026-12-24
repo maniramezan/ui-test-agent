@@ -543,7 +543,7 @@ struct AccountSelectorTests {
             """#
         #expect(try emit(auth, framework: "xcuitest", ["uid": "a/1"]).lines == [#"try authExpect("DELETE", "/a/a%2F1")"#])
         #expect(try emit(auth, framework: "compose", ["kind": "anonymous"]).lines
-            == [#"authExpect("DELETE", "/s/${authSession}/anonymous")"#])
+            == [#"authExpect("DELETE", "/s/$authSession/anonymous")"#])
         let code = try emit(auth, framework: "xcuitest", ["uid": "${id}"], code: ["/uid": "account.uid"])
         #expect(code.ok == false)
         #expect(code.message?.contains("/uid") == true)
@@ -584,7 +584,7 @@ struct AccountSelectorTests {
         #expect(emitter.handle(EmitRequest(framework: "xcuitest", phase: "teardown")) == EmitReply())
 
         let kotlin = emitter.handle(EmitRequest(framework: "compose", platform: "android", phase: "setup"))
-        #expect(kotlin.lines?.first == #"authLaunchExtras["APP_AUTH_TENANT"] = "${authSession}""#)
+        #expect(kotlin.lines?.first == #"authLaunchExtras["APP_AUTH_TENANT"] = "$authSession""#)
         #expect(kotlin.members?.count == 3)
         #expect(kotlin.members?.contains { $0.contains("authCall") } == false)
         #expect(kotlin.imports?.contains("java.util.UUID") == true)

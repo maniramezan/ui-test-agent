@@ -258,12 +258,10 @@ public struct TestEmitter: Sendable {
             "val moqSessionId = checkNotNull(moqClient.sessionId) { \"moqserver returned no session id\" }",
         ]
         for (key, template) in platform.launchEnvironment.sorted(by: { $0.key < $1.key }) {
-            let value = try LaunchTemplate.render(
-                Self.kotlinEscaped(template),
-                values: [
-                    LaunchTemplate.baseURL: "${moqBaseUrl}",
-                    LaunchTemplate.sessionId: "${moqSessionId}",
-                ])
+            let value = [LaunchTemplate.baseURL: "moqBaseUrl", LaunchTemplate.sessionId: "moqSessionId"]
+                .reduce(Self.kotlinEscaped(template)) { text, entry in
+                    KotlinReference.joining(text.components(separatedBy: "{{\(entry.key)}}"), with: entry.value)
+                }
             lines.append("moqLaunchExtras[\(Self.kotlinLiteral(key))] = \"\(value)\"")
         }
         guard callback else {

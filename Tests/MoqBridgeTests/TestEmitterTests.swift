@@ -250,8 +250,8 @@ struct TestEmitterTests {
         #expect(lines.first == #"val moqPort = InstrumentationRegistry.getArguments().getString("MOQ_PORT") ?: "8080""#)
         #expect(lines.contains(#"val moqBaseUrl = "http://10.0.2.2:$moqPort""#))
         #expect(lines.contains("val moqClient = MoqClient(moqBaseUrl).createSession()"))
-        #expect(lines.contains(#"moqLaunchExtras["APP_MOCK_BASE_URL"] = "${moqBaseUrl}/api""#))
-        #expect(lines.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "${moqSessionId}""#))
+        #expect(lines.contains(#"moqLaunchExtras["APP_MOCK_BASE_URL"] = "$moqBaseUrl/api""#))
+        #expect(lines.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "$moqSessionId""#))
         #expect(lines.last == "ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(moqLaunchCallback)")
 
         let teardown = try TestEmitter(environment: [:]).handle(
@@ -260,6 +260,26 @@ struct TestEmitterTests {
             "ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(moqLaunchCallback)",
             "moqSession?.closeSession()",
         ])
+    }
+
+    @Test(
+        "A Kotlin launch key braces a name only when the text after it would continue the name, and leaves user text escaped",
+        arguments: [
+            ("{{sessionId}}_x", "${moqSessionId}_x"),
+            ("{{baseURL}}{{sessionId}}{{baseURL}}v1", "$moqBaseUrl$moqSessionId${moqBaseUrl}v1"),
+            (#"\{{sessionId}}\"#, #"\\$moqSessionId\\"#),
+            ("${moqSessionId} ${{sessionId}}", #"\${moqSessionId} \$$moqSessionId"#),
+        ])
+    func kotlinLaunchKeyNames(template: String, expected: String) throws {
+        let url = try configFile()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let quoted = String(decoding: try JSONEncoder().encode(template), as: UTF8.self)
+        let config = try String(contentsOf: url, encoding: .utf8)
+            .replacingOccurrences(of: #""APP_MOCK_SESSION":"{{sessionId}}""#, with: #""APP_MOCK_SESSION":"{{sessionId}}","APP_X":\#(quoted)"#)
+        try Data(config.utf8).write(to: url)
+        let reply = try TestEmitter(environment: [:]).handle(
+            EmitRequest(framework: "compose", platform: "android", phase: "setup", vars: ["moq_config": url.path]))
+        #expect(reply.lines?.contains(#"moqLaunchExtras["APP_X"] = "\#(expected)""#) == true, "\(reply.lines ?? [])")
     }
 
     @Test("With protocol 2, Kotlin launch keys go back as launch_environment, read from a member, and no callback is set")
@@ -275,7 +295,7 @@ struct TestEmitterTests {
             "APP_MOCK_BASE_URL": #"moqLaunchExtras.getValue("APP_MOCK_BASE_URL")"#,
             "APP_MOCK_SESSION": #"moqLaunchExtras.getValue("APP_MOCK_SESSION")"#,
         ])
-        #expect(reply.lines?.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "${moqSessionId}""#) == true)
+        #expect(reply.lines?.contains(#"moqLaunchExtras["APP_MOCK_SESSION"] = "$moqSessionId""#) == true)
         #expect(reply.lines?.contains { $0.contains("Lifecycle") } == false)
         #expect(reply.members?.contains { $0.contains("ActivityLifecycleCallback") } == false)
         #expect(reply.imports?.contains { $0.contains(".lifecycle.") } == false)

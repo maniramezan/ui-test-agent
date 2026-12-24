@@ -81,7 +81,7 @@ struct HarnessSessionTests {
 
         let kind = Self.step("delete_user", "kind", "anonymous")
         let email = Self.step("disable_user", "email", "a@example.com")
-        for (framework, call, session) in [("xcuitest", "try authExpect", #"\(authSession)"#), ("espresso", "authExpect", "${authSession}")] {
+        for (framework, call, session) in [("xcuitest", "try authExpect", #"\(authSession)"#), ("espresso", "authExpect", "$authSession")] {
             let context = Self.context(framework)
             #expect(try emit(Self.routes, framework: framework, phase: "step", context: context, step: kind).lines
                 == [#"\#(call)("DELETE", "/s/\#(session)/anonymous")"#])
