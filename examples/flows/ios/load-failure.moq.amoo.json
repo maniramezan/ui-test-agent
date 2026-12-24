@@ -38,12 +38,7 @@
     {
       "name": "Sign in",
       "tool": "tap_element",
-      "arguments": { "id": "signIn.submit", "expect_id": "tasks.error", "expect_timeout_ms": 10000 }
-    },
-    {
-      "name": "The list says the server had a problem",
-      "tool": "assert_visible",
-      "arguments": { "id": "tasks.error", "contains_text": "The server had a problem (500)" }
+      "arguments": { "id": "signIn.submit", "expect_id": "tasks.error", "expect_contains_text": "The server had a problem (500)", "expect_timeout_ms": 10000 }
     },
     {
       "name": "The app reached this run's session",

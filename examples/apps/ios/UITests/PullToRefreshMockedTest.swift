@@ -55,15 +55,14 @@ nonisolated final class PullToRefreshMockedTest: XCTestCase {
         let submit = app.descendants(matching: .any)["signIn.submit"]
         waitForHittability(submit, named: "submit", timeout: 5.0)
         submit.tap()
-        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch, named: "count", timeout: 10.0)
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).firstMatch, named: "count", timeout: 10.0)
         _ = try moq().assertRequest(timeout: 5)
-        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
-        waitForHittability(count, named: "count", timeout: 5.0)
         moqMarkBeforePull = try moq().mark()
         let list = app.descendants(matching: .any)["tasks.list"]
         waitForHittability(list, named: "list", timeout: 5.0)
         swipe(from: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)), by: CGVector(dx: 0, dy: list.frame.height * 0.7), milliseconds: 800)
         _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer")], since: XCTUnwrap(moqMarkBeforePull), timeout: 5)
+        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
         waitForHittability(count, named: "count", timeout: 5.0)
         _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, since: XCTUnwrap(moqMarkBeforePull))
         try moq().assertNoRejectedRequests()

@@ -55,9 +55,7 @@ nonisolated final class LoadFailureMockedTest: XCTestCase {
         let submit = app.descendants(matching: .any)["signIn.submit"]
         waitForHittability(submit, named: "submit", timeout: 5.0)
         submit.tap()
-        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.error").firstMatch, named: "error", timeout: 10.0)
-        let error = app.descendants(matching: .any).matching(identifier: "tasks.error").matching(NSPredicate(format: "label CONTAINS %@", "The server had a problem (500)")).element
-        waitForHittability(error, named: "error", timeout: 5.0)
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.error").matching(NSPredicate(format: "label CONTAINS %@", "The server had a problem (500)")).firstMatch, named: "error", timeout: 10.0)
         _ = try moq().assertRequest(timeout: 5)
         let retry = app.descendants(matching: .any)["tasks.retry"]
         waitForHittability(retry, named: "retry", timeout: 5.0)

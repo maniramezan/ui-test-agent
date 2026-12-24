@@ -67,9 +67,7 @@ nonisolated final class FilterTest: XCTestCase {
         let submit = app.descendants(matching: .any)["signIn.submit"]
         waitForHittability(submit, named: "submit", timeout: 5.0)
         submit.tap()
-        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch, named: "count", timeout: 10.0)
-        let count2 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "25 tasks")).element
-        waitForHittability(count2, named: "count2", timeout: 5.0)
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "25 tasks")).firstMatch, named: "count", timeout: 10.0)
         let filter = app.descendants(matching: .any)["tasks.filter"]
         waitForHittability(filter, named: "filter", timeout: 5.0)
         filter.tap()
@@ -79,8 +77,8 @@ nonisolated final class FilterTest: XCTestCase {
         waitForAbsence(app.descendants(matching: .any).matching(identifier: "filter.done").firstMatch, named: "done2", timeout: 5.0)
         let filterLabel = app.descendants(matching: .any).matching(identifier: "tasks.filterLabel").matching(NSPredicate(format: "label CONTAINS %@", "Done")).element
         waitForHittability(filterLabel, named: "filterLabel", timeout: 5.0)
-        let count3 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "8 tasks")).element
-        waitForHittability(count3, named: "count3", timeout: 5.0)
+        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "8 tasks")).element
+        waitForHittability(count, named: "count", timeout: 5.0)
     }
 }
 

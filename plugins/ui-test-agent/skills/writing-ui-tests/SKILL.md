@@ -88,6 +88,9 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
 - Launch with `device_launch_app`; set `"terminate_app_at_end": true`.
 - iOS, a flow that signs in: set `"dismiss_system_dialogs": true` at the top. Never tap the Save
   Password sheet in a step.
+  Check what sign-in shows in the sign-in tap itself (`expect_id` with `expect_contains_text`), not
+  in an `assert_visible` after it: the sheet can cover that separate check. This lowers the risk
+  only, since amoo looks for the sheet during a tap's wait just after it times out.
 - If the app takes planted faults at launch, set `"app_fault": ""` in `vars` and add the app's fault
   key with `${app_fault}` to every launch's `environment` (one `K=V` per line), so `uita faults` can
   measure which faults the flows catch. Only a failure whose `reason` is `assertion` (a failed check,

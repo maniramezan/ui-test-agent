@@ -55,10 +55,8 @@ nonisolated final class SwipeDeleteMockedTest: XCTestCase {
         let submit = app.descendants(matching: .any)["signIn.submit"]
         waitForHittability(submit, named: "submit", timeout: 5.0)
         submit.tap()
-        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch, named: "count", timeout: 10.0)
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).firstMatch, named: "count", timeout: 10.0)
         _ = try moq().assertRequest(timeout: 5)
-        let count2 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
-        waitForHittability(count2, named: "count2", timeout: 5.0)
         _ = try moq().assertRequest(endpoint: "GET /v1/tasks", times: 1, headers: [.scheme("Authorization", "Bearer"), .present("Cookie")], claims: ["sub": "user-1"])
         moqMarkBeforeDelete = try moq().mark()
         let task025Row = app.descendants(matching: .any)["tasks.row.task-025"]
@@ -70,8 +68,8 @@ nonisolated final class SwipeDeleteMockedTest: XCTestCase {
         delete.tap()
         waitForAbsence(app.descendants(matching: .any).matching(identifier: "tasks.row.task-025").firstMatch, named: "task025Row2", timeout: 5.0)
         _ = try moq().assertRequest(endpoint: "DELETE /v1/tasks/{id}", times: 1, since: XCTUnwrap(moqMarkBeforeDelete), timeout: 3)
-        let count3 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "2 tasks")).element
-        waitForHittability(count3, named: "count3", timeout: 5.0)
+        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "2 tasks")).element
+        waitForHittability(count, named: "count", timeout: 5.0)
         try moq().assertNoRejectedRequests()
         try moq().assertNoUnmatchedRequests()
         _ = try moq().assertAllRequestsCarrySession()

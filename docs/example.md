@@ -128,5 +128,9 @@ and check the per-device results separately.
   only on some simulators, and a tap while it slides in can be dropped. Generated Android tests don't answer system
   dialogs.
 
+  A flow also checks what sign-in shows in the sign-in tap (`expect_id` with `expect_contains_text`), not in an
+  `assert_visible` after it, which the sheet can cover. This lowers the risk only: during a tap's wait amoo looks
+  for the sheet just after the wait times out.
+
   Leave AutoFill on, as users' devices have it. When measuring a flow against the sheet, run `uita repeat
   --expect-system-dialog`: a pass with no answered sheet says nothing about the sheet.

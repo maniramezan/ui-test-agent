@@ -35,12 +35,7 @@
     {
       "name": "Sign in",
       "tool": "tap_element",
-      "arguments": { "id": "signIn.submit", "expect_id": "tasks.count", "expect_timeout_ms": 10000 }
-    },
-    {
-      "name": "The tasks are listed",
-      "tool": "assert_visible",
-      "arguments": { "id": "tasks.count", "contains_text": "25 tasks" }
+      "arguments": { "id": "signIn.submit", "expect_id": "tasks.count", "expect_contains_text": "25 tasks", "expect_timeout_ms": 10000 }
     },
     {
       "name": "Open the filter",

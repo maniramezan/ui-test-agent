@@ -33,17 +33,12 @@
     {
       "name": "Sign in",
       "tool": "tap_element",
-      "arguments": { "id": "signIn.submit", "expect_id": "tasks.count", "expect_timeout_ms": 10000 }
+      "arguments": { "id": "signIn.submit", "expect_id": "tasks.count", "expect_contains_text": "3 tasks", "expect_timeout_ms": 10000 }
     },
     {
       "name": "The app is talking to this run's session",
       "tool": "moq.assert_session_reached",
       "arguments": { "timeout_ms": 5000 }
-    },
-    {
-      "name": "The mocked tasks are listed",
-      "tool": "assert_visible",
-      "arguments": { "id": "tasks.count", "contains_text": "3 tasks" }
     },
     {
       "name": "The list was fetched once, with the token and the session cookie",

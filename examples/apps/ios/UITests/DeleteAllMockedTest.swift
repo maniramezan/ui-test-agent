@@ -55,9 +55,7 @@ nonisolated final class DeleteAllMockedTest: XCTestCase {
         let submit = app.descendants(matching: .any)["signIn.submit"]
         waitForHittability(submit, named: "submit", timeout: 5.0)
         submit.tap()
-        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch, named: "count", timeout: 10.0)
-        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).element
-        waitForHittability(count, named: "count", timeout: 5.0)
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "3 tasks")).firstMatch, named: "count", timeout: 10.0)
         _ = try moq().assertRequest(timeout: 5)
         let edit = app.descendants(matching: .any)["tasks.edit"]
         waitForHittability(edit, named: "edit", timeout: 5.0)

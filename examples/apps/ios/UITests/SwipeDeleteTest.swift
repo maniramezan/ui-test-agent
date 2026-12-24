@@ -67,9 +67,7 @@ nonisolated final class SwipeDeleteTest: XCTestCase {
         let submit = app.descendants(matching: .any)["signIn.submit"]
         waitForHittability(submit, named: "submit", timeout: 5.0)
         submit.tap()
-        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").firstMatch, named: "count", timeout: 10.0)
-        let count2 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "25 tasks")).element
-        waitForHittability(count2, named: "count2", timeout: 5.0)
+        waitForHittability(app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "25 tasks")).firstMatch, named: "count", timeout: 10.0)
         let task025Row = app.descendants(matching: .any)["tasks.row.task-025"]
         waitForHittability(task025Row, named: "task025Row", timeout: 5.0)
         swipe(from: task025Row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), by: CGVector(dx: -120, dy: 0), milliseconds: 600)
@@ -78,8 +76,8 @@ nonisolated final class SwipeDeleteTest: XCTestCase {
         waitForHittability(delete, named: "delete", timeout: 5.0)
         delete.tap()
         waitForAbsence(app.descendants(matching: .any).matching(identifier: "tasks.row.task-025").firstMatch, named: "task025Row2", timeout: 5.0)
-        let count3 = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "24 tasks")).element
-        waitForHittability(count3, named: "count3", timeout: 5.0)
+        let count = app.descendants(matching: .any).matching(identifier: "tasks.count").matching(NSPredicate(format: "label CONTAINS %@", "24 tasks")).element
+        waitForHittability(count, named: "count", timeout: 5.0)
     }
 }
 
