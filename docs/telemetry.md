@@ -37,7 +37,8 @@ Restated in: README.md ("Telemetry"). Change it in the same commit.
   its sentence allows that a malformed answer may come from the wrong server on the port: `uita` to stderr,
   the extensions in the reply's `message` and on stderr.
   The link opens `.github/ISSUE_TEMPLATE/tool-failure.yml` (labels `bug`, `tool-failure`) with a
-  `diagnostics` field holding the tool, version, command, error name, step tool and OS, and a
+  `diagnostics` field holding the tool, version, command, error name, OS and CPU type, plus the step tool
+  and the extension protocol's version when there are any, and a
   required `what-happened` the person writes. Nothing is sent until they submit it.
 - `uita repeat` and `uita faults` add one `uita.run.failure` event per distinct tool, failure kind and reason
   among the failed runs: `uita.flow.step.tool`, `uita.flow.failure_kind`, `uita.flow.failure_reason` (a

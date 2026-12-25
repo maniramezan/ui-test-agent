@@ -153,7 +153,7 @@ public enum FeedbackLink {
 
     /// The sentence a tool prints with the link.
     public static func message(service: Service, link: URL) -> String {
-        "This looks like a bug in \(service.rawValue), or it reached a server it doesn't expect. If it's a bug, please report it: the form opens prefilled with only the tool, its version, the command, the error and step names and the OS, and nothing is sent until you submit it: \(link.absoluteString)"
+        "This looks like a bug in \(service.rawValue), or it reached a server it doesn't expect. If it's a bug, please report it: the form opens prefilled with only the tool, its version, the command, the error and step names, the extension protocol's version, the OS and the CPU type, and nothing is sent until you submit it: \(link.absoluteString)"
     }
 
     /// The link and its sentence when `span` failed in a way that is our own defect.

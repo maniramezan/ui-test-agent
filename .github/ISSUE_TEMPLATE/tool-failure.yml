@@ -7,7 +7,8 @@ body:
     attributes:
       value: |
         The tool printed a link to this form. The diagnostics hold only the tool, its version, the
-        command, our own error name, the step's tool and the OS. Please don't paste paths, app ids,
+        command, our own error name, the step's tool, the extension protocol's
+        version, the OS and the CPU type. Please don't paste paths, app ids,
         hosts, configs, mock data or logs from a private project.
   - type: textarea
     id: diagnostics

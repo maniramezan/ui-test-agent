@@ -44,6 +44,7 @@ struct VocabularyTests {
     @Test("Tokens pass only listed names")
     func tokens() {
         #expect(Token.amooTool("tap_element").value == "tap_element")
+        #expect(Token.amooTool("highlight_a11y_issues").value == "highlight_a11y_issues")
         #expect(Token.amooTool("moq.assert_request").value == "moq.step")
         #expect(Token.amooTool("auth.zzleakmarkerzz").value == "auth.step")
         #expect(Token.failureKind("assertion_mismatch").value == "assertion_mismatch")

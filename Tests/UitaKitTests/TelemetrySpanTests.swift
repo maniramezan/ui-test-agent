@@ -51,6 +51,13 @@ struct TelemetrySpanTests {
         #expect(!(try record(span)).contains(Self.marker))
     }
 
+    @Test("The kinds uita gives a run no step explains are recorded by name")
+    func runKinds() {
+        for kind in ReportProblem.allCases.map(\.rawValue) + FlowInvocation.refusals + [FlowInvocation.interrupted] {
+            #expect(Token.failureKind(kind).value == kind)
+        }
+    }
+
     @Test("repeat: failures that differ only in their reason are events of their own, without one when there is none")
     func failureReasons() throws {
         let kind = "request_check_failed"

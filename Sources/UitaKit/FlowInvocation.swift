@@ -41,7 +41,7 @@ struct FlowRunResult: Sendable, Equatable {
 
 /// What is wrong with the report of a run that did not pass, when no step and no `verdict_reason`
 /// explains it; the outcome's `failure.kind`.
-enum ReportProblem: String {
+enum ReportProblem: String, CaseIterable {
     case missing = "report_missing"
     case unreadable = "report_unreadable"
     case empty = "report_empty"
@@ -170,7 +170,7 @@ struct FlowInvocation: Sendable {
     }
 
     /// The `verdict_reason`s amoo gives a run it ended before step 1.
-    private static let refusals: Set = ["flow_refused", "flow_error", "extension_not_started"]
+    static let refusals: Set = ["flow_refused", "flow_error", "extension_not_started"]
 
     /// amoo's `verdict_reason`, and the `failure_kind` of the step in flight, when a signal ended a run it
     /// couldn't decide; also uita's kind for a run a signal ended after its last step.

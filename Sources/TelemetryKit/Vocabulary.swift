@@ -102,6 +102,7 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
         "dismiss_keyboard", "dismiss_system_dialogs", "double_tap", "drag", "end_session", "fill_field",
         "find_element_by_description", "find_elements", "get_capabilities", "get_posture", "get_run_telemetry",
         "get_screen_context", "get_session_report", "get_verification_report", "get_view_hierarchy",
+        "highlight_a11y_issues",
         "is_keyboard_visible", "list_apps", "list_devices", "list_sessions", "long_press", "navigate_to", "open_url",
         "pinch", "press_back", "press_home", "press_key", "record_video", "reset_companion", "run_steps",
         "screenshot", "scroll", "scroll_to_element", "session_startup_status", "set_appearance",
@@ -111,7 +112,8 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
         "type_text", "wait_for", "webview_dom", "webview_eval",
     ]
 
-    /// The failure kinds amoo's own steps and this repo's extensions report.
+    /// The failure kinds amoo's own steps and this repo's extensions report, and those uita gives a run no
+    /// step explains: amoo's `verdict_reason` for a run it ended before step 1, or what is wrong with the report.
     static let failureKinds: Set<String> = [
         "assertion_mismatch", "checked_reports_selection", "expectation_not_met", "expectation_unverified",
         "interrupted", "observation_failed", "posture_mismatch", "posture_not_controllable", "posture_unknown",
@@ -122,6 +124,8 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
         "device_hub_selection_changed", "device_hub_timeout", "posture_not_reached", "unsupported_host",
         "missing_capability", "capture_off", "usage_error", "environment_error", "tool_error",
         "request_check_failed", "request_check_undecided",
+        "flow_refused", "flow_error", "extension_not_started",
+        "report_missing", "report_unreadable", "report_empty", "report_not_passed",
     ]
 
     private static func shaped(_ raw: String) -> Bool {
