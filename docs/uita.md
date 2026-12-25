@@ -93,7 +93,8 @@ whether amoo can compile each step, `amoo generate test` decides.
   quiets amoo's warning quiets this one.
 - `unknown-endpoint` (with `--bundle`): an `endpoint` isn't in the bundle, read with
   `moq-author endpoint list`; the message gives the closest key.
-- `tap-outcome` (warning): a `tap_element` has no `expect_*` and the next step doesn't observe anything.
+- `tap-outcome` (warning): a `tap_element` has no `expect_*`, and the next step is neither `wait_for` nor an
+  assertion, amoo's (`assert_*`) or an extension's (`moq.assert_*`).
 - `amoo-check`: whatever `amoo flow check --json` finds: unknown top-level and step keys, unknown
   tools, arguments a tool doesn't take and values it would refuse, undefined `${name}`s, and steps
   an extension's `describe` doesn't list. amoo's own severity is kept (an undefined variable in a

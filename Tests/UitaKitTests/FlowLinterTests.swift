@@ -535,6 +535,20 @@ struct FlowLinterTests {
         #expect(findings.allSatisfy { $0.severity == .warning })
     }
 
+    @Test(
+        "Any assertion after a tap observes its outcome, amoo's or an extension's; a step that only acts doesn't",
+        arguments: [
+            ("wait_for", true), ("assert_absent", true), ("assert_selected_count", true), ("assert_visible", true),
+            ("moq.assert_request", true), ("moq.assert_no_rejected_requests", true),
+            ("moq.assert_no_unmatched_requests", true), ("moq.assert_all_requests_carry_session", true),
+            ("screenshot", false), ("moq.mark", false), ("moq.select_variant", false), ("auth.disable_user", false),
+        ])
+    func tapObserver(tool: String, observes: Bool) throws {
+        let findings = try lint(
+            #"{"steps": [{"tool": "tap_element", "arguments": {"id": "a"}}, {"tool": "\#(tool)"}]}"#)
+        #expect(findings.contains { $0.rule == "tap-outcome" } == !observes)
+    }
+
     @Test("The example's flows are clean")
     func exampleFlows() throws {
         let examples = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

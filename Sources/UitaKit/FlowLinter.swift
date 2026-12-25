@@ -32,11 +32,11 @@ public struct Finding: Codable, Sendable, Equatable {
 public struct FlowLinter: Sendable {
     private static let logger = Logger.forType(subsystem: "UITestAgent", FlowLinter.self)
 
-    /// Steps that state an outcome themselves, so a tap before one needs no expectation.
-    static let observingTools: Set<String> = [
-        "wait_for", "assert_visible", "assert_enabled", "assert_value", "assert_selected", "assert_checked",
-        "assert_state_description", "assert_screen_changed",
-    ]
+    /// Whether a step states an outcome itself, so a tap before it needs no expectation: `wait_for`, or an
+    /// assertion of amoo's or an extension's (`assert_visible`, `moq.assert_request`).
+    static func observes(_ step: Flow.Step) -> Bool {
+        step.tool == "wait_for" || step.localTool.hasPrefix("assert_")
+    }
     static let tapExpectations = ["expect_id", "expect_label", "expect_contains_text"]
     /// `moq.*` steps that read the session's request history.
     static let requestChecks: Set<String> = [
@@ -608,7 +608,7 @@ public struct FlowLinter: Sendable {
                 continue
             }
             let next = index + 1 < flow.steps.count ? flow.steps[index + 1] : nil
-            if let next, Self.observingTools.contains(next.tool) {
+            if let next, Self.observes(next) {
                 continue
             }
             findings.append(
