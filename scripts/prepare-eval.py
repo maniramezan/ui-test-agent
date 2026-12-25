@@ -1,6 +1,7 @@
 """Prepare an isolated example checkout and one caller prompt without starting an agent."""
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -51,7 +52,10 @@ def main():
     (app / "apps/ios/UITests").mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q"], cwd=app, check=True)
     subprocess.run(["git", "add", "."], cwd=app, check=True)
-    prompt = f"""Use ui-test-agent:writing-ui-tests in caller mode. Return only the schema 2 JSON report.
+    report_schema = json.loads(
+        (root.parent / "plugins/ui-test-agent/skills/writing-ui-tests/assets/report.schema.json").read_text(encoding="utf-8"))
+    schema = report_schema["properties"]["schema"]["enum"][0]
+    prompt = f"""Use ui-test-agent:writing-ui-tests in caller mode. Return only the schema {schema} JSON report.
 case: cases/{args.case}.md
 app_repo: {app}
 platform: {args.platform}
