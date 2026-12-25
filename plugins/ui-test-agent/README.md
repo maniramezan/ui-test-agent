@@ -43,7 +43,7 @@ Installing the plugin adds no command-line tools. The skills run these, which yo
 | Tool | Needed for | How to get it today |
 | --- | --- | --- |
 | `uita`, `amoo-ext-moq`, `amoo-ext-auth` | Checking and repeating flows; `moq.*` steps; `auth.*` steps | Build from the source repo. There is no release or Homebrew formula yet |
-| `amoo` | Every flow | Build from source: the skills need amoo `b440aab` or later, and the Homebrew release, 0.6.0, is older |
+| `amoo` | Every flow | Build from source: the skills need amoo `752e412` or later, and the Homebrew release, 0.6.0, is older |
 | `moqserver`, `moq-author` | Mocked cases only | Build from source; moqserver has no release yet |
 
 One script builds all of them from pinned commits. It needs Swift 6.4.4 or later and macOS 27, both for moqserver:

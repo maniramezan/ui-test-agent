@@ -1,7 +1,7 @@
 ---
 name: onboarding-an-app
 description: "Prepare an iOS or Android app's repo for flow-based UI tests with amoo, uita and optionally moqserver: the per-app config, launch keys, an id catalog, the UI test target's dependencies, backend test sessions and simulator or emulator settings. Use once per app, before writing its first flow, or when a flow fails for a setup reason."
-compatibility: "macOS with Xcode for iOS or the Android SDK for Android; amoo at commit b440aab or later (a source build until the release after 0.6.0); uita, amoo-ext-moq and amoo-ext-auth; moqserver when the app's tests use mocks. Works in the app's own repo."
+compatibility: "macOS with Xcode for iOS or the Android SDK for Android; amoo at commit 752e412 or later (a source build until the release after 0.6.0); uita, amoo-ext-moq and amoo-ext-auth; moqserver when the app's tests use mocks. Works in the app's own repo."
 ---
 
 # Onboarding an app

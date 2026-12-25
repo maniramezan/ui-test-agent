@@ -72,8 +72,7 @@ and check the per-device results separately.
   (moq: a one-shot 401, then one refresh; `body` checks what sign-in sent, and the two list calls must carry
   `distinct` tokens with an `increasing` `iat`, which holds only because the fixtures were issued apart).
   The two one-shot variants are selected after launch and before sign-in, when the list cannot yet
-  have been requested, so the flows and their generated tests keep the same order with any amoo the
-  skills accept.
+  have been requested.
   The mocked delete-all case verifies zero deletes while the alert is open, marks immediately before
   confirmation, then verifies one delete since the mark and one in the entire session.
   `pull-to-refresh` (moq): after a mark, `swipe_in_direction` `down` on `tasks.list` with `distance_fraction`

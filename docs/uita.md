@@ -285,7 +285,7 @@ doctor couldn't find out, because something before it failed or the server can't
 | `id` | Passes when | Otherwise |
 | --- | --- | --- |
 | `amoo` | amoo answers `amoo capabilities`. | fail, `setup` |
-| `amoo-codegen` | amoo has `codegen.pre_launch_steps` and `codegen.member_dedupe`. | fail, `unsupported_capability` |
+| `amoo-codegen` | amoo has `codegen.pre_launch_steps` and `codegen.member_dedupe`, so it is at least `752e412` (`0.6.0+103`), the oldest the skills work with. | fail, `unsupported_capability`; the message names that minimum |
 | `moq-author` | An executable file of that name is found; it isn't started. | warn, `setup` |
 | `extension-moq`, `extension-auth` | The extension is where amoo looks (`AMOO_EXTENSION_PATH`, then `PATH`), has uita's version, and answers `describe` with protocol 1 and exactly the steps `StepCatalog` lists, with the same `check`s and a description for the extension and each step (any wording). | `setup`, or `unsupported_capability` for the protocol, the steps or what they declare; fail when the config has that extension's section, else warn |
 | `config` | The file can be read, has no problem `uita lint` would report as `config-invalid`, and has a section for an extension; a file an environment variable names must have that extension's section. | fail, `setup` |
@@ -306,8 +306,7 @@ have is left out, as a source build's `version` and `commit` are. Exits 1 when a
 and 64 for a usage mistake. A config can name more than one case needs: a mocked case without `auth.*` steps
 doesn't need `auth-backend`, so read the checks, not only the exit status.
 
-Not checked: which commit of moqserver's test client the app's test target pins, amoo's test context, and
-whether amoo is new enough for the skills (only the two capabilities above).
+Not checked: which commit of moqserver's test client the app's test target pins, and amoo's test context.
 
 ## Not built: triage
 

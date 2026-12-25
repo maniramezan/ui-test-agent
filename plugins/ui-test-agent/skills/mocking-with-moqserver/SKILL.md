@@ -1,7 +1,7 @@
 ---
 name: mocking-with-moqserver
 description: "Get and shape mock data for UI tests with moqserver: build a bundle from an OpenAPI spec, a recorded HAR or the app's code, add failure and filter variants, and check what the app sent (headers, query, body, claims) and how repeated requests differ from amoo flows. Use when a UI test case runs against a mock server instead of the real backend, or when a mocked flow needs a new response or request check."
-compatibility: "moqserver and moq-author; amoo at commit b440aab or later (a source build until the release after 0.6.0) with amoo-ext-moq for flows, and uita for lint and coverage. moqserver serves on loopback on this machine."
+compatibility: "moqserver and moq-author; amoo at commit 752e412 or later (a source build until the release after 0.6.0) with amoo-ext-moq for flows, and uita for lint and coverage. moqserver serves on loopback on this machine."
 ---
 
 # Mock data and request checks with moqserver
@@ -94,12 +94,8 @@ step couldn't run.
 | `moq.assert_all_requests_carry_session` | No request left the session. |
 
 A `select_variant` or `activate_scenario` before the first launch (`device_launch_app` or
-`start_session`) selects what the app's first requests get. A test generated from the flow keeps it
-before the launch when `amoo capabilities` reports `"codegen": {"pre_launch_steps": true}`; an amoo
-without it would run the step after the launch, and `uita lint --for-generation` refuses the flow
-then (`pre-launch-step`). With such an amoo, select a variant after the launch and before the action
-that sends the request, or, when a startup request needs it, ask for amoo to be upgraded. A context
-with `harnessLaunchesApp` takes no step before the launch, and amoo refuses it, naming the step,
+`start_session`) selects what the app's first requests get, and a test generated from the flow keeps
+it before the launch. A context with `harnessLaunchesApp` takes no step before the launch, and amoo refuses it, naming the step,
 unless on iOS the context names the harness's `preLaunchHook` (`codegen.pre_launch_hook` in `amoo
 capabilities`). The step then runs in the hook, so when the harness owns the session it must open it
 before calling the hook.
@@ -109,8 +105,8 @@ then check `times: 1` with `since` and again without it to catch extra requests.
 holds each mark in a property named from its words (`before-confirm` and `before_confirm` are both
 `moqMarkBeforeConfirm`), so give each mark different words, in ASCII letters and digits with `-` or
 `_` between them, at least one letter, and about 30 characters at most (SwiftLint warns past 40 in
-the property). `uita lint --for-generation` refuses a clash, and a name set twice (a called flow
-that marks, called twice) unless `amoo capabilities` reports `codegen.member_dedupe` (`mark-local`).
+the property). `uita lint --for-generation` refuses a clash (`mark-local`). A name set twice (a called
+flow that marks, called twice) is fine: the property holds the latest mark, as in a run.
 On Android, a test generated from the flow relaunches inside the app's process, so a request the
 app sends once per process isn't sent again after a relaunch. `uita lint --for-generation` warns
 when a request check counts from a mark set before a relaunch (`since-across-relaunch`): check a

@@ -194,6 +194,7 @@ struct DoctorTests {
         try expect(.amooCodegen, .fail, .unsupportedCapability, in: old)
         let message = try check(.amooCodegen, in: old).message
         #expect(message.contains("member_dedupe") && !message.contains("pre_launch_steps"))
+        #expect(message.contains("upgrade to amoo 752e412 (0.6.0+103) or later"))
     }
 
     @Test("A bad extension fails only when the config needs it")

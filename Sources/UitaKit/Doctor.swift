@@ -81,7 +81,7 @@ public struct Doctor: Sendable {
         report.checks.append(
             missing.isEmpty
                 ? .pass(.amooCodegen, "has what generated tests need")
-                : .fail(.amooCodegen, .unsupportedCapability, "amoo lacks \(missing.joined(separator: ", ")); upgrade amoo"))
+                : .fail(.amooCodegen, .unsupportedCapability, "amoo lacks \(missing.joined(separator: ", ")); upgrade to amoo \(AmooCapabilities.minimum)"))
     }
 
     private func checkMoqAuthor(into report: inout DoctorReport) {

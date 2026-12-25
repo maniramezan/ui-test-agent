@@ -6,7 +6,7 @@ A UI test agent for iOS and Android apps, built on [amoo](https://github.com/Arj
 
 | For | Tool | Get it |
 | --- | --- | --- |
-| Every flow | amoo | `brew install arjangconsulting/tap/amoo` gives 0.6.0. The example's flows, generated tests and the skills need amoo `b440aab` or later, so until the next release, build amoo from source |
+| Every flow | amoo | `brew install arjangconsulting/tap/amoo` gives 0.6.0. The example's flows, generated tests and the skills need amoo `752e412` or later, so until the next release, build amoo from source |
 | `moq.*` steps | moqserver, and `moq-author` to build a mock bundle | moqserver has no release yet: `make build` in its repo leaves `moqserver` and `moq-author` in `server/.build/debug/` |
 | `auth.*` steps with the `firebase-emulator` provider only | Firebase Auth emulator, part of the Firebase CLI (needs Node.js) | `brew install firebase-cli` or `npm install -g firebase-tools`, then `firebase emulators:start --only auth --project <projectId>` |
 
@@ -45,7 +45,7 @@ amoo-ext-moq config check --config examples/moq.json
 (cd examples && uita lint flows/*/*.amoo.json --for-generation --bundle mocks/example.moqproj)
 ```
 
-Expect amoo 0.6.1 or later, or a source build of main at least `0.6.0+87`, and no lint errors.
+Expect amoo 0.6.1 or later, or a source build of main at least `0.6.0+103`, and no lint errors.
 This checks flow inputs and extension discovery. For the live servers and device runs,
 follow [the example](docs/example.md).
 

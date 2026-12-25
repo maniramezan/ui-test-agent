@@ -10,6 +10,9 @@ public struct AmooCapabilities: Sendable {
     public static let preLaunchStepsCommit = "76d8d15"
     /// The first amoo commit that reports declaring a member several replies declare alike once.
     public static let memberDedupeCommit = "752e412"
+    /// The oldest amoo the skills, flows and generated tests here work with, the first with both, as a person
+    /// upgrading reads it. A build of amoo's `main` reports this version.
+    public static let minimum = "\(memberDedupeCommit) (0.6.0+103) or later"
 
     /// What `amoo capabilities` reports under `codegen`; each is false when amoo can't say.
     public struct Codegen: Sendable, Equatable {

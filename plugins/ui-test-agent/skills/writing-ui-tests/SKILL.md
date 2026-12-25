@@ -1,7 +1,7 @@
 ---
 name: writing-ui-tests
 description: "Turn a UI test case for an iOS or Android app into an amoo flow that passes repeatedly and the XCUITest or Compose/Espresso test generated from it, using uita lint, uita repeat and amoo generate, and report the result as JSON when a caller asks for it. Use when asked to write, automate or generate a UI test from steps and expected results, with or without a mock server."
-compatibility: "macOS with Xcode for iOS or the Android SDK for Android; Python 3 for report validation; amoo at commit b440aab or later (a source build until the release after 0.6.0); uita on PATH, and amoo-ext-moq and amoo-ext-auth where amoo finds them (AMOO_EXTENSION_PATH or PATH); moqserver for mocked cases. Drives simulators or emulators and servers on this machine, so it needs loopback network access and writes outside the working directory."
+compatibility: "macOS with Xcode for iOS or the Android SDK for Android; Python 3 for report validation; amoo at commit 752e412 or later (a source build until the release after 0.6.0); uita on PATH, and amoo-ext-moq and amoo-ext-auth where amoo finds them (AMOO_EXTENSION_PATH or PATH); moqserver for mocked cases. Drives simulators or emulators and servers on this machine, so it needs loopback network access and writes outside the working directory."
 ---
 
 # From a case to a flow and a generated test
@@ -16,9 +16,9 @@ case, also load `mocking-with-moqserver`. Installed as a plugin, these skills ca
 plugin's prefix (`ui-test-agent:mocking-with-moqserver`). Read the app's `AGENTS.md`, if it has one,
 before its code; not every harness loads it for you.
 
-These skills need amoo `b440aab` or later. Check `cli.version` in `amoo doctor --json` first: any
-version from 0.6.1 up, or a build of amoo's `main` that reports `0.6.0+<n>.g<sha>` with `<n>` 87 or
-more. A source build (`cli.binary` outside Homebrew) that reports a version below 0.6.0 with no
+These skills need amoo `752e412` or later. Check `cli.version` in `amoo doctor --json` first: any
+version from 0.6.1 up, or a build of amoo's `main` that reports `0.6.0+<n>.g<sha>` with `<n>` 103
+or more. A source build (`cli.binary` outside Homebrew) that reports a version below 0.6.0 with no
 `+<n>` was built from a clone without tags and can't be judged: ask for amoo to be rebuilt from a
 clone with its tags. With an older amoo, stop and ask for amoo to be upgraded; don't work around it.
 
@@ -276,19 +276,17 @@ uita lint <flow> --for-generation --json [--bundle <bundle.moqproj>] [--amoo <pa
 It adds four errors and a warning to step 3's rules. `missing-launch`: the flow never launches the
 app, and the generated test would. `call-not-expanded`: uita couldn't check a called flow's steps.
 `mark-local`: two `moq.mark` names become the same property in the generated test (`sign-in` and
-`sign_in`), a name is set twice and this amoo lacks `codegen.member_dedupe` in `amoo capabilities`
-(upgrade amoo, or rename; for a flow called twice, pass the name through a variable of the call), or
-a name isn't ASCII letters and digits with `-` or `_` between words; rename the mark.
-`pre-launch-step`: a `moq.*` or `auth.*` step comes before the first launch, called flows included,
-and this amoo lacks `codegen.pre_launch_steps`, so its generated test would run the step after the
-launch. An amoo with the capability keeps an extension step before the launch, and refuses, naming
-the step, a built-in step there, a context with `harnessLaunchesApp` (unless, on iOS, it names the
-harness's `preLaunchHook`: `codegen.pre_launch_hook` in `amoo capabilities`), and async extension
-code under `synchronousLifecycle` or in a hook not declared `async throws`. For `pre-launch-step` or
-one of those refusals: if the app's code shows the affected request waits for a later action, move
-the step after the launch and before that action, and repeat steps 3 and 4. If startup depends on
-it, or you can't tell, keep the flow, don't generate, and report `blocked` with a `tool` finding
-naming the step, and `blocked_by` asking for amoo to be upgraded when the capability was missing.
+`sign_in`), or a name isn't ASCII letters and digits with `-` or `_` between words; rename the mark.
+`pre-launch-step`, or a `mark-local` about one name set again, means this amoo is older than the
+minimum above: ask for it to be upgraded.
+
+`amoo generate test` keeps an extension step that comes before the first launch there. It refuses,
+naming the step, a built-in step there, a context with `harnessLaunchesApp` (unless, on iOS, it names
+the harness's `preLaunchHook`: `codegen.pre_launch_hook` in `amoo capabilities`), and async extension
+code under `synchronousLifecycle` or in a hook not declared `async throws`. For one of those refusals:
+if the app's code shows the affected request waits for a later action, move the step after the launch
+and before that action, and repeat steps 3 and 4. If startup depends on it, or you can't tell, keep
+the flow, don't generate, and report `blocked` with a `tool` finding naming the step.
 
 The warning, `since-across-relaunch`, is for Android flows: a `moq.assert_request` that expects
 requests counts from a mark set before a relaunch (a `device_terminate_app`, then a launch). The
