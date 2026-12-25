@@ -7,9 +7,9 @@ options:
 packages:
   SwiftCommons:
     url: https://github.com/maniramezan/SwiftCommons
-    exactVersion: 0.21.0
-  # Not used directly. SwiftCommons asks for the TestCommons product with an open-ended version, and
-  # SwiftTestCommons 0.10.0 renamed it; 0.9.0 is the last release that has it.
+    exactVersion: 0.23.0
+  # Not used directly. SwiftCommons, 0.23.0 included, asks for the TestCommons product with an open-ended
+  # version, and SwiftTestCommons 0.10.0 renamed it; 0.9.0 is the last release that has it.
   SwiftTestCommons:
     url: https://github.com/maniramezan/SwiftTestCommons.git
     exactVersion: 0.9.0

@@ -1,5 +1,5 @@
 {
-  "originHash" : "6bc2a4e0d5d00e03d086c0604101809b4aa61cc7eb96acee1be6278277f8b477",
+  "originHash" : "6c24b9bc9090803f130c08bae7bdcb5eb11341ae9f1d556b9df8d5cdd35db930",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -267,8 +267,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/maniramezan/SwiftCommons",
       "state" : {
-        "revision" : "5f0e23adddd8837fac29d144e4739c7c32fbd189",
-        "version" : "0.21.0"
+        "revision" : "aff714a83a3694899b89b654de58961a67275536",
+        "version" : "0.23.0"
       }
     },
     {
