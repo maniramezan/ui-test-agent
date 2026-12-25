@@ -166,6 +166,10 @@ cd examples/apps/ios && xcodegen generate
 xcodebuild build -project ExampleApp.xcodeproj -scheme ExampleApp -derivedDataPath build \
   -destination 'platform=iOS Simulator,id=<udid>'
 
+# Once per amoo build, before the first `amoo env up` or flow on a platform
+amoo companion build --platform ios
+amoo companion build --platform android
+
 cd examples
 export AMOO_EXTENSION_PATH=$PWD/../.build/debug
 amoo flow flows/ios/swipe-delete.real.amoo.json --device <udid> --port <amoo-port> --runtime-id <id> --output-dir <dir>

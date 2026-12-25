@@ -46,7 +46,8 @@ amoo-ext-moq config check --config examples/moq.json
 ```
 
 Expect amoo 0.6.1 or later, or a source build of main at least `0.6.0+103`, and no lint errors.
-This checks flow inputs and extension discovery. For the live servers and device runs,
+Before the first device run with a new amoo build, run `amoo companion build --platform ios` (or `android`);
+`scripts/build-tools.sh` does not build it. This checks flow inputs and extension discovery. For the live servers and device runs,
 follow [the example](docs/example.md).
 
 ## Install the tools and the skills
