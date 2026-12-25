@@ -83,15 +83,15 @@ step couldn't run.
 
 | Step | Use |
 | --- | --- |
-| `moq.select_variant {endpoint, variant, times?}` | Answer with another variant; `times: 1` fails just the next call, for retry cases. |
-| `moq.reset_variant {endpoint}` | Back to the server's own choice for that endpoint. |
+| `moq.select_variant {endpoint, variant, operation?, times?}` | Answer with another variant; `times: 1` fails just the next call, for retry cases. `operation` names one GraphQL operation of the endpoint. |
+| `moq.reset_variant {endpoint, operation?}` | Back to the server's own choice for that endpoint. |
 | `moq.activate_scenario {name}` | Select every variant a bundle scenario names, replacing all selections. |
 | `moq.mark {name}` | Remember "now", for `since` in later checks. |
 | `moq.assert_session_reached {timeout_ms?}` | The app is talking to this run's session. Require it after launch and before other request checks. An optional failure lets the run pass on empty history. |
 | `moq.assert_request {endpoint?, times?, headers?, query?, body?, distinct?, increasing?, claims?, since?, timeout_ms?}` | What the app sent; without `endpoint`, any request of the session. `headers`: `{name}` plus one of `present`, `scheme`, `fingerprint_of`, `equals`. `query`: `{name}` plus one of `present`, `equals`, `fingerprint_of`. `body`, `distinct`, `increasing`: below. |
-| `moq.assert_no_rejected_requests` | No request broke an auth, cookie or value rule. |
+| `moq.assert_no_rejected_requests {since?}` | No request broke an auth, cookie or value rule. |
 | `moq.assert_no_unmatched_requests` | No request missed the bundle. |
-| `moq.assert_all_requests_carry_session` | No request left the session. |
+| `moq.assert_all_requests_carry_session {claims?, include_unattributed?, since?}` | No request reached the server without a session. With `claims`, only session-less requests whose token has them count, and `include_unattributed: true` adds those with no token claims. |
 
 A `select_variant` or `activate_scenario` before the first launch (`device_launch_app` or
 `start_session`) selects what the app's first requests get, and a test generated from the flow keeps

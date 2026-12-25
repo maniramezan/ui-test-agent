@@ -103,7 +103,8 @@ One JSON file (the example's `examples/moq.json` shows the fields the example us
   Pass its id to the app (`"launchEnvironment": {"APP_AUTH_TENANT": "{{sessionId}}"}`), and have the app
   set it as Firebase Auth's tenant id before the first sign-in, in test launches only. A backend that looks
   users up through an admin SDK must look in the token's tenant.
-  A run doesn't refuse an `auth.*` step on a shared account; only `uita lint` does.
+  A run refuses a `kind` step without such a pool of its own (`tenantPerRun`, or `sessionHeader` with
+  `test-routes`), but not an `email` or `uid` step on a shared account: only `uita lint` refuses that.
 - Optional, when generated tests go into a test target with its own base class: `generatedTests`
   (`session: "harness"` and the harness's `client`, so the moq steps use the harness's session;
   `timeouts`, a recorded `timeout_ms` to the harness's timeout constant, seconds in Swift and
