@@ -48,7 +48,8 @@ whether amoo can compile each step, `amoo generate test` decides.
 - `missing-launch` (error, `--for-generation` only): the flow never launches the app, and the generated
   test would.
 - `extension-not-started`: `moq_config`, `moq_port` or `auth_config` is set, but no step or `extensions`
-  entry starts that extension.
+  entry starts that extension. A flow that starts the auth extension may set `moq_config` or `moq_port`
+  without the moq one, since the auth extension reads `moq_config` too.
 - `config-missing` reports an empty or missing config path. Lint, including account and launch checks,
   uses the same [config precedence](app-config.md) as the active extensions.
 - `shared-account-changed`: an `auth.*` step changes an account other runs can use: on the emulator without
@@ -262,8 +263,9 @@ variant without a condition, as the server picks it. Variants the server serves 
 `request_match` or `call_count`, are listed apart and left out of the count unless selected,
 since coverage can't tell whether a run got them. Also lists endpoints no `moq.assert_request`
 names, selections the bundle doesn't have, steps with an endpoint or variant only known at run
-time, and `activate_scenario` steps, whose pairs aren't counted (`moq-author` can't list a
-scenario's variants yet). GraphQL operations of one endpoint count as one endpoint. The bundle is
+time, and `activate_scenario` steps, whose pairs aren't counted (uita doesn't read them yet, though
+`moq-author scenario list` gives each scenario's variants). GraphQL operations of one endpoint count as
+one endpoint. The bundle is
 read with `moq-author endpoint list` and sequential `endpoint get` calls because concurrent readers can return `E_PROJECT_BUSY`; `${name}`s are filled from `vars`. Exits 0
 whatever the coverage.
 

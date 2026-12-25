@@ -97,7 +97,7 @@ struct Uita: AsyncParsableCommand {
         @Option(name: .long, help: "The amoo command that checks each flow against amoo's own rules (amoo flow check).")
         var amoo = "amoo"
 
-        @Flag(name: .long, help: "Check a flow before generating a test from it: require a launch, and refuse steps before it that this amoo's generated tests would move after it.")
+        @Flag(name: .long, help: "Check a flow before generating a test from it: also refuse a flow with no launch, an extension step before the launch that this amoo's generated test would move after it, moq.mark names that clash in the generated test, and a call this amoo can't expand; and warn about request checks that count from before an Android relaunch.")
         var forGeneration = false
 
         @Flag(name: .long, help: "Report every warning as an error, so it fails lint.")

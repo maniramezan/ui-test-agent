@@ -62,7 +62,7 @@ and check the per-device results separately.
   ```bash
   adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
   adb -s <serial> install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-  adb -s <serial> shell am instrument -w -e MOQ_PORT <port> \
+  adb -s <serial> shell am instrument -w -r -e MOQ_PORT <port> \
     com.example.app.test/androidx.test.runner.AndroidJUnitRunner
   ```
 - Cases so far, each as a flow on both platforms and as a generated test: `swipe-delete`

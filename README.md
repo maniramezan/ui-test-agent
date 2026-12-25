@@ -80,6 +80,22 @@ codex plugin add ui-test-agent@ui-test-agent
 Start a new session afterwards. In `codex exec`, ask for the skill by name in the prompt
 (`ui-test-agent:writing-ui-tests`).
 
+To upgrade in Claude Code, refresh the marketplace, then uninstall and install again: `/plugin update` does
+nothing until the plugin's version changes.
+
+```
+/plugin marketplace update ui-test-agent
+/plugin uninstall ui-test-agent@ui-test-agent
+/plugin install ui-test-agent@ui-test-agent
+```
+
+In Codex, `codex plugin marketplace upgrade ui-test-agent`, then the `codex plugin add` line again. Upgrade
+the tools with the skills: `git pull` in this checkout, then build them again as you did.
+
+To uninstall, `/plugin uninstall ui-test-agent@ui-test-agent` and `/plugin marketplace remove ui-test-agent`,
+or `codex plugin remove ui-test-agent@ui-test-agent` and `codex plugin marketplace remove ui-test-agent`. The
+tools are only the directories you built.
+
 Any other harness that reads Agent Skills: copy or link each folder under `plugins/ui-test-agent/skills/` into
 the harness's skills folder.
 
@@ -99,6 +115,12 @@ Use the JSON from `xcrun xcresulttool get test-results tests --path <bundle>`. O
 using separate `adb -s <serial> shell am instrument -w -r` logs. Supply all requested device IDs.
 Omit device and result arguments when no native test ran. The caller must associate logs with
 the right serial and build.
+
+A run that is cut off (a timeout, a budget, a closed session) returns no JSON, or JSON that doesn't parse.
+That is no verdict: don't count it as passed, failed or blocked. Its output directory keeps the lint,
+repeat and test output it got to; review the app repo's diff, since the flow or test may be half done.
+Then run `amoo env list`, stop each runtime the run left with `amoo env down --runtime-id <id>`, stop a
+moqserver it started, and run the case again with a new output directory.
 
 With `--require-summaries`, each reported lint or repeat count needs its full JSON output.
 The validator reconciles individual repeat outcomes with exit statuses and totals.

@@ -14,8 +14,10 @@ commit.
   listed by `.agents/plugins/marketplace.json`. Checked with Codex CLI 0.177.1 in an isolated `CODEX_HOME`: it
   reads the Codex marketplace and the portable manifest first (with neither, the Claude files), installs the
   plugin and lists the skills as `ui-test-agent:<skill>`. There is no Codex agent file: a `codex exec` prompt
-  asks for the skill by name. No case has been run through Codex yet. Other harnesses copy or link the skill
-  folders.
+  asks for the skill by name. Of the first eval's 16 pairs, 15 have passed through `codex exec`; Android
+  `filter` on the real backend is pending. Other harnesses copy or link the skill folders.
+- `claude plugin update` compares the manifest's version only, so until the version changes, an upgrade is a
+  marketplace refresh, an uninstall and an install. Codex takes a marketplace upgrade and another `plugin add`.
 - `plugins/ui-test-agent/README.md` is for someone who installs the plugin without this repo: what it adds, and
   that the tools it runs are installed separately. It links here by absolute URL only.
 - `PluginManifestTests` keeps the manifests' name, description and version (`ToolInfo.version`) equal and both
@@ -68,6 +70,8 @@ way. A skill is installed without this repo, so it restates what a run needs and
     and checks that artifacts came from the current build.
     A caller reloads or restarts its moqserver when `bundle_changes` isn't empty, since the generated test
     falls back to the config's port.
+    A run that is cut off returns no report, which is no verdict: the caller reviews the diff, releases what the
+    run left (runtimes, a moqserver) and runs the case again with a new output directory.
     An `amoo` item plus `versions` is a complete codegen report. Whoever forwards it makes
     the generic copy. `references/reporting-a-tool-gap.md` is the item format for a gap
     sent on to a tool's owner, with evidence levels and retractions.
@@ -78,7 +82,7 @@ way. A skill is installed without this repo, so it restates what a run needs and
   platform facts a harness must state (XCUITest out of process, Android instrumentation inside it).
 - `agents/ui-test-agent.md` is the Claude Code subagent: a thin wrapper that loads `writing-ui-tests`,
   follows its caller section and outputs only the report. The one Claude-only rule, delegating a screen
-  the code doesn't explain to amoo's own agent on a cheap model, lives there, not in the skills.
+  the code doesn't explain to amoo's own agent, when available, on a cheap model, lives there, not in the skills.
 - Keep the skills to what a run needs and what was verified on the example.
 
 ## The eval
