@@ -6,7 +6,7 @@ extension DecodingError {
         case .keyNotFound(let key, let context):
             "\(Self.path(context.codingPath + [key])) is missing"
         case .valueNotFound(_, let context), .typeMismatch(_, let context):
-            Self.located(context)
+            context.codingPath.isEmpty ? "not a JSON object" : Self.located(context)
         case .dataCorrupted(let context):
             context.codingPath.isEmpty ? "not valid JSON" : Self.located(context)
         @unknown default:
@@ -15,8 +15,7 @@ extension DecodingError {
     }
 
     private static func located(_ context: Context) -> String {
-        context.codingPath.isEmpty
-            ? context.debugDescription : "\(path(context.codingPath)): \(context.debugDescription)"
+        "\(path(context.codingPath)): \(context.debugDescription)"
     }
 
     /// `platforms.ios.appHost`, and `accounts[0].email` for an array's item.

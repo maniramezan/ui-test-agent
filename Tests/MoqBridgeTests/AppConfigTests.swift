@@ -110,6 +110,8 @@ struct AppConfigTests {
             (#"{"app": "ExampleApp", "platforms": {}}"#, "server is missing"),
             (#"{"app": "ExampleApp", "server": {"port": "80"}, "platforms": {}}"#, "server.port: "),
             (#"{"app": "#, "not valid JSON"),
+            ("[]", "not a JSON object"),
+            ("null", "not a JSON object"),
         ])
     func unreadableConfig(json: String, problem: String) throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
