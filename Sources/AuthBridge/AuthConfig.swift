@@ -205,6 +205,8 @@ public struct AuthConfig: Codable, Sendable, Equatable {
         let file: File
         do {
             file = try JSONDecoder().decode(File.self, from: data)
+        } catch let error as DecodingError {
+            throw AuthError.configInvalid(path: url.path, problem: error.problem)
         } catch {
             throw AuthError.configInvalid(path: url.path, problem: String(describing: error))
         }

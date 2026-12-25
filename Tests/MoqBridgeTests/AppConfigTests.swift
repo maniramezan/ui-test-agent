@@ -101,6 +101,25 @@ struct AppConfigTests {
             try decoder.decode(AdminAuth.self, from: Data(#"{"kind":"basic"}"#.utf8))
         }
     }
+
+    @Test(
+        "A config that can't be used says so in words, naming the key",
+        arguments: [
+            (#"{"app": "ExampleApp", "auth": {}}"#, "no moq sections (server, platforms)"),
+            (#"{"app": "ExampleApp"}"#, "no moq sections (server, platforms)"),
+            (#"{"app": "ExampleApp", "platforms": {}}"#, "server is missing"),
+            (#"{"app": "ExampleApp", "server": {"port": "80"}, "platforms": {}}"#, "server.port: "),
+            (#"{"app": "#, "not valid JSON"),
+        ])
+    func unreadableConfig(json: String, problem: String) throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        try Data(json.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let error = try #require(#expect(throws: BridgeError.self) { try AppConfig.load(from: url) })
+        let message = try #require(error.errorDescription)
+        #expect(message.contains("  - \(problem)"))
+        #expect(!message.contains("DecodingError") && !message.contains("CodingKeys"))
+    }
 }
 
 @Suite("LaunchTemplate")

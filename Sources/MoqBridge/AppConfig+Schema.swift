@@ -32,6 +32,18 @@ extension AppConfig: ConfigSchemaDescribed {
     /// The top-level keys this extension reads.
     public static var sectionKeys: [String] { CodingKeys.allCases.map(\.rawValue) }
 
+    static let noMoqSections =
+        "no moq sections (server, platforms), which only a config for mocked runs has; check one with just an auth section with `uita doctor --config <file>`"
+
+    /// Whether the file is meant for this extension: `app` alone names the app for an auth-only file.
+    /// True for a file that isn't a JSON object, which has a problem of its own.
+    static func hasMoqSections(in data: Data) -> Bool {
+        guard let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object(let members) = value else {
+            return true
+        }
+        return !Set(sectionKeys).subtracting([CodingKeys.app.rawValue]).isDisjoint(with: members.keys)
+    }
+
     /// Unknown keys anywhere in the file's moq sections, and unknown top-level keys, as messages.
     /// The `auth` section is the auth extension's to check.
     static func unknownKeys(in data: Data) -> [String] {

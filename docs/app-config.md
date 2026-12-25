@@ -36,6 +36,9 @@ Restated in: the `onboarding-an-app` skill ("The per-app config"). Change it in 
   so a misspelt key can't leave a default in force. Each
   type describes its keys in `ConfigSchema` (`ExtensionKit`) through an exhaustive switch over its
   `CodingKeys`, so a key without a description doesn't compile. `$schema` is allowed at the top.
+- A file that can't be decoded is refused with the key's path and what is wrong with it. `amoo-ext-moq config
+  check` reads the moq sections only, so it refuses a file without them and points to `uita doctor --config
+  <file>`, which checks an auth-only config.
 - `uita config schema` prints the JSON Schema those descriptions make; it is checked in as
   `schemas/app-config.schema.json`, and a test fails until the file is regenerated after a change. An app
   points `$schema` at it by commit

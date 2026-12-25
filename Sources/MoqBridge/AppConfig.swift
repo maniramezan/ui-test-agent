@@ -231,9 +231,14 @@ public struct AppConfig: Codable, Sendable, Equatable {
         guard unknown.isEmpty else {
             throw BridgeError.configInvalid(path: url.path, problems: unknown)
         }
+        guard hasMoqSections(in: data) else {
+            throw BridgeError.configInvalid(path: url.path, problems: [noMoqSections])
+        }
         let config: AppConfig
         do {
             config = try JSONDecoder().decode(AppConfig.self, from: data)
+        } catch let error as DecodingError {
+            throw BridgeError.configInvalid(path: url.path, problems: [error.problem])
         } catch {
             throw BridgeError.configInvalid(path: url.path, problems: [String(describing: error)])
         }

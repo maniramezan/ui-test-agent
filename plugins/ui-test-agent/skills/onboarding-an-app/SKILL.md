@@ -133,7 +133,8 @@ Lint uses the same lookup as execution and generation. For moq, set `moq_config`
 
 Check it with `amoo-ext-moq config check --config <file>`, which also prints each platform's
 generated-tests mode, and with `uita lint` on a flow that names it (rule `config-invalid`, both
-sections at once).
+sections at once). `config check` reads the moq sections only and refuses a config without them: check
+one with just an `auth` section with `uita doctor --config <file>` (its `config` check) and `uita lint`.
 Unknown keys are refused, so a misspelt key fails instead of leaving a default. For an editor, set
 `"$schema"` to ui-test-agent's `schemas/app-config.schema.json` at a pinned commit (`uita config
 schema` prints the same).
