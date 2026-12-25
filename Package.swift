@@ -13,9 +13,9 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", exact: "1.8.2"),
-        .package(url: "https://github.com/maniramezan/SwiftCommons", exact: "0.21.0", traits: []),
-        // Not used directly. SwiftCommons asks for the TestCommons product with an open-ended version, and
-        // SwiftTestCommons 0.10.0 renamed it; 0.9.0 is the last release that has it.
+        .package(url: "https://github.com/maniramezan/SwiftCommons", exact: "0.23.0", traits: []),
+        // Not used directly. SwiftCommons, 0.23.0 included, asks for the TestCommons product with an open-ended
+        // version, and SwiftTestCommons 0.10.0 renamed it; 0.9.0 is the last release that has it.
         .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", exact: "0.9.0"),
     ],
     targets: [
