@@ -80,7 +80,7 @@ codex plugin add ui-test-agent@ui-test-agent
 Start a new session afterwards. In `codex exec`, ask for the skill by name in the prompt
 (`ui-test-agent:writing-ui-tests`).
 
-To upgrade in Claude Code, refresh the marketplace, then uninstall and install again: `/plugin update` does
+To upgrade in Claude Code, refresh the marketplace, then uninstall and install again: `claude plugin update` does
 nothing until the plugin's version changes.
 
 ```
@@ -116,17 +116,17 @@ using separate `adb -s <serial> shell am instrument -w -r` logs. Supply all requ
 Omit device and result arguments when no native test ran. The caller must associate logs with
 the right serial and build.
 
-A run that is cut off (a timeout, a budget, a closed session) returns no JSON, or JSON that doesn't parse.
-That is no verdict: don't count it as passed, failed or blocked. Its output directory keeps the lint,
-repeat and test output it got to; review the app repo's diff, since the flow or test may be half done.
-Then run `amoo env list`, stop each runtime the run left with `amoo env down --runtime-id <id>`, stop a
-moqserver it started, and run the case again with a new output directory.
-
 With `--require-summaries`, each reported lint or repeat count needs its full JSON output.
 The validator reconciles individual repeat outcomes with exit statuses and totals.
 It checks `--expect-system-dialog` when recorded in the summary. Check native device results
 and command exit codes separately, especially with older summaries.
 Exit 0 means the report is consistent. Read its `status` for the test verdict.
+
+A run that is cut off (a timeout, a budget, a closed session) returns no JSON, or JSON that doesn't parse.
+That is no verdict: don't count it as passed, failed or blocked. Its output directory keeps the lint,
+repeat and test output it got to; review the app repo's diff, since the flow or test may be half done.
+Then run `amoo env list`, stop each runtime the run left with `amoo env down --runtime-id <id>`, stop a
+moqserver it started, and run the case again with a new output directory.
 
 ## Status
 

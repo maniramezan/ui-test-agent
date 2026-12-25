@@ -76,7 +76,7 @@ public struct Token: Sendable, Equatable, Hashable, CustomStringConvertible {
         return amooTools.contains(raw) ? Token(exactly: raw) : .other
     }
 
-    /// The `failure_kind` of a failed step, amoo's or an extension's.
+    /// The `failure_kind` of a failed step, amoo's or an extension's, or uita's kind for a run no step explains.
     public static func failureKind(_ raw: String?) -> Token {
         guard let raw, failureKinds.contains(raw) else {
             return .other

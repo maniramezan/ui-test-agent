@@ -26,7 +26,7 @@ codex plugin add ui-test-agent@ui-test-agent
 Start a new session afterwards.
 
 Upgrade: in Claude Code, `/plugin marketplace update ui-test-agent`, then uninstall and install again
-(`/plugin update` does nothing until the plugin's version changes). In Codex, `codex plugin marketplace
+(`claude plugin update` does nothing until the plugin's version changes). In Codex, `codex plugin marketplace
 upgrade ui-test-agent`, then the `codex plugin add` line again.
 
 Uninstall: `/plugin uninstall ui-test-agent@ui-test-agent`, or

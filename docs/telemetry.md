@@ -25,8 +25,8 @@ Restated in: README.md ("Telemetry"). Change it in the same commit.
   package resolves swift-nio, grpc-swift and more, and reads none of these variables.
 - What a record can hold is closed in code: `AttributeKey` lists every key (a test pins the list),
   and `AttributeValue` has no case for free text. Names are `Name`, made only from string literals;
-  amoo's tools, its and the extensions' failure kinds, and the extensions' steps are `Token`s from closed
-  lists, anything else `_OTHER`. Resource: `service.name`, `service.version` (`ToolInfo.version`, `0.1.0`),
+  amoo's tools, the failure kinds of amoo, the extensions and uita itself (a run no step explains), and the
+  extensions' steps are `Token`s from closed lists, anything else `_OTHER`. Resource: `service.name`, `service.version` (`ToolInfo.version`, `0.1.0`),
   `os.type`, `os.version`, `host.arch`. No install or user id. Leak tests plant a marker in every
   other input (paths, ids, vars, step names and arguments, configs, server bodies, the verb) and
   check the record and the feedback link.
@@ -43,7 +43,7 @@ Restated in: README.md ("Telemetry"). Change it in the same commit.
 - `uita repeat` and `uita faults` add one `uita.run.failure` event per distinct tool, failure kind and reason
   among the failed runs: `uita.flow.step.tool`, `uita.flow.failure_kind`, `uita.flow.failure_reason` (a
   `FailureReason`; left out when the failure has none) and `uita.count`.
-- When amoo or an extension adds a tool or failure kind, add it to `Token`'s lists; until then it is `_OTHER`.
+- When amoo or an extension adds a tool or failure kind, or uita a kind of its own for a run, add it to `Token`'s lists; until then it is `_OTHER`.
   `amoo capabilities` lists amoo's own kinds under `failure_kinds` (from `54ee0ef`).
 - A run through amoo leaves one span per extension call (`step` carries `uita.step.tool`) and one for the
   uita command. `describe` spans come from `amoo flow check`, one per extension the flow uses (`uita lint`
