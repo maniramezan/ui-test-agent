@@ -536,11 +536,12 @@ struct FlowLinterTests {
     }
 
     @Test(
-        "Any assertion after a tap observes its outcome, amoo's or an extension's; a step that only acts doesn't",
+        "An assertion after a tap observes its outcome, unless it passes when the tap was dropped; a step that only acts doesn't",
         arguments: [
             ("wait_for", true), ("assert_absent", true), ("assert_selected_count", true), ("assert_visible", true),
-            ("moq.assert_request", true), ("moq.assert_no_rejected_requests", true),
-            ("moq.assert_no_unmatched_requests", true), ("moq.assert_all_requests_carry_session", true),
+            ("moq.assert_request", true), ("moq.assert_no_rejected_requests", false),
+            ("moq.assert_no_unmatched_requests", false), ("moq.assert_all_requests_carry_session", false),
+            ("moq.assert_session_reached", false),
             ("screenshot", false), ("moq.mark", false), ("moq.select_variant", false), ("auth.disable_user", false),
         ])
     func tapObserver(tool: String, observes: Bool) throws {

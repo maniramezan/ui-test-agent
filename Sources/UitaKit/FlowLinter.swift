@@ -33,10 +33,21 @@ public struct FlowLinter: Sendable {
     private static let logger = Logger.forType(subsystem: "UITestAgent", FlowLinter.self)
 
     /// Whether a step states an outcome itself, so a tap before it needs no expectation: `wait_for`, or an
-    /// assertion of amoo's or an extension's (`assert_visible`, `moq.assert_request`).
+    /// assertion of amoo's or an extension's (`assert_visible`, `moq.assert_request`) that a dropped tap can fail.
     static func observes(_ step: Flow.Step) -> Bool {
-        step.tool == "wait_for" || step.localTool.hasPrefix("assert_")
+        guard step.tool != "wait_for" else {
+            return true
+        }
+        return step.localTool.hasPrefix("assert_") && !passesWithoutTap.contains(step.tool)
     }
+    /// The `moq.*` checks that pass even when the tap before them was dropped: the ones that nothing went
+    /// wrong, and the one that the app reached the session, which its first request settled.
+    private static let passesWithoutTap: Set<String> = {
+        let absences = StepCatalog.moqExtension.steps.filter {
+            if case .absence = $0.check { true } else { false }
+        }
+        return Set((absences.map(\.name) + ["assert_session_reached"]).map { "moq.\($0)" })
+    }()
     static let tapExpectations = ["expect_id", "expect_label", "expect_contains_text"]
     /// `moq.*` steps that read the session's request history.
     static let requestChecks: Set<String> = [

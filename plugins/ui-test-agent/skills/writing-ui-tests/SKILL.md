@@ -140,7 +140,9 @@ fields inline: title, platforms, backends, sign-in, steps, expected results), `a
   check: would it fail if the app got this result wrong?
 - Every tap states its outcome (`expect_id` or `expect_contains_text`; for something that should
   close, `expect_absent: true` together with the `expect_*` that names it) or is followed by an
-  assertion. Use `expect_id` when the expected element has an id of its own: the generated test
+  assertion. `moq.assert_session_reached`, `moq.assert_no_rejected_requests`,
+  `moq.assert_no_unmatched_requests` and `moq.assert_all_requests_carry_session` don't count: they pass
+  when the tap was dropped. Use `expect_id` when the expected element has an id of its own: the generated test
   names its variable after it. An alert is recognised by its text.
 - Wait for a field before typing into it after a launch or relaunch, or after a screen change no
   earlier step has waited out: `wait_for` its id with `timeout_ms` 10000. `tap_element` and
